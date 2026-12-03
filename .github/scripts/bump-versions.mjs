@@ -16,6 +16,7 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -87,8 +88,15 @@ export function bumpVersions({
   return { previous: base.version, next, updated: packages };
 }
 
+const resolveEntryUrl = (p) => {
+  try {
+    return pathToFileURL(realpathSync(p)).href;
+  } catch {
+    return pathToFileURL(resolve(p)).href;
+  }
+};
 const isMainModule =
-  process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
 
 if (isMainModule) {
   try {

@@ -15,7 +15,7 @@
  *   node .github/scripts/check-packs.mjs
  */
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -101,7 +101,7 @@ export function validateTarballInventory(pkgName, packedManifest, tarEntries) {
   }
 
   for (const entry of normalizedEntries) {
-    if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(entry)) {
+    if (/\.(test|spec)\.(?:d\.)?[cm]?[jt]sx?$/.test(entry)) {
       errors.push(`${pkgName}: test file leaked into tarball: ${entry}`);
     }
   }
@@ -167,8 +167,15 @@ export async function checkAllPublishablePacks({ root = repoRoot } = {}) {
   }
 }
 
+const resolveEntryUrl = (p) => {
+  try {
+    return pathToFileURL(realpathSync(p)).href;
+  } catch {
+    return pathToFileURL(resolve(p)).href;
+  }
+};
 const isMainModule =
-  process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
 
 if (isMainModule) {
   const result = await checkAllPublishablePacks();

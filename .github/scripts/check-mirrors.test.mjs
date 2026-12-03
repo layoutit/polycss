@@ -365,7 +365,7 @@ test("base resolution prefers --base, then GITHUB_BASE_REF, then origin/main, th
   assert.match(resolveBaseRef(root, ["--base"], {}).error, /without a ref/);
   assert.deepEqual(resolveBaseRef(root, [], { GITHUB_BASE_REF: "main" }), {
     base: head,
-    source: "origin/main",
+    source: "merge-base(HEAD, origin/main)",
   });
   assert.equal(resolveBaseRef(root, [], {}).source, "merge-base(HEAD, origin/main)");
 
@@ -509,7 +509,7 @@ test("end to end: a waiver does not cover a later, different divergence", () => 
   cleanup(root);
 });
 
-test("end to end: a stale merged waiver fails closed even when nothing in the set changed", () => {
+test("end to end: an already-merged waiver warns without breaking main, while an invalid newly-added waiver fails closed", () => {
   const root = makeGitRepo();
   writeWaivers(root, {
     s: waiverEntry(root, {
@@ -522,9 +522,23 @@ test("end to end: a stale merged waiver fails closed even when nothing in the se
   git(root, ["commit", "--quiet", "-m", "merge waiver"]);
   git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
 
-  const result = runFixture(root, ["--require-base"]);
-  assert.equal(result.code, 1);
-  assert.match(result.err, /stale or invalid waiver/);
+  // Push-to-main / unrelated PR with no divergence: warns instead of bricking main.
+  const mergedResult = runFixture(root, ["--require-base"]);
+  assert.equal(mergedResult.code, 0);
+  assert.match(mergedResult.err, /MIRROR WAIVER IGNORED \(already merged at base/);
+
+  // Newly modified waiver with mismatched baseHashes still fails closed even without divergence.
+  writeWaivers(root, {
+    s: {
+      reason: "new waiver with wrong hash",
+      files: ["packages/react/src/scene/x.ts"],
+      expectedLanes: ["react"],
+      baseHashes: { "packages/react/src/scene/x.ts": "0".repeat(64) },
+    },
+  });
+  const invalidResult = runFixture(root, ["--require-base"]);
+  assert.equal(invalidResult.code, 1);
+  assert.match(invalidResult.err, /invalid or mismatched waiver/);
   cleanup(root);
 });
 
@@ -1065,7 +1079,7 @@ test("end to end: a correctly mirrored addition passes", () => {
   cleanup(root);
 });
 
-test("atlas-pipeline coreDelegations satisfies polycss when core solidTrianglePlan changes with react+vue and catches core-only edits", () => {
+test("atlas-pipeline coreDelegations satisfies polycss when core solidTrianglePlan changes with react+vue without flagging pure core edits", () => {
   const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
   const mirrored = checkLaneParity(
     [atlas],
@@ -1077,14 +1091,12 @@ test("atlas-pipeline coreDelegations satisfies polycss when core solidTrianglePl
   );
   assert.deepEqual(mirrored.failures, []);
 
+  // Pure core edits affect all consumers equally and must not trigger a false divergence.
   const coreOnly = checkLaneParity(
     [atlas],
     ["packages/core/src/atlas/solidTrianglePlan.ts"],
   );
-  assert.equal(coreOnly.failures.length, 1);
-  assert.equal(coreOnly.failures[0].pair, "solid-triangle-leaf");
-  assert.deepEqual(coreOnly.failures[0].changed, ["polycss"]);
-  assert.deepEqual(coreOnly.failures[0].unchanged.sort(), ["react", "vue"]);
+  assert.deepEqual(coreOnly.failures, []);
 });
 
 test("the committed sync sets are structurally valid against this repo", () => {
@@ -1359,4 +1371,84 @@ test("a waiver matches the lanes of the diverging GROUP, not of the whole set", 
   });
   assert.deepEqual(waived.failures, []);
   assert.deepEqual(waived.waived[0].expectedLanes, ["react", "vue"]);
+});
+
+test("coreDelegations: pure packages/core edit never initiates a false renderer divergence", () => {
+  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+  // Editing ONLY the shared core helper must not flag polycss changed vs react/vue unchanged.
+  const pureCore = checkLaneParity(
+    [atlas],
+    ["packages/core/src/atlas/solidTrianglePlan.ts"],
+  );
+  assert.deepEqual(pureCore.failures, []);
+
+  // Editing react + vue + core helper satisfies polycss via coreDelegations.
+  const mirroredWithCore = checkLaneParity(
+    [atlas],
+    [
+      "packages/react/src/scene/atlas/stableTriangleDom.ts",
+      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
+      "packages/core/src/atlas/solidTrianglePlan.ts",
+    ],
+  );
+  assert.deepEqual(mirroredWithCore.failures, []);
+
+  // Editing react + vue WITHOUT touching polycss or the delegated core helper still fails.
+  const missingPolycss = checkLaneParity(
+    [atlas],
+    [
+      "packages/react/src/scene/atlas/stableTriangleDom.ts",
+      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
+    ],
+  );
+  assert.equal(missingPolycss.failures.length, 1);
+  assert.deepEqual(missingPolycss.failures[0].unchanged, ["polycss"]);
+});
+
+test("GITHUB_BASE_REF resolves merge-base(HEAD, origin/<ref>) so advancing main does not poison PRs", () => {
+  const root = makeGitRepo();
+  // Create PR branch before main advances.
+  git(root, ["checkout", "--quiet", "-b", "pr-doc-only"]);
+  writeFileSync(resolve(root, "docs.md"), "pr change\n");
+  git(root, ["add", "docs.md"]);
+  git(root, ["commit", "--quiet", "-m", "pr doc change"]);
+
+  // Advance origin/main on one renderer file (simulating another commit landing on main).
+  const featureSha = git(root, ["rev-parse", "HEAD"]).trim();
+  git(root, ["checkout", "--quiet", "main"]);
+  writeFileSync(resolve(root, "packages/react/src/scene/x.ts"), "export const x = 'main-advance';\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "--quiet", "-m", "advance main"]);
+  git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+  // Return to feature branch: GITHUB_BASE_REF=main must diff against merge-base, not new origin/main.
+  git(root, ["checkout", "--quiet", featureSha]);
+  const result = runFixture(root, ["--require-base"], {
+    env: { GITHUB_BASE_REF: "main" },
+  });
+  assert.equal(result.code, 0, result.err);
+  cleanup(root);
+});
+
+test("shallow mirror roots fail closed when an uncovered source subdirectory is added", () => {
+  const root = makeRepo(LANE_FILES);
+  const subDir = resolve(root, "packages/react/src/scene/untracked-sub");
+  mkdirSync(subDir, { recursive: true });
+  writeFileSync(resolve(subDir, "foo.ts"), "export const foo = 1;\n");
+  const shallowSet = {
+    name: "s",
+    files: Object.keys(LANE_FILES),
+    laneRoots: ["packages/react/src/scene", "packages/vue/src/scene"],
+    pairLanes: ["react", "vue"],
+    shallow: true,
+  };
+  const failures = checkSetDeclarations(root, [shallowSet]);
+  assert.ok(
+    failures.some((entry) => {
+      const text = typeof entry === "string" ? entry : String(entry.reason ?? entry.message ?? entry.detail ?? "");
+      return text.includes("uncovered source subdirectory") && text.includes("untracked-sub");
+    }),
+    `expected uncovered subdirectory failure, got: ${JSON.stringify(failures)}`,
+  );
+  cleanup(root);
 });

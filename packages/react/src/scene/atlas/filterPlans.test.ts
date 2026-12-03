@@ -168,7 +168,15 @@ describe("filterAtlasPlans — strategy filter contracts", () => {
       computeTextureAtlasPlanPublic(FLAT_RECT, 0),
       computeTextureAtlasPlanPublic(FLAT_TRIANGLE, 1),
     ];
-    expect(filterAtlasPlans(plans, "baked", new Set(["b", "i", "u"]), null)).toHaveLength(2);
-    expect(filterAtlasPlans(plans, "dynamic", new Set(["u"]))).toHaveLength(2);
+    const allDisabled = filterAtlasPlans(plans, "baked", new Set(["b", "i", "u"]), null);
+    expect(allDisabled).toHaveLength(2);
+    expect(allDisabled[0]).not.toBeNull();
+    expect(allDisabled[1]).not.toBeNull();
+
+    const uiDisabled = filterAtlasPlans(plans, "dynamic", new Set(["u", "i"]));
+    expect(uiDisabled).toHaveLength(2);
+    // Flat rect uses `b` (not disabled), so its atlas plan is nulled out; flat triangle falls back to atlas when `u` and `i` are disabled.
+    expect(uiDisabled[0]).toBeNull();
+    expect(uiDisabled[1]).not.toBeNull();
   });
 });

@@ -24,7 +24,7 @@
  */
 import { createServer } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -125,6 +125,7 @@ export function parseCliArgs(argv) {
   const bools = new Set();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === "--") continue;
     if (!arg.startsWith("--")) {
       throw new Error(`Unexpected positional argument: ${arg}`);
     }
@@ -479,6 +480,34 @@ function prepareBaseBench(cfg, modePlan) {
   }
   const effectiveBaseRef = cfg.baseRef || (cfg.allowSelf ? "" : tryResolveAutoBaseRef());
   if (effectiveBaseRef) {
+    if (!cfg.allowSelf) {
+      let resolvedBase = "";
+      let resolvedHead = "";
+      try {
+        resolvedBase = execFileSync("git", ["rev-parse", "--verify", `${effectiveBaseRef}^{commit}`], {
+          cwd: repoRoot,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+        resolvedHead = execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd: repoRoot,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+      } catch {}
+      if (resolvedBase && resolvedHead && resolvedBase === resolvedHead) {
+        const dirty = execFileSync("git", ["status", "--porcelain"], {
+          cwd: repoRoot,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+        if (!dirty) {
+          throw new Error(
+            `Refusing to silently self-diff clean HEAD against ${effectiveBaseRef} in --mode ${cfg.mode}: pass a different --base-ref or --allow-self`,
+          );
+        }
+      }
+    }
     const wtDir = mkdtempSync(join(tmpdir(), "polycss-gate-base-"));
     const baseGenDir = join(wtDir, ".gate-generated");
     let cleaned = false;
@@ -1414,10 +1443,17 @@ export function oraclePass(engine, baseVsBaked, candVsBaked, cfg) {
 export function checkTagShift(tagsA, tagsB) {
   if (!tagsA || !tagsB) return { ok: false, missing: true, shifts: {} };
   const shifts = {};
+  let totalA = 0;
+  let totalB = 0;
   for (const k of ["b", "i", "u", "s"]) {
     const a = Number(tagsA[k] || 0);
     const b = Number(tagsB[k] || 0);
+    totalA += a;
+    totalB += b;
     if (a !== b) shifts[k] = { base: a, cand: b };
+  }
+  if (totalA === 0 || totalB === 0) {
+    return { ok: false, missing: false, empty: true, shifts };
   }
   return { ok: Object.keys(shifts).length === 0, missing: false, shifts };
 }
@@ -1573,12 +1609,6 @@ export async function runVisualGate(cfg) {
   const BASE_BENCH = baseInfo.baseBench;
   const BASE_LABEL = baseInfo.baseLabel;
   const CAND_LABEL = cfg.candLabelArg || (baseInfo.isSelf ? "Self-B" : "Patched");
-  const baseSrv = await startServer(BASE_BENCH, { generatedDir: baseInfo.baseGeneratedDir });
-  const candSrv =
-    baseInfo.isSelf && !baseInfo.baseGeneratedDir
-      ? baseSrv
-      : await startServer(cfg.candBench);
-
   const summary = {
     mode: cfg.mode,
     suites: modePlan.suites,
@@ -1609,7 +1639,15 @@ export async function runVisualGate(cfg) {
     ? { width: cfg.videoW, height: cfg.videoH }
     : { width: 640, height: 420 };
 
+  let baseSrv = null;
+  let candSrv = null;
+  let runError = null;
   try {
+    baseSrv = await startServer(BASE_BENCH, { generatedDir: baseInfo.baseGeneratedDir });
+    candSrv =
+      baseInfo.isSelf && !baseInfo.baseGeneratedDir
+        ? baseSrv
+        : await startServer(cfg.candBench);
     for (const engine of cfg.browsers) {
       const browser = await launchEngine(engine, cfg);
       const isWebKit = engine === "webkit";
@@ -1817,41 +1855,47 @@ export async function runVisualGate(cfg) {
               const mp4Path = resolve(cfg.outDir, `${engine}-${c.id}.mp4`);
               const worstPngPath = resolve(cfg.outDir, `${engine}-${c.id}-worst.png`);
               const encoder = openMp4Encoder(mp4Path, cfg.videoFps);
+              let encoderClosed = false;
               let worstMismatchPx = -1, worstMax = -1, worstChanged = 0, worstFrame = 0;
               let worstPngBuf = null;
               let framesWithMismatch = 0;
               let failedFrames = 0;
               const frameStats = [];
-              for (let k = 0; k < cfg.videoFrames; k++) {
-                const { tag, msgs } = c.frame(k, cfg.videoFrames);
-                const shotA = isWebKit ? shotsA[k] : await stepDriverAndCapture(basePage, msgs);
-                const shotB = isWebKit ? shotsB[k] : await stepDriverAndCapture(candPage, msgs);
-                const frameTitle = `[${engine}] ${c.title} f=${k + 1}/${cfg.videoFrames} ${tag}`;
-                const diff = await diffPixelmatchTriptych(diffPage, frameTitle, BASE_LABEL, shotA, CAND_LABEL, shotB, pmOpts);
-                await encoder.write(diff.pngBuf);
-                if (diff.mismatchedPx > 0) framesWithMismatch++;
-                if (!strictPass(engine, diff, cfg)) failedFrames++;
-                if (
-                  diff.mismatchedPx > worstMismatchPx ||
-                  (diff.mismatchedPx === worstMismatchPx && diff.maxCode > worstMax) ||
-                  (diff.mismatchedPx === worstMismatchPx && diff.maxCode === worstMax && diff.changedPx > worstChanged)
-                ) {
-                  worstMismatchPx = diff.mismatchedPx;
-                  worstMax = diff.maxCode;
-                  worstChanged = diff.changedPx;
-                  worstFrame = k;
-                  worstPngBuf = diff.pngBuf;
+              try {
+                for (let k = 0; k < cfg.videoFrames; k++) {
+                  const { tag, msgs } = c.frame(k, cfg.videoFrames);
+                  const shotA = isWebKit ? shotsA[k] : await stepDriverAndCapture(basePage, msgs);
+                  const shotB = isWebKit ? shotsB[k] : await stepDriverAndCapture(candPage, msgs);
+                  const frameTitle = `[${engine}] ${c.title} f=${k + 1}/${cfg.videoFrames} ${tag}`;
+                  const diff = await diffPixelmatchTriptych(diffPage, frameTitle, BASE_LABEL, shotA, CAND_LABEL, shotB, pmOpts);
+                  await encoder.write(diff.pngBuf);
+                  if (diff.mismatchedPx > 0) framesWithMismatch++;
+                  if (!strictPass(engine, diff, cfg)) failedFrames++;
+                  if (
+                    diff.mismatchedPx > worstMismatchPx ||
+                    (diff.mismatchedPx === worstMismatchPx && diff.maxCode > worstMax) ||
+                    (diff.mismatchedPx === worstMismatchPx && diff.maxCode === worstMax && diff.changedPx > worstChanged)
+                  ) {
+                    worstMismatchPx = diff.mismatchedPx;
+                    worstMax = diff.maxCode;
+                    worstChanged = diff.changedPx;
+                    worstFrame = k;
+                    worstPngBuf = diff.pngBuf;
+                  }
+                  frameStats.push({
+                    frame: k,
+                    tag,
+                    mismatchedPx: diff.mismatchedPx,
+                    mismatchPct: diff.mismatchPct,
+                    maxCode: diff.maxCode,
+                    changedPx: diff.changedPx,
+                  });
                 }
-                frameStats.push({
-                  frame: k,
-                  tag,
-                  mismatchedPx: diff.mismatchedPx,
-                  mismatchPct: diff.mismatchPct,
-                  maxCode: diff.maxCode,
-                  changedPx: diff.changedPx,
-                });
+                encoderClosed = true;
+                await encoder.close();
+              } finally {
+                if (!encoderClosed) await encoder.close().catch(() => {});
               }
-              await encoder.close();
               if (worstPngBuf) await writeFile(worstPngPath, worstPngBuf);
               const ok = failedFrames === 0 && videoErrors.length === 0;
               if (!ok) summary.pass = false;
@@ -1946,63 +1990,69 @@ export async function runVisualGate(cfg) {
               const mp4Path = resolve(cfg.outDir, `${engine}-${c.id}.mp4`);
               const worstPngPath = resolve(cfg.outDir, `${engine}-${c.id}-worst.png`);
               const encoder = openMp4Encoder(mp4Path, cfg.videoFps);
+              let encoderClosed = false;
               let baseWorstMax = 0, baseWorstMismatch = 0, baseSumMismatch = 0;
               let candWorstMax = 0, candWorstMismatch = 0, candSumMismatch = 0;
               let worstCandFrame = 0, worstCandScore = -1, worstPngBuf = null;
               let regressedFrames = 0;
               const frameStats = [];
-              for (let k = 0; k < cfg.videoFrames; k++) {
-                const { tag, msgs, bakedExtra } = c.frame(k, cfg.videoFrames);
-                const bakedUrl = `http://127.0.0.1:${oraclePort}/${c.bakedPage}?${c.bakedBaseQuery}&${bakedExtra}`;
-                const shotBase = isWebKit ? shotsBase[k] : await stepDriverAndCapture(basePage, msgs);
-                const shotCand = isWebKit ? shotsCand[k] : await stepDriverAndCapture(candPage, msgs);
-                let shotBaked;
-                if (isWebKit) {
-                  shotBaked = shotsBaked[k];
-                } else {
-                  const capBaked = await captureFrame(bakedPage, bakedUrl);
-                  videoErrors.push(...capBaked.errors);
-                  shotBaked = capBaked.buf;
+              try {
+                for (let k = 0; k < cfg.videoFrames; k++) {
+                  const { tag, msgs, bakedExtra } = c.frame(k, cfg.videoFrames);
+                  const bakedUrl = `http://127.0.0.1:${oraclePort}/${c.bakedPage}?${c.bakedBaseQuery}&${bakedExtra}`;
+                  const shotBase = isWebKit ? shotsBase[k] : await stepDriverAndCapture(basePage, msgs);
+                  const shotCand = isWebKit ? shotsCand[k] : await stepDriverAndCapture(candPage, msgs);
+                  let shotBaked;
+                  if (isWebKit) {
+                    shotBaked = shotsBaked[k];
+                  } else {
+                    const capBaked = await captureFrame(bakedPage, bakedUrl);
+                    videoErrors.push(...capBaked.errors);
+                    shotBaked = capBaked.buf;
+                  }
+                  const frameTitle = `[${engine}] ${c.title} f=${k + 1}/${cfg.videoFrames} ${tag}`;
+                  const res = await oraclePixelmatchGrid(
+                    diffPage,
+                    frameTitle,
+                    BASE_LABEL,
+                    shotBase,
+                    CAND_LABEL,
+                    shotCand,
+                    shotBaked,
+                    pmOpts,
+                  );
+                  await encoder.write(res.pngBuf);
+                  const bv = res.baseVsBaked;
+                  const cv = res.candVsBaked;
+                  baseWorstMax = Math.max(baseWorstMax, bv.maxCode);
+                  baseWorstMismatch = Math.max(baseWorstMismatch, bv.mismatchedPx);
+                  baseSumMismatch += bv.mismatchedPx;
+                  candWorstMax = Math.max(candWorstMax, cv.maxCode);
+                  candWorstMismatch = Math.max(candWorstMismatch, cv.mismatchedPx);
+                  candSumMismatch += cv.mismatchedPx;
+                  const frameOk = oraclePass(engine, bv, cv, cfg);
+                  if (!frameOk) regressedFrames++;
+                  const score = cv.mismatchedPx * 1000 + cv.maxCode;
+                  if (score > worstCandScore) {
+                    worstCandScore = score;
+                    worstCandFrame = k;
+                    worstPngBuf = res.pngBuf;
+                  }
+                  frameStats.push({
+                    frame: k,
+                    tag,
+                    ok: frameOk,
+                    baseMismatchPx: bv.mismatchedPx,
+                    baseMax: bv.maxCode,
+                    candMismatchPx: cv.mismatchedPx,
+                    candMax: cv.maxCode,
+                  });
                 }
-                const frameTitle = `[${engine}] ${c.title} f=${k + 1}/${cfg.videoFrames} ${tag}`;
-                const res = await oraclePixelmatchGrid(
-                  diffPage,
-                  frameTitle,
-                  BASE_LABEL,
-                  shotBase,
-                  CAND_LABEL,
-                  shotCand,
-                  shotBaked,
-                  pmOpts,
-                );
-                await encoder.write(res.pngBuf);
-                const bv = res.baseVsBaked;
-                const cv = res.candVsBaked;
-                baseWorstMax = Math.max(baseWorstMax, bv.maxCode);
-                baseWorstMismatch = Math.max(baseWorstMismatch, bv.mismatchedPx);
-                baseSumMismatch += bv.mismatchedPx;
-                candWorstMax = Math.max(candWorstMax, cv.maxCode);
-                candWorstMismatch = Math.max(candWorstMismatch, cv.mismatchedPx);
-                candSumMismatch += cv.mismatchedPx;
-                const frameOk = oraclePass(engine, bv, cv, cfg);
-                if (!frameOk) regressedFrames++;
-                const score = cv.mismatchedPx * 1000 + cv.maxCode;
-                if (score > worstCandScore) {
-                  worstCandScore = score;
-                  worstCandFrame = k;
-                  worstPngBuf = res.pngBuf;
-                }
-                frameStats.push({
-                  frame: k,
-                  tag,
-                  ok: frameOk,
-                  baseMismatchPx: bv.mismatchedPx,
-                  baseMax: bv.maxCode,
-                  candMismatchPx: cv.mismatchedPx,
-                  candMax: cv.maxCode,
-                });
+                encoderClosed = true;
+                await encoder.close();
+              } finally {
+                if (!encoderClosed) await encoder.close().catch(() => {});
               }
-              await encoder.close();
               if (worstPngBuf) await writeFile(worstPngPath, worstPngBuf);
               const ok = regressedFrames === 0 && videoErrors.length === 0;
               if (!ok) summary.pass = false;
@@ -2044,9 +2094,13 @@ export async function runVisualGate(cfg) {
         await browser.close();
       }
     }
+  } catch (err) {
+    runError = err;
+    summary.pass = false;
+    summary.error = String(err?.message ?? err);
   } finally {
-    baseSrv.server.close();
-    if (candSrv !== baseSrv) candSrv.server.close();
+    if (baseSrv) baseSrv.server.close();
+    if (candSrv && candSrv !== baseSrv) candSrv.server.close();
     baseInfo.cleanup();
   }
 
@@ -2057,7 +2111,7 @@ export async function runVisualGate(cfg) {
     summary.video.length +
     summary.videoOracle.length;
   summary.totalExecuted = totalExecuted;
-  if (totalExecuted === 0) {
+  if (!runError && totalExecuted === 0) {
     summary.pass = false;
     summary.error = "No cases executed (check --mode, --browsers, and --filter)";
     process.stderr.write(`[gate] FAIL: ${summary.error}\n`);
@@ -2068,12 +2122,20 @@ export async function runVisualGate(cfg) {
   summary.reportHtml = reportHtmlPath;
   writeFileSync(reportPath, JSON.stringify(summary, null, 2) + "\n");
   writeFileSync(reportHtmlPath, renderReportHtml(summary));
+  if (runError) throw runError;
   console.log(JSON.stringify(summary, null, 2));
   return summary;
 }
 
+const resolveEntryUrl = (p) => {
+  try {
+    return pathToFileURL(realpathSync(p)).href;
+  } catch {
+    return pathToFileURL(resolve(p)).href;
+  }
+};
 const isMainModule =
-  process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
 
 if (isMainModule) {
   (async () => {

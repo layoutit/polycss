@@ -3,14 +3,14 @@
  *
  * Mounts identical canonical scenes sequentially through the compiled ESM
  * `dist/index.js` outputs of `@layoutit/polycss` (vanilla),
- * `@layoutit/polycss/elements` (HTML custom elements), `@layoutit/polycss-react`,
- * and `@layoutit/polycss-vue` inside `happy-dom`, extracts a normalized DOM/CSS
- * intermediate representation (leaf tag counts, sorted `matrix3d` vectors,
- * real CSS lighting vars `--plx/y/z`, `--plr/g/b`, `--pli`, `--par/g/b`, `--pai`,
+ * `@layoutit/polycss-react`, and `@layoutit/polycss-vue` inside `happy-dom`,
+ * extracts a normalized DOM/CSS intermediate representation (camera perspective
+ * + scene transform, leaf tag counts, sorted `matrix3d` vectors, real CSS
+ * lighting vars `--plx/y/z`, `--plr/g/b`, `--pli`, `--par/g/b`, `--pai`,
  * `--pkar/g/b`, `--pklr/g/b`, per-leaf/bucket `--pnx/y/z` normals & `--psr/g/b`
- * linear albedo, inline baked paint/opacity, mesh wrapper transform, and shadow
- * SVG transforms + normalized `<path d>` geometry), and asserts semantic
- * equivalence across renderers.
+ * linear albedo, inline/hoisted baked paint & opacity, mesh wrapper transform,
+ * and shadow SVG transforms + normalized `<path d>` geometry), and asserts
+ * semantic equivalence across renderers.
  *
  * Run after `pnpm build:packages`:
  *   node --test bench/renderer-ir-conformance.test.mjs
@@ -110,8 +110,10 @@ function extractInlinePaint(el) {
     const v = style.getPropertyValue(prop)?.trim();
     return v ? normalizeNumbersInString(v, 3) : null;
   };
+  const directColor = pickColor("color");
+  const hoistedPaint = normalizePaintColor(resolveInheritedCssVar(el, "--polycss-paint"));
   return {
-    color: pickColor("color"),
+    color: directColor ?? hoistedPaint,
     backgroundColor: pickColor("background-color"),
     borderBottomColor: pickColor("border-bottom-color"),
     opacity: pickNum("opacity"),
@@ -135,6 +137,15 @@ function extractMeshWrapperTransforms(scene) {
 export function extractIR(container) {
   const scene = container.querySelector(".polycss-scene");
   assert.ok(scene, "Expected .polycss-scene to be mounted");
+  const cameraEl = container.querySelector(".polycss-camera");
+  const camera = {
+    perspective: cameraEl?.style?.getPropertyValue?.("perspective")?.trim()
+      ? normalizeNumbersInString(cameraEl.style.getPropertyValue("perspective").trim(), 2)
+      : null,
+    sceneTransform: scene.style?.getPropertyValue?.("transform")?.trim()
+      ? normalizeNumbersInString(scene.style.getPropertyValue("transform").trim(), 2)
+      : null,
+  };
 
   const leaves = [...scene.querySelectorAll("b, i, u, s")].filter(
     (el) => !el.closest("svg"),
@@ -146,7 +157,7 @@ export function extractIR(container) {
     if (tag in tagCounts) tagCounts[tag]++;
     const styleStr = el.getAttribute("style") || "";
     const mat = parseMatrix3d(styleStr);
-    // Real PolyCSS CSS lighting & surface custom properties (packages/core/src/styles/styles.ts)
+    // Real PolyCSS CSS lighting & surface custom properties (packages/{polycss,react,vue}/src/styles/styles.ts)
     const lighting = {
       plx: roundCssVarNumber(resolveInheritedCssVar(el, "--plx"), 3),
       ply: roundCssVarNumber(resolveInheritedCssVar(el, "--ply"), 3),
@@ -192,6 +203,7 @@ export function extractIR(container) {
   const shadowPathCount = shadowSvgs.reduce((acc, svg) => acc + svg.querySelectorAll("path").length, 0);
 
   return {
+    camera,
     tagCounts,
     leafCount: leaves.length,
     leafSigs,
@@ -496,15 +508,14 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
   const rootR = ReactDOMClient.createRoot(hostR);
   rootR.render(
     React.createElement(
-      polyReact.PolyCamera,
+      polyReact.PolyPerspectiveCamera,
       {
         zoom: polyCam.zoom,
         target: polyCam.target,
         rotX: polyCam.rotX,
         rotY: polyCam.rotY,
         distance: polyCam.distance,
-        projection: "perspective",
-        perspective: `${polyCam.perspective}px`,
+        perspective: polyCam.perspective,
       },
       React.createElement(
         polyReact.PolyScene,
@@ -532,15 +543,14 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
   const appU = Vue.createApp({
     render() {
       return Vue.h(
-        polyVue.PolyCamera,
+        polyVue.PolyPerspectiveCamera,
         {
           zoom: polyCam.zoom,
           target: polyCam.target,
           rotX: polyCam.rotX,
           rotY: polyCam.rotY,
           distance: polyCam.distance,
-          projection: "perspective",
-          perspective: `${polyCam.perspective}px`,
+          perspective: polyCam.perspective,
         },
         {
           default: () =>
@@ -572,6 +582,10 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
   hostU.remove();
 
   assert.equal(irV.leafCount, PRISM_POLYS.length);
+  assert.ok(irV.camera.perspective, "Expected vanilla/three perspective camera CSS perspective");
+  assert.ok(irV.camera.sceneTransform, "Expected vanilla/three scene transform");
+  assert.deepEqual(irR.camera, irV.camera);
+  assert.deepEqual(irU.camera, irV.camera);
   assert.deepEqual(irR.tagCounts, irV.tagCounts);
   assert.deepEqual(irU.tagCounts, irV.tagCounts);
   assert.deepEqual(irR.leafSigs, irV.leafSigs);

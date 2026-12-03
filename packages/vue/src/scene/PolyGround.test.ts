@@ -45,6 +45,9 @@ describe("PolyGround", () => {
 
     const ground = container.querySelector(".polycss-ground.custom-floor");
     expect(ground).toBeTruthy();
+    const leaves = ground?.querySelectorAll("b, i, u, s") ?? [];
+    expect(leaves.length).toBeGreaterThan(0);
+    expect(leaves[0].getAttribute("style")).toContain("matrix3d(");
     app.unmount();
   });
 });

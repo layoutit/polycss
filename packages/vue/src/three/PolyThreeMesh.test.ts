@@ -90,7 +90,9 @@ describe("PolyThreeMesh & PolyThreePerspectiveCamera", () => {
     });
     app.mount(container);
 
-    expect(container.querySelectorAll(".polycss-mesh").length).toBeGreaterThanOrEqual(1);
+    const meshes = container.querySelectorAll(".polycss-mesh");
+    expect(meshes.length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelectorAll("b, i, u, s").length).toBeGreaterThan(0);
     app.unmount();
   });
 

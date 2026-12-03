@@ -197,4 +197,14 @@ test("CLI fails closed on invalid mode, invalid browser, and 0-case filter", () 
   );
   assert.notEqual(zeroCases.status, 0);
   assert.match(zeroCases.stderr, /No cases matched/);
+
+  // pnpm forwards a bare `--` separator literally; parseCliArgs must ignore it.
+  const cfgWithDashDash = parseCliArgs(["--mode", "strict", "--", "--base-ref", "origin/main"]);
+  assert.equal(cfgWithDashDash.mode, "strict");
+  assert.equal(cfgWithDashDash.baseRef, "origin/main");
+
+  // Blank 0-leaf renders must fail closed in checkTagShift even when both sides match 0===0.
+  const blankShift = checkTagShift({ b: 0, i: 0, u: 0, s: 0 }, { b: 0, i: 0, u: 0, s: 0 });
+  assert.equal(blankShift.ok, false);
+  assert.equal(blankShift.empty, true);
 });

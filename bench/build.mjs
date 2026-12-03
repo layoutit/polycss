@@ -63,6 +63,20 @@ const ALIASES = {
   "react-dom/client":  resolve(repoRoot, "node_modules/react-dom/client.js"),
 };
 
+const RENDER_STATS_PLUGIN = {
+  name: "polycss-render-stats-source",
+  setup(buildApi) {
+    // `perf-shared.mjs` imports `./.generated/polycss-render-stats.js` for raw
+    // browser ESM loads; redirect it to source during esbuild bundling so
+    // parallel `Promise.all` builds never race on a clean checkout and base
+    // worktrees compile render stats from `packagesRoot` instead of candidate
+    // `.generated/` artifacts.
+    buildApi.onResolve({ filter: /(?:^|\/)\.generated\/polycss-render-stats\.js$/ }, () => ({
+      path: resolve(__dirname, "entries/renderStats.ts"),
+    }));
+  },
+};
+
 const COMMON = {
   bundle: true,
   format: "esm",
@@ -71,6 +85,7 @@ const COMMON = {
   minify: false,        // keep readable for debugging
   sourcemap: false,
   alias: ALIASES,
+  plugins: [RENDER_STATS_PLUGIN],
   nodePaths: [resolve(repoRoot, "node_modules")],
   loader: { ".tsx": "tsx", ".ts": "ts" },
   jsx: "automatic",     // React 17+ classic-vs-automatic; React entry uses automatic

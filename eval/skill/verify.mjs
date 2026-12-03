@@ -20,6 +20,7 @@ import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
+import { findCachedExecutable } from "../../bench/browser-discovery.mjs";
 import { chromiumArgsWithGpuDefault } from "../../bench/chromium-defaults.mjs";
 import { TRACKS } from "./tracks.mjs";
 
@@ -150,9 +151,11 @@ export async function verifyCandidates(candidates, { headed = false, settleMs } 
     "/bundles": bundleDir,
   });
 
+  const executablePath = await findCachedExecutable("chromium", { headed });
   const browser = await chromium.launch({
     headless: !headed,
-    args: chromiumArgsWithGpuDefault(),
+    ...(executablePath ? { executablePath } : {}),
+    args: chromiumArgsWithGpuDefault(process.env.CI === "true" ? ["--no-sandbox"] : []),
   });
 
   try {

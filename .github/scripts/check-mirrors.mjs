@@ -27,8 +27,9 @@
  *   Intentional per-renderer divergence is declared in
  *   .github/mirror-waivers.json. Each waiver authorizes ONE reviewed
  *   divergence: it must differ from the entry at the base ref, and its
- *   `baseHashes` must match the waived files' base content. A stale or
- *   already-merged waiver fails closed so waivers cannot accumulate.
+ *   `baseHashes` must match the waived files' base content. An already-merged
+ *   waiver is never applicable to later diffs (logged as a cleanup warning),
+ *   and an invalid or hash-mismatched waiver introduced in the diff fails closed.
  *
  * The lane check must not be able to disable itself. An explicit `--base` that
  * does not resolve, and a `git diff` that fails once a base HAS resolved, are
@@ -44,6 +45,7 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
@@ -948,6 +950,33 @@ export function checkSetDeclarations(root, sets) {
           "or declare it in `unmirrored` with the reason it is lane-local.",
       );
     }
+
+    if (set.shallow) {
+      const coveredRoots = new Set(sets.flatMap((entry) => entry.laneRoots ?? []));
+      for (const laneRoot of set.laneRoots ?? []) {
+        const absRoot = resolve(root, laneRoot);
+        if (!existsSync(absRoot) || !statSync(absRoot).isDirectory()) continue;
+        for (const entry of readdirSync(absRoot)) {
+          if (DISCOVERY_SKIPPED_DIRS.has(entry)) continue;
+          const absSub = resolve(absRoot, entry);
+          if (!statSync(absSub).isDirectory()) continue;
+          const relSub = relative(root, absSub).split(sep).join("/");
+          const isCovered =
+            coveredRoots.has(relSub) ||
+            [...coveredRoots].some((r) => r.startsWith(`${relSub}/`));
+          if (isCovered) continue;
+          const hasNonTestSource = [...walkSourceFiles(absSub, false)].some(
+            (absFile) => !isMirrorTestFile(relative(root, absFile).split(sep).join("/")),
+          );
+          if (hasNonTestSource) {
+            add(
+              `shallow mirror root "${laneRoot}" contains uncovered source subdirectory "${relSub}". ` +
+                "Add a sync set covering it (or add it to an existing set's `laneRoots`).",
+            );
+          }
+        }
+      }
+    }
   }
   return failures;
 }
@@ -1036,6 +1065,8 @@ export function resolveBaseRef(root, argv = [], env = process.env) {
 
   if (env.GITHUB_BASE_REF) {
     const ref = `origin/${env.GITHUB_BASE_REF}`;
+    const mb = git(root, ["merge-base", "HEAD", ref]);
+    if (mb) return { base: mb, source: `merge-base(HEAD, ${ref})` };
     const resolved = verifyRef(root, ref);
     if (resolved) return { base: resolved, source: ref };
   }
@@ -1155,11 +1186,14 @@ export function deriveCrossLaneGroups(set) {
       if (!lanes.has(lane)) lanes.set(lane, []);
       lanes.get(lane).push(file);
     }
+    const coreDelegations = new Map();
     for (const [lane, coreFiles] of Object.entries(group.coreDelegations ?? {})) {
       if (!lanes.has(lane)) continue;
-      lanes.get(lane).push(...coreFiles);
+      coreDelegations.set(lane, [...coreFiles]);
     }
-    if (lanes.size > 1) groups.push({ key: group.name, lanes, group: true });
+    if (lanes.size > 1) {
+      groups.push({ key: group.name, lanes, coreDelegations, group: true });
+    }
   }
   return groups;
 }
@@ -1372,6 +1406,7 @@ export function bindWaivers(root, base, waivers, options = {}) {
     const baseEntry = baseWaivers[name];
     if (baseEntry && canonicalJson(baseEntry) === canonicalJson(waiver)) {
       rejections.set(name, {
+        alreadyAtBase: true,
         reason:
           "this waiver entry is byte-identical to the one already at the base " +
           "ref, so it is not part of this diff. A waiver authorizes ONE " +
@@ -1439,14 +1474,20 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
 
   for (const set of sets) {
     const lanes = partitionLanes(set.files);
+    const setCoreDelegations = new Map();
     for (const group of set.crossLaneGroups ?? []) {
       for (const [lane, coreFiles] of Object.entries(group.coreDelegations ?? {})) {
-        if (lanes.has(lane)) lanes.get(lane).push(...coreFiles);
+        if (!lanes.has(lane)) continue;
+        if (!setCoreDelegations.has(lane)) setCoreDelegations.set(lane, []);
+        setCoreDelegations.get(lane).push(...coreFiles);
       }
     }
     if (lanes.size < 2) continue;
 
-    const classify = (laneMap, exclude) => {
+    // Core delegations satisfy an unchanged lane when another lane's renderer
+    // files moved, but a pure `packages/core/` edit with zero renderer-lane
+    // files touched never initiates a renderer-lane divergence.
+    const classify = (laneMap, coreDelegations, exclude) => {
       const changedLanes = [];
       const unchangedLanes = [];
       const files = [];
@@ -1461,7 +1502,22 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
           unchangedLanes.push(lane);
         }
       }
-      return { changedLanes, unchangedLanes, files };
+      if (changedLanes.length === 0 || !coreDelegations || coreDelegations.size === 0) {
+        return { changedLanes, unchangedLanes, files };
+      }
+      const remainingUnchanged = [];
+      for (const lane of unchangedLanes) {
+        const delegated = (coreDelegations.get(lane) ?? []).filter(
+          (file) => changed.has(file) && !exclude?.has(file),
+        );
+        if (delegated.length > 0) {
+          changedLanes.push(lane);
+          files.push(...delegated);
+        } else {
+          remainingUnchanged.push(lane);
+        }
+      }
+      return { changedLanes, unchangedLanes: remainingUnchanged, files };
     };
     const isUneven = (r) =>
       r.changedLanes.length > 0 && r.unchangedLanes.length > 0;
@@ -1474,7 +1530,7 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
       ...derivePairs(set.files, set.pairLanes),
     ];
     for (const unit of units) {
-      const result = classify(unit.lanes, null);
+      const result = classify(unit.lanes, unit.coreDelegations, null);
       if (!isUneven(result)) continue;
       for (const file of result.files) reportedFiles.add(file);
       const kind = unit.group ? "declared semantic group" : "mirrored pair";
@@ -1493,7 +1549,7 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
       });
     }
 
-    const laneResult = classify(lanes, null);
+    const laneResult = classify(lanes, setCoreDelegations, null);
     if (isUneven(laneResult)) {
       const unreported = laneResult.files.filter(
         (file) => !reportedFiles.has(file),
@@ -1572,7 +1628,7 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
     const waivedFiles = new Set(waiver.files);
     const uncovered = divergingFiles.filter((file) => !waivedFiles.has(file));
     if (uncovered.length > 0) {
-      const scoped = classify(lanes, waivedFiles);
+      const scoped = classify(lanes, setCoreDelegations, waivedFiles);
       failures.push({
         set: set.name,
         changed: scoped.changedLanes,
@@ -1702,10 +1758,17 @@ export function run(argv = [], options = {}) {
       const failedSets = new Set(failures.map((failure) => failure.set));
       for (const [name, rejection] of rejections) {
         if (failedSets.has(name)) continue;
+        if (rejection.alreadyAtBase) {
+          err(
+            `MIRROR WAIVER IGNORED (already merged at base — remove from .github/mirror-waivers.json): ` +
+              `set "${name}": ${rejection.reason}.\n`,
+          );
+          continue;
+        }
         failed = true;
         err(
-          `Mirror check failed — stale or invalid waiver in .github/mirror-waivers.json ` +
-            `for set "${name}": ${rejection.reason}. Delete it from ` +
+          `Mirror check failed — invalid or mismatched waiver in .github/mirror-waivers.json ` +
+            `for set "${name}": ${rejection.reason}. Update its baseHashes or delete it from ` +
             ".github/mirror-waivers.json.\n",
         );
       }
@@ -1776,7 +1839,14 @@ export function run(argv = [], options = {}) {
   return 0;
 }
 
+const resolveEntry = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
 const isDirectRun =
   process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  resolveEntry(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirectRun) process.exit(run(process.argv.slice(2)));

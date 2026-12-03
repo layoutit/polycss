@@ -24,12 +24,12 @@ const STALE_REFERENCES = [
 function checkRelativeLinks(filePath) {
   const content = readFileSync(filePath, "utf8");
   const baseDir = dirname(filePath);
-  const linkRe = /\[[^\]]+\]\(([^)#]+)\)/g;
+  const linkRe = /\[[^\]]+\]\(([^)#]*)(?:#[^)]*)?\)/g;
   const checked = [];
   let m;
   while ((m = linkRe.exec(content))) {
     const target = m[1].trim();
-    if (/^(https?:\/\/|mailto:)/.test(target)) continue;
+    if (!target || /^(https?:\/\/|mailto:)/.test(target)) continue;
     const abs = resolve(baseDir, target);
     assert.ok(existsSync(abs), `Broken relative link in ${filePath}: ${target}`);
     checked.push(target);

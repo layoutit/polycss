@@ -91,7 +91,9 @@ jobs:
       - name: Detect renderer or bench changes
         id: changes
         run: |
-          CHANGED="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- packages/core packages/polycss packages/react packages/vue bench)"
+          BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/react packages/vue bench website/public/gallery package.json pnpm-lock.yaml .github/workflows/ci.yml)"
           if [ -n "$CHANGED" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -124,7 +126,7 @@ jobs:
         run: >-
           node bench/visual-gate.mjs
           --mode ci
-          --base-ref "${{ github.event.pull_request.base.sha }}"
+          --base-ref "${{ steps.changes.outputs.base_sha }}"
           --browsers chromium,firefox
           --software-backend
           --no-sandbox
@@ -132,7 +134,7 @@ jobs:
 
       - name: Upload failing visual-gate report and triptychs
         if: failure() && steps.changes.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: visual-gate-failures
           path: bench/results/ci-gate
@@ -154,7 +156,8 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          CHANGED="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- packages/domformat pnpm-lock.yaml .github/workflows/ci.yml)"
+          BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/domformat pnpm-lock.yaml .github/workflows/ci.yml)"
           if [ -n "$CHANGED" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
@@ -216,7 +219,8 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          CHANGED="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- packages/core packages/polycss packages/domformat website pnpm-lock.yaml .github/workflows/ci.yml)"
+          BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/domformat website pnpm-lock.yaml .github/workflows/ci.yml)"
           if [ -n "$CHANGED" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else

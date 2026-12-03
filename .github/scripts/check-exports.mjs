@@ -11,7 +11,7 @@
  * Usage:
  *   node .github/scripts/check-exports.mjs
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -60,11 +60,22 @@ export function extractBarrelExports(source) {
     wildcards.push(m[1]);
   }
 
-  // 4. Direct runtime declarations: `export [declare] [async] (const|let|var|function|class|enum) Name`
+  // 4. Direct runtime declarations: `export [declare] [async] (const|let|var|function|class|enum|namespace) Name`
   const valueDeclRe =
-    /\bexport\s+(?:declare\s+)?(?:(?:async\s+)?function\s*\*?|(?:abstract\s+)?class|(?:const\s+)?enum|const|let|var)\s+([A-Za-z_$][\w$]*)/g;
+    /\bexport\s+(?:declare\s+)?(?:(?:async\s+)?function\s*\*?|(?:abstract\s+)?class|(?:const\s+)?enum|namespace|const|let|var)\s+([A-Za-z_$][\w$]*)/g;
   while ((m = valueDeclRe.exec(clean))) {
     values.add(m[1]);
+  }
+
+  // 4b. Fail closed on destructured value exports (`export const { ... }` / `export const [ ... ]`)
+  const destructuredRe = /\bexport\s+(?:const|let|var)\s*([{[])/g;
+  while ((m = destructuredRe.exec(clean))) {
+    wildcards.push(`<destructured export ${m[1]}...>`);
+  }
+
+  // 4c. `export default ...`
+  if (/\bexport\s+default\b/.test(clean)) {
+    values.add("default");
   }
 
   // 5. Direct type declarations: `export [declare] (type|interface) Name`
@@ -164,8 +175,15 @@ export function checkAllExports({ root = repoRoot, pairs = EXPORT_PAIRS } = {}) 
   return { ok: allErrors.length === 0, results, errors: allErrors };
 }
 
+const resolveEntryUrl = (p) => {
+  try {
+    return pathToFileURL(realpathSync(p)).href;
+  } catch {
+    return pathToFileURL(resolve(p)).href;
+  }
+};
 const isMainModule =
-  process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
 
 if (isMainModule) {
   const res = checkAllExports();

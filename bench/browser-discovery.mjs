@@ -90,6 +90,7 @@ export async function findCachedExecutable(engine, { headed = false, pw: pwArg }
         "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
         "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
         "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
+        "chrome-linux64/chrome",
         "chrome-linux/chrome",
       ]) {
         const bin = resolve(cacheRoot, dir, rel);

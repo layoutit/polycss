@@ -339,6 +339,11 @@ describe("updateStableTriangleDom — strategies + point lights (vanilla parity)
 
   it("applies colorMaxStep and colorFreezeFrames throttling on repeated updates", () => {
     stubCornerTriangleSupported();
+    const parseRgb = (css: string) => {
+      const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css.trim());
+      if (hex) return [parseInt(hex[1], 16), parseInt(hex[2], 16), parseInt(hex[3], 16)];
+      return (css.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+    };
     const root = document.createElement("div");
     const leaf = document.createElement("u");
     root.append(leaf);
@@ -348,7 +353,10 @@ describe("updateStableTriangleDom — strategies + point lights (vanilla parity)
         ambientLight: AMBIENT,
       }),
     ).toBe(true);
-    const firstColor = leaf.style.color;
+    const firstRgb = parseRgb(leaf.style.color);
+    expect(firstRgb).toHaveLength(3);
+
+    // Frame 0 updates, clamped to at most colorMaxStep (4) per channel from firstRgb.
     expect(
       updateStableTriangleDom(root, [{ ...TRI, color: "#eeffdd" }], {
         directionalLight: DIRECTIONAL,
@@ -358,6 +366,27 @@ describe("updateStableTriangleDom — strategies + point lights (vanilla parity)
         colorMaxStep: 4,
       }),
     ).toBe(true);
-    expect(leaf.style.color).not.toBe(firstColor);
+    const clampedColor = leaf.style.color;
+    const clampedRgb = parseRgb(clampedColor);
+    expect(clampedRgb).toHaveLength(3);
+    const maxDelta = Math.max(
+      Math.abs(clampedRgb[0] - firstRgb[0]),
+      Math.abs(clampedRgb[1] - firstRgb[1]),
+      Math.abs(clampedRgb[2] - firstRgb[2]),
+    );
+    expect(maxDelta).toBeGreaterThan(0);
+    expect(maxDelta).toBeLessThanOrEqual(4);
+
+    // Frame 1 is frozen (1 % 2 !== 0), so leaf.style.color remains unchanged.
+    expect(
+      updateStableTriangleDom(root, [{ ...TRI, color: "#eeffdd" }], {
+        directionalLight: DIRECTIONAL,
+        ambientLight: AMBIENT,
+        colorFreezeFrames: 2,
+        colorFrame: 1,
+        colorMaxStep: 4,
+      }),
+    ).toBe(true);
+    expect(leaf.style.color).toBe(clampedColor);
   });
 });
