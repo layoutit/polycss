@@ -68,12 +68,102 @@ export type {
 export { createSelect } from "./api/createSelect";
 export type { PolySelectOptions, PolySelectionHandle } from "./api/createSelect";
 
+export { createSelectionController } from "./api/controls/selectionEngine";
+export type {
+  SelectionController,
+  SelectionControllerOptions,
+} from "./api/controls/selectionEngine";
+
 export { createTransformControls } from "./api/createTransformControls";
 export type {
   PolyTransformControlsHandle,
   PolyTransformControlsObjectChangeEvent,
   PolyTransformControlsOptions,
 } from "./api/createTransformControls";
+
+export {
+  RING_MASK_INNER_RATIO,
+  RING_MASK_OUTER_RATIO,
+  attachDeclarativeGizmoFallback,
+  buildArrowGizmoPolygons,
+  buildPlaneGizmoPolygons,
+  buildRingGizmoPolygons,
+  buildTransformGizmoEntries,
+  computeGizmoWrapperPositionCss,
+  gizmoAlphaForKey,
+  isArrowSpecVisible,
+  isPlaneSpecVisible,
+  isRingSpecVisible,
+  startAxisDrag,
+  startDeclarativeArrowDrag,
+  startDeclarativePlaneDrag,
+  startDeclarativeRingDrag,
+  startPlaneDrag,
+  startRingDrag,
+  swallowNextClick,
+} from "./api/controls/gizmoEngine";
+export type {
+  AxisDragParams,
+  BuildTransformGizmoEntriesOptions,
+  DeclarativeGizmoCallbacks,
+  DeclarativeGizmoDragState,
+  DeclarativeGizmoObjectChangeEvent,
+  DeclarativeGizmoTarget,
+  GizmoArrowSpec,
+  GizmoMode,
+  GizmoPlaneSpec,
+  GizmoPolygonEntry,
+  GizmoRingSpec,
+  GizmoVisibility,
+  PlaneDragParams,
+  RingDragParams,
+  TransformGizmoEntries,
+} from "./api/controls/gizmoEngine";
+
+export {
+  buildPolyPointerEvent,
+  createMeshElementRegistry,
+  pointInMeshElement,
+} from "./api/meshHitTest";
+export type {
+  MeshElementRegistry,
+  SynthesizedPolyPointerEvent,
+} from "./api/meshHitTest";
+
+export {
+  applyCameraTransformDirect,
+  bindCameraStoreSync,
+  createLiveRuntimeCamera,
+  writeCameraSnapshotAttrs,
+} from "./api/cameraSnapshotAttrs";
+export type {
+  CameraSyncStoreLike,
+  LiveRuntimeCameraOptions,
+  WriteCameraSnapshotAttrsOptions,
+} from "./api/cameraSnapshotAttrs";
+
+export {
+  clearOwnedDomNodes,
+  renderStandaloneMeshIntoWrapper,
+  restoreVoxelMeshClass,
+} from "./api/standaloneMesh";
+export type { StandaloneMeshMountResult } from "./api/standaloneMesh";
+
+export {
+  buildDirectMaterialLeafDescriptor,
+  buildFallbackLeafDescriptor,
+  buildPolyWrapperTransform,
+  cssPropToCamel,
+  isAxisAlignedRectUVs,
+  readElementDataAttrs,
+  readElementStyleRecord,
+  syncLeafBorderShapeStyle,
+} from "./render/polyLeafDescriptor";
+export type {
+  DirectMaterialLeafDescriptor,
+  FallbackLeafDescriptor,
+  PolyUvRect,
+} from "./render/polyLeafDescriptor";
 
 // ── Low-level atlas & voxel renderers ─────────────────────────────
 export {

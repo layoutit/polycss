@@ -33,11 +33,10 @@ import {
   DEFAULT_SEAM_BLEED,
   computeSceneBbox,
   computeLightVisibility,
-  capturePolyCameraSnapshot,
   inverseRotateVec3,
   optimizeMeshPolygons,
-
 } from "@layoutit/polycss-core";
+import { writeCameraSnapshotAttrs } from "./cameraSnapshotAttrs";
 import {
   getSolidPaintDefaults,
   renderPolygonsWithTextureAtlas,
@@ -270,16 +269,7 @@ export function createPolyScene(
   // the wrapper must be the perspective context for .polycss-scene to work
   // correctly — matching React/Vue's PolyPerspectiveCamera wrapper shape.
   function applyCameraStyle(el: HTMLElement, _opts: Omit<PolySceneOptions, "camera">): void {
-    const snapshot = capturePolyCameraSnapshot(camera);
-    el.style.perspective = snapshot.appliedPerspectiveStyle;
-    el.dataset.polycssCameraProjection = snapshot.projection;
-    el.dataset.polycssCameraPerspective = snapshot.perspectiveStyle;
-    el.dataset.polycssCameraAppliedPerspective = snapshot.appliedPerspectiveStyle;
-    el.dataset.polycssCameraZoom = String(snapshot.state.zoom);
-    el.dataset.polycssCameraDistance = String(snapshot.state.distance);
-    el.dataset.polycssCameraRotX = String(snapshot.state.rotX);
-    el.dataset.polycssCameraRotY = String(snapshot.state.rotY);
-    el.dataset.polycssCameraTarget = snapshot.state.target.join(",");
+    writeCameraSnapshotAttrs(el, camera, { applyPerspective: true });
   }
 
   // Dynamic lighting cascade vars: PolyScene writes the directional + ambient

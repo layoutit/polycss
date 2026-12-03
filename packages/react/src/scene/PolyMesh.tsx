@@ -29,7 +29,9 @@ import type {
 } from "@layoutit/polycss-core";
 import { buildPolyMeshTransform } from "@layoutit/polycss-core";
 import {
-  renderPolygonsWithTextureAtlas,
+  clearOwnedDomNodes,
+  renderStandaloneMeshIntoWrapper,
+  restoreVoxelMeshClass,
   type PolyMeshHandle as RuntimeMeshHandle,
   type PolySceneHandle,
   type TextureQuality,
@@ -433,14 +435,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   // Re-apply `.polycss-voxel-mesh` when React updates `className` on an adopted
   // direct-voxel wrapper (voxelRenderer attaches that class imperatively).
   useLayoutEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-    for (let i = 0; i < el.children.length; i += 1) {
-      if (el.children[i]?.classList.contains("polycss-voxel-face")) {
-        el.classList.add("polycss-voxel-mesh");
-        break;
-      }
-    }
+    restoreVoxelMeshClass(wrapperRef.current);
   }, [className, isLoadingSlot, isErrorSlot]);
 
   // Sync polygon array updates without tearing down the mesh entry.
@@ -559,42 +554,24 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   ]);
 
   // Standalone fallback when `<PolyMesh>` is rendered outside `<PolyScene>`
-  // (e.g. isolated unit tests). Uses the same `@layoutit/polycss/runtime`
-  // `renderPolygonsWithTextureAtlas` so zero atlas code is duplicated.
+  // (e.g. isolated unit tests).
   useLayoutEffect(() => {
     const el = wrapperRef.current;
     if (sceneCtx || runtimeScene || !el || renderPolygon || isLoadingSlot || isErrorSlot) {
-      for (const node of standaloneOwnedRef.current) {
-        if (node.parentNode === el) el?.removeChild(node);
-      }
-      standaloneOwnedRef.current.clear();
+      clearOwnedDomNodes(standaloneOwnedRef.current);
       return;
     }
-    const effectiveLighting = textureLighting ?? "baked";
-    const result = renderPolygonsWithTextureAtlas(polygons, {
+    const mounted = renderStandaloneMeshIntoWrapper(el, standaloneOwnedRef.current, polygons, {
       doc: el.ownerDocument ?? document,
-      textureLighting: effectiveLighting,
+      textureLighting: textureLighting ?? "baked",
       textureQuality,
       textureLeafSizing,
       textureImageRendering,
       textureBackend,
       textureProjection,
     });
-    standaloneReadyRef.current = result.pagesReady ?? RESOLVED_PROMISE;
-    const firstStatic = Array.from(el.childNodes).find((n) => !standaloneOwnedRef.current.has(n)) ?? null;
-    const frag = (el.ownerDocument ?? document).createDocumentFragment();
-    for (const item of result.rendered) {
-      standaloneOwnedRef.current.add(item.element);
-      frag.appendChild(item.element);
-    }
-    el.insertBefore(frag, firstStatic);
-    return () => {
-      for (const node of standaloneOwnedRef.current) {
-        if (node.parentNode === el) el.removeChild(node);
-      }
-      standaloneOwnedRef.current.clear();
-      result.dispose();
-    };
+    standaloneReadyRef.current = mounted.ready;
+    return () => mounted.dispose();
   }, [
     runtimeScene,
     renderPolygon,

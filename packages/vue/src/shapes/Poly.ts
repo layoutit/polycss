@@ -28,121 +28,19 @@ import type {
 } from "@layoutit/polycss-core";
 import { worldDirectionalLightToCss } from "@layoutit/polycss-core";
 import {
+  buildDirectMaterialLeafDescriptor,
+  buildFallbackLeafDescriptor,
+  buildPolyWrapperTransform,
   computeTextureAtlasPlanPublic,
+  isAxisAlignedRectUVs,
+  readElementDataAttrs,
+  readElementStyleRecord,
   renderPolygonsWithTextureAtlas,
+  syncLeafBorderShapeStyle,
   type RenderTextureAtlasResult,
   type TextureAtlasPlan,
   type TextureQuality,
 } from "@layoutit/polycss/runtime";
-
-const DIRECT_TEXTURE_CSS_DECIMALS = 4;
-
-function formatCssLength(value: number, decimals = DIRECT_TEXTURE_CSS_DECIMALS): string {
-  const next = value.toFixed(decimals).replace(/\.?0+$/, "");
-  return Number(next) === 0 || Object.is(Number(next), -0) ? "0" : `${next}px`;
-}
-
-function isAxisAlignedRectUVs(
-  uvs: Vec2[],
-): { u0: number; u1: number; v0: number; v1: number } | null {
-  if (uvs.length !== 4) return null;
-  const us = [...new Set(uvs.map((uv) => uv[0]))].sort((a, b) => a - b);
-  const vs = [...new Set(uvs.map((uv) => uv[1]))].sort((a, b) => a - b);
-  if (us.length !== 2 || vs.length !== 2) return null;
-  const corners = new Set([
-    `${us[0]},${vs[0]}`,
-    `${us[0]},${vs[1]}`,
-    `${us[1]},${vs[0]}`,
-    `${us[1]},${vs[1]}`,
-  ]);
-  for (const uv of uvs) {
-    if (!corners.has(`${uv[0]},${uv[1]}`)) return null;
-  }
-  return { u0: us[0]!, u1: us[1]!, v0: vs[0]!, v1: vs[1]! };
-}
-
-function readElementStyleRecord(el: HTMLElement): Record<string, string> {
-  const out: Record<string, string> = {};
-  const style = el.style;
-  for (let i = 0; i < style.length; i += 1) {
-    const prop = style[i]!;
-    const val = style.getPropertyValue(prop);
-    if (val) out[prop] = val;
-  }
-  return out;
-}
-
-function readElementDataAttrs(el: HTMLElement): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const attr of Array.from(el.attributes)) {
-    if (attr.name.startsWith("data-")) {
-      out[attr.name] = attr.value;
-    }
-  }
-  return out;
-}
-
-function renderMaterialDirectPoly({
-  plan,
-  material,
-  uvRect,
-  className,
-  style: styleProp,
-  domAttrs,
-  pointerEvents = "auto",
-  imageRendering,
-}: {
-  plan: TextureAtlasPlan;
-  material: PolyMaterial;
-  uvRect: { u0: number; u1: number; v0: number; v1: number };
-  className?: string;
-  style?: CSSProperties;
-  domAttrs?: Record<string, unknown>;
-  pointerEvents?: "auto" | "none";
-  imageRendering?: PolyTextureImageRendering;
-}) {
-  const { u0, u1, v0, v1 } = uvRect;
-  const du = u1 - u0;
-  const dv = v1 - v0;
-  const sourceW = 1 / du;
-  const sourceH = 1 / dv;
-  const vMax = Math.max(v0, v1);
-  const offsetX = u0 / du;
-  const offsetY = (1 - vMax) / dv;
-
-  const style: CSSProperties = {
-    transform: `matrix3d(${plan.canonicalMatrix})`,
-    backgroundImage: `url(${material.texture})`,
-    backgroundSize: `${formatCssLength(sourceW)} ${formatCssLength(sourceH)}`,
-    backgroundPosition: `${formatCssLength(-offsetX)} ${formatCssLength(-offsetY)}`,
-    backgroundRepeat: "no-repeat",
-    imageRendering: imageRendering === "pixelated" ? "pixelated" : undefined,
-    pointerEvents: pointerEvents === "none" ? "none" : undefined,
-    ...styleProp,
-  };
-
-  const dataAttrs = plan.polygon.data
-    ? Object.fromEntries(
-        Object.entries(plan.polygon.data).map(([k, v]) => [`data-${k}`, String(v)]),
-      )
-    : {};
-  const elementClassName = className?.trim() || undefined;
-
-  return h("i", {
-    class: elementClassName,
-    style,
-    "data-poly-index": String(plan.index),
-    "data-polycss-leaf": "polygon",
-    "data-polycss-texture-backend": "image",
-    "data-polycss-texture-ready": "true",
-    "data-polycss-texture-image-rendering": imageRendering ?? "auto",
-    "data-polycss-texture-projection": "affine",
-    "data-polycss-texture-lighting": "source",
-    "data-polycss-double-sided": plan.polygon.doubleSided ? "true" : undefined,
-    ...dataAttrs,
-    ...domAttrs,
-  });
-}
 
 export interface PolyContext {
   tileSize?: number;
@@ -283,16 +181,15 @@ export const Poly = defineComponent({
     );
 
     function syncBorderShape(): void {
-      const el = leafDomRef.value;
       const leafEl = renderedResult.value?.rendered[0]?.element;
-      if (!el || !leafEl) return;
-      const rawBorderShape = leafEl.style.getPropertyValue("border-shape");
-      if (!rawBorderShape) return;
-      const rawCssText = leafEl.getAttribute("style") || "";
-      el.setAttribute("style", rawCssText);
-      if (props.pointerEvents === "none") el.style.pointerEvents = "none";
-      const userStyle = attrs.style as CSSProperties | undefined;
-      if (userStyle && typeof userStyle === "object") Object.assign(el.style, userStyle);
+      if (!leafEl) return;
+      syncLeafBorderShapeStyle(
+        leafDomRef.value,
+        leafEl.style.getPropertyValue("border-shape"),
+        leafEl.getAttribute("style") || "",
+        props.pointerEvents,
+        attrs.style as Record<string, unknown> | undefined,
+      );
     }
 
     onMounted(syncBorderShape);
@@ -303,7 +200,6 @@ export const Poly = defineComponent({
     });
 
     return () => {
-      // Touch reactive tick so async atlas page URLs re-render.
       void atlasTick.value;
 
       const userClass = typeof attrs.class === "string" ? attrs.class : undefined;
@@ -319,41 +215,27 @@ export const Poly = defineComponent({
         }
       }
 
-      const transformParts: string[] = [];
-      if (props.position) {
-        transformParts.push(
-          `translate3d(${props.position[0]}px, ${props.position[1]}px, ${props.position[2]}px)`,
-        );
-      }
-      if (props.scale !== undefined) {
-        if (typeof props.scale === "number") {
-          if (props.scale !== 1) {
-            transformParts.push(`scale3d(${props.scale}, ${props.scale}, ${props.scale})`);
-          }
-        } else {
-          transformParts.push(
-            `scale3d(${props.scale[0]}, ${props.scale[1]}, ${props.scale[2]})`,
-          );
-        }
-      }
-      if (props.rotation) {
-        if (props.rotation[0]) transformParts.push(`rotateX(${props.rotation[0]}deg)`);
-        if (props.rotation[1]) transformParts.push(`rotateY(${props.rotation[1]}deg)`);
-        if (props.rotation[2]) transformParts.push(`rotateZ(${props.rotation[2]}deg)`);
-      }
-      const wrapperTransform = transformParts.length > 0 ? transformParts.join(" ") : undefined;
+      const wrapperTransform = buildPolyWrapperTransform({
+        position: props.position,
+        scale: props.scale,
+        rotation: props.rotation,
+      });
 
       let front = null;
       if (materialUvRect.value && props.material && materialPlan.value) {
-        front = renderMaterialDirectPoly({
+        const desc = buildDirectMaterialLeafDescriptor({
           plan: materialPlan.value,
           material: props.material,
           uvRect: materialUvRect.value,
           className: userClass,
-          style: userStyle,
-          domAttrs,
           pointerEvents: props.pointerEvents,
           imageRendering: atlasTextureImageRendering.value,
+        });
+        front = h("i", {
+          class: desc.className,
+          style: { ...(desc.style as CSSProperties), ...userStyle },
+          ...desc.dataAttrs,
+          ...domAttrs,
         });
       } else if (renderedResult.value?.rendered[0]) {
         const leafEl = renderedResult.value.rendered[0].element;
@@ -362,9 +244,8 @@ export const Poly = defineComponent({
         const combinedClass = [leafClass, userClass?.trim()].filter(Boolean).join(" ") || undefined;
         const leafStyle = readElementStyleRecord(leafEl);
         if (props.pointerEvents === "none") leafStyle["pointer-events"] = "none";
-        const mergedStyle = userStyle && typeof userStyle === "object"
-          ? { ...leafStyle, ...userStyle }
-          : leafStyle;
+        const mergedStyle =
+          userStyle && typeof userStyle === "object" ? { ...leafStyle, ...userStyle } : leafStyle;
         const leafDataAttrs = readElementDataAttrs(leafEl);
         front = h(tag, {
           ref: leafDomRef,
@@ -374,7 +255,6 @@ export const Poly = defineComponent({
           ...domAttrs,
         });
       } else if (!materialUvRect.value) {
-        // Pure-JS fallback for Node SSR (when `document` is unavailable).
         const tileSize = props.context?.tileSize ?? 50;
         const fallbackPlan = computeTextureAtlasPlanPublic(polygon.value, 0, {
           tileSize,
@@ -386,22 +266,22 @@ export const Poly = defineComponent({
         });
         if (fallbackPlan) {
           const isTextured = Boolean(effectiveTexture.value || props.textureImageSource);
-          const tag = !isTextured && polygon.value.vertices.length === 4 ? "b" : "s";
-          const fallbackStyle: Record<string, string> = {
-            transform: `matrix3d(${fallbackPlan.canonicalMatrix})`,
-          };
-          if (!isTextured) fallbackStyle["background-color"] = fallbackPlan.shadedColor;
-          if (props.pointerEvents === "none") fallbackStyle["pointer-events"] = "none";
-          const mergedStyle = userStyle && typeof userStyle === "object"
-            ? { ...fallbackStyle, ...userStyle }
-            : fallbackStyle;
-          front = h(tag, {
+          const desc = buildFallbackLeafDescriptor({
+            plan: fallbackPlan,
+            polygon: polygon.value,
+            isTextured,
+            className: userClass,
+            pointerEvents: props.pointerEvents,
+          });
+          const mergedStyle =
+            userStyle && typeof userStyle === "object"
+              ? { ...(desc.style as CSSProperties), ...userStyle }
+              : (desc.style as CSSProperties);
+          front = h(desc.tag, {
             ref: leafDomRef,
-            class: userClass?.trim() || undefined,
+            class: desc.className,
             style: mergedStyle,
-            "data-poly-index": "0",
-            "data-polycss-leaf": "polygon",
-            "data-polycss-double-sided": polygon.value.doubleSided ? "true" : undefined,
+            ...desc.dataAttrs,
             ...domAttrs,
           });
         }

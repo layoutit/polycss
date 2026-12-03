@@ -1,14 +1,13 @@
 /**
- * useMeshEvents — pointer-event synthesis (polycss-shaped payloads from
- * native DOM events) and the union of wrapper DOM handlers built per
- * render. Extracted verbatim from PolyMesh.ts.
+ * useMeshEvents — pointer-event synthesis over `@layoutit/polycss/runtime`'s
+ * `buildPolyPointerEvent` and wrapper DOM handler wiring for Vue `<PolyMesh>`.
  */
+import { buildPolyPointerEvent } from "@layoutit/polycss/runtime";
 import type { PolyCameraContextValue } from "../../camera/context";
 import {
   findPolyMeshHandle,
   type PolyEventHandler,
   type PolyMeshHandle,
-  type PolyPointerEvent,
 } from "../events";
 
 export interface MeshEventsProps {
@@ -37,48 +36,6 @@ export function useMeshEvents({
 }) {
   let pointerDownAt: { x: number; y: number } | null = null;
 
-  function makeEvent<E extends Event>(
-    nativeEvent: E,
-    clientX: number,
-    clientY: number,
-  ): PolyPointerEvent<E> {
-    const intersections: Array<{ object: PolyMeshHandle }> = [];
-    if (typeof document !== "undefined" && typeof document.elementsFromPoint === "function") {
-      const stacked = document.elementsFromPoint(clientX, clientY);
-      const seen = new Set<PolyMeshHandle>();
-      for (const el of stacked) {
-        const h = findPolyMeshHandle(el);
-        if (h && !seen.has(h)) {
-          seen.add(h);
-          intersections.push({ object: h });
-        }
-      }
-    }
-    let nx = 0;
-    let ny = 0;
-    const camEl = cameraCtx?.cameraElRef.value;
-    if (camEl) {
-      const r = camEl.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        nx = ((clientX - r.left) / r.width) * 2 - 1;
-        ny = -(((clientY - r.top) / r.height) * 2 - 1);
-      }
-    }
-    let delta = 0;
-    if (pointerDownAt) {
-      delta = Math.hypot(clientX - pointerDownAt.x, clientY - pointerDownAt.y);
-    }
-    return {
-      object: intersections[0]?.object ?? handle,
-      eventObject: handle,
-      intersections,
-      pointer: { x: nx, y: ny },
-      delta,
-      nativeEvent,
-      stopPropagation: () => nativeEvent.stopPropagation(),
-    };
-  }
-
   function dispatch<E extends Event>(
     handler: PolyEventHandler<E> | undefined,
     nativeEvent: E,
@@ -86,14 +43,19 @@ export function useMeshEvents({
     clientY: number,
   ): void {
     if (!handler) return;
-    handler(makeEvent(nativeEvent, clientX, clientY));
+    handler(
+      buildPolyPointerEvent({
+        handle,
+        nativeEvent,
+        clientX,
+        clientY,
+        cameraEl: cameraCtx?.cameraElRef.value,
+        pointerDownAt,
+        resolveHandle: findPolyMeshHandle,
+      }),
+    );
   }
 
-  // Build the union of DOM handlers we need to attach. Each
-  // registered prop becomes a `onXxx` attr on the wrapper div;
-  // omitted props add zero overhead. pointerOver/pointerOut are
-  // mapped to enter/leave so they fire once per mesh boundary
-  // crossing (not per internal polygon transition).
   const buildHandlers = (): Record<string, (e: Event) => void> => {
     const handlers: Record<string, (e: Event) => void> = {};
     if (props.onClick) {
@@ -120,8 +82,6 @@ export function useMeshEvents({
         dispatch(props.onWheel, m, m.clientX, m.clientY);
       };
     }
-    // pointerdown is always wired (even without user handler) so we
-    // can track delta for click-vs-drag discrimination.
     handlers.onPointerdown = (e) => {
       const p = e as PointerEvent;
       pointerDownAt = { x: p.clientX, y: p.clientY };
