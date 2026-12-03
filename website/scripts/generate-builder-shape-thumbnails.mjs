@@ -114,6 +114,11 @@ await esbuild.build({
   platform: "browser",
   jsx: "automatic",
   absWorkingDir: websiteRoot,
+  alias: {
+    "@layoutit/polycss-core": join(websiteRoot, "../packages/core/src/index.ts"),
+    "@layoutit/polycss/runtime": join(websiteRoot, "../packages/polycss/src/runtime.ts"),
+    "@layoutit/polycss": join(websiteRoot, "../packages/polycss/src/index.ts"),
+  },
   sourcemap: false,
   logLevel: "silent",
 });

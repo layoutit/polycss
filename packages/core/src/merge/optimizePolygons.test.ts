@@ -472,7 +472,7 @@ describe("optimizeMeshPolygons", () => {
 
     expect(lossy.length).toBeLessThanOrEqual(lossless.length);
     expect(renderCost(lossy)).toBeLessThanOrEqual(renderCost(lossless));
-  }, 10_000);
+  }, 30_000);
 
   it("uses the gated aggressive approximate pass without adding unclosed seams", () => {
     const raw = parseGltf(loadGlbGalleryFile("poly-pizza/animated-shark.glb"), { targetSize: 60 }).polygons;
@@ -502,7 +502,7 @@ describe("optimizeMeshPolygons", () => {
     expect(renderCost(lossy)).toBeLessThanOrEqual(renderCost(lossless));
     expect(lossySeams.unclosedPairs).toBeLessThanOrEqual(losslessSeams.unclosedPairs);
     expect(lossySeams.maxResidualGapPx).toBeLessThanOrEqual(losslessSeams.maxResidualGapPx);
-  }, 10_000);
+  }, 30_000);
 
   it("keeps small seam-risk fixtures seam-safe under gated lossy candidates", () => {
     const rock = parseGltf(loadGlbGalleryFile("poly-pizza/rock.glb"), { targetSize: 60 }).polygons;

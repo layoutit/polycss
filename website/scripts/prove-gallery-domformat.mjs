@@ -16,6 +16,8 @@ const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptRoot, "..");
 const repositoryRoot = resolve(websiteRoot, "..");
 const coreSourceEntry = join(repositoryRoot, "packages/core/src/index.ts");
+const polycssSourceEntry = join(repositoryRoot, "packages/polycss/src/index.ts");
+const polycssRuntimeEntry = join(repositoryRoot, "packages/polycss/src/runtime.ts");
 const galleryRoot = join(websiteRoot, "public/gallery");
 const defaultCorpusRoot = join(websiteRoot, "gallery-domformat-corpus");
 const directEntry = join(scriptRoot, "gallery-domformat-browser.ts");
@@ -75,7 +77,20 @@ async function bundles(directory) {
   const directPath = join(directory, "direct.js");
   const canonicalPath = join(directory, "canonical.js");
   await Promise.all([
-    build({ entryPoints: [directEntry], alias: { "@layoutit/polycss-core": coreSourceEntry }, bundle: true, format: "esm", platform: "browser", target: "chrome120", outfile: directPath, logLevel: "silent" }),
+    build({
+      entryPoints: [directEntry],
+      alias: {
+        "@layoutit/polycss-core": coreSourceEntry,
+        "@layoutit/polycss/runtime": polycssRuntimeEntry,
+        "@layoutit/polycss": polycssSourceEntry,
+      },
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      target: "chrome120",
+      outfile: directPath,
+      logLevel: "silent",
+    }),
     build({
       stdin: {
         contents: `
