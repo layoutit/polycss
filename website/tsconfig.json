@@ -3,14 +3,20 @@
   "compilerOptions": {
     "baseUrl": "..",
     "paths": {
+      "@layoutit/polycss-core/three": ["packages/core/src/three/index.ts"],
       "@layoutit/polycss-core": ["packages/core/src/index.ts"],
-      "@layoutit/polycss-react": ["packages/react/src/index.ts"],
-      "@layoutit/polycss-fonts": ["packages/fonts/src/index.ts"],
-      "@layoutit/polycss-morph": ["packages/morph/src/index.ts"],
-      "@layoutit/polycss-domformat": ["packages/domformat/src/index.ts"],
-      "@layoutit/polycss": ["packages/polycss/src/index.ts"],
       "@layoutit/polycss/runtime": ["packages/polycss/src/runtime.ts"],
-      "@layoutit/polycss/elements": ["packages/polycss/src/elements/index.ts"]
+      "@layoutit/polycss/elements": ["packages/polycss/src/elements/index.ts"],
+      "@layoutit/polycss/three": ["packages/polycss/src/three.ts"],
+      "@layoutit/polycss": ["packages/polycss/src/index.ts"],
+      "@layoutit/polycss-react/three": ["packages/react/src/three/index.ts"],
+      "@layoutit/polycss-react": ["packages/react/src/index.ts"],
+      "@layoutit/polycss-vue/three": ["packages/vue/src/three/index.ts"],
+      "@layoutit/polycss-vue": ["packages/vue/src/index.ts"],
+      "@layoutit/polycss-fonts": ["packages/fonts/src/index.ts"],
+      "@layoutit/polycss-morph/prepare": ["packages/morph/src/prepare.ts"],
+      "@layoutit/polycss-morph": ["packages/morph/src/index.ts"],
+      "@layoutit/polycss-domformat": ["packages/domformat/src/index.ts"]
     }
   },
   "include": [".astro/types.d.ts", "**/*"],

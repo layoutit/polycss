@@ -1,6 +1,6 @@
 # PolyCSS — agent guide
 
-This file is the single source of truth for AI coding agents (Claude Code, Cursor, etc.). `CLAUDE.md` is a symlink to this file — **always edit `AGENTS.md`, never `CLAUDE.md`**. Keep this file under 20 KB (enforced by `.github/scripts/check-agents-doc.test.mjs`) so agent rule loaders never truncate operational rules; deep subsystem references live in `.github/architecture/*.md`.
+This file is the single source of truth for AI coding agents (Claude Code, Cursor, etc.). `CLAUDE.md` is a symlink to this file — **always edit `AGENTS.md`, never `CLAUDE.md`**. Keep this file under 20 KB (enforced by `.github/scripts/check-agents-doc.test.mjs`) so agent rule loaders never truncate operational rules; deep subsystem references live in `.github/architecture/*.md`. **Start with [.github/architecture/repo-map.md](.github/architecture/repo-map.md)** (auto-generated via `pnpm map`, enforced by `pnpm check:map`) for package exports, shared workspace aliases (`packages/workspace-aliases.mjs`), import hubs, core pipelines, mutable runtime state invariants, and the verification gate coverage matrix.
 
 ## What this repo is
 

@@ -29,6 +29,7 @@ import { build } from "esbuild";
 import { mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createWorkspaceSourceAliases } from "../packages/workspace-aliases.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -44,14 +45,7 @@ const bundleDir = resolve(optStr("out-dir", resolve(__dirname, ".generated")));
 const group = optStr("group", "all");
 
 const ALIASES = {
-  "@layoutit/polycss-core":       resolve(packagesRoot, "core/src/index.ts"),
-  "@layoutit/polycss-core/three": resolve(packagesRoot, "core/src/three/index.ts"),
-  "@layoutit/polycss":            resolve(packagesRoot, "polycss/src/index.ts"),
-  "@layoutit/polycss/runtime":    resolve(packagesRoot, "polycss/src/runtime.ts"),
-  "@layoutit/polycss/elements":   resolve(packagesRoot, "polycss/src/elements/index.ts"),
-  "@layoutit/polycss/three":      resolve(packagesRoot, "polycss/src/three.ts"),
-  "@layoutit/polycss-react":      resolve(packagesRoot, "react/src/index.ts"),
-  "@layoutit/polycss-vue":        resolve(packagesRoot, "vue/src/index.ts"),
+  ...createWorkspaceSourceAliases(packagesRoot),
   "three":                        resolve(repoRoot, "node_modules/three/build/three.module.js"),
   // Pin React + ReactDOM to the workspace-root copies so the alias-resolved
   // @layoutit/polycss-react source AND the bench entry import the SAME instance.

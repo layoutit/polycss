@@ -11,13 +11,10 @@ import {
   isWithin,
   requireCondition,
 } from "./gallery-domformat-shared.mjs";
+import { createWorkspaceSourceAliases } from "../../packages/workspace-aliases.mjs";
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptRoot, "..");
-const repositoryRoot = resolve(websiteRoot, "..");
-const coreSourceEntry = join(repositoryRoot, "packages/core/src/index.ts");
-const polycssSourceEntry = join(repositoryRoot, "packages/polycss/src/index.ts");
-const polycssRuntimeEntry = join(repositoryRoot, "packages/polycss/src/runtime.ts");
 const galleryRoot = join(websiteRoot, "public/gallery");
 const defaultCorpusRoot = join(websiteRoot, "gallery-domformat-corpus");
 const directEntry = join(scriptRoot, "gallery-domformat-browser.ts");
@@ -79,11 +76,7 @@ async function bundles(directory) {
   await Promise.all([
     build({
       entryPoints: [directEntry],
-      alias: {
-        "@layoutit/polycss-core": coreSourceEntry,
-        "@layoutit/polycss/runtime": polycssRuntimeEntry,
-        "@layoutit/polycss": polycssSourceEntry,
-      },
+      alias: createWorkspaceSourceAliases(),
       bundle: true,
       format: "esm",
       platform: "browser",

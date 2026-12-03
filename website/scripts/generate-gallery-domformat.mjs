@@ -35,12 +35,10 @@ import {
   sha256,
   sourceArtifactRole,
 } from "./gallery-domformat-shared.mjs";
+import { createWorkspaceSourceAliases } from "../../packages/workspace-aliases.mjs";
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptRoot, "..");
-const coreSourceEntry = join(websiteRoot, "../packages/core/src/index.ts");
-const polycssSourceEntry = join(websiteRoot, "../packages/polycss/src/index.ts");
-const polycssRuntimeEntry = join(websiteRoot, "../packages/polycss/src/runtime.ts");
 const galleryRoot = join(websiteRoot, "public/gallery");
 const defaultOutputRoot = join(websiteRoot, "gallery-domformat-corpus");
 const browserEntry = join(scriptRoot, "gallery-domformat-browser.ts");
@@ -698,11 +696,7 @@ async function main() {
   try {
     await build({
       entryPoints: [browserEntry],
-      alias: {
-        "@layoutit/polycss-core": coreSourceEntry,
-        "@layoutit/polycss/runtime": polycssRuntimeEntry,
-        "@layoutit/polycss": polycssSourceEntry,
-      },
+      alias: createWorkspaceSourceAliases(),
       bundle: true,
       format: "esm",
       platform: "browser",
