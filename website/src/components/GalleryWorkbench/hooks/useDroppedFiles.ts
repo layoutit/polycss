@@ -11,7 +11,7 @@ interface DroppedFileIndex {
   byBasename: Map<string, File[]>;
 }
 
-function fileListToArray(fileList: FileList | null): File[] {
+export function fileListToArray(fileList: FileList | null): File[] {
   const files: File[] = [];
   if (!fileList) return files;
   for (let i = 0; i < fileList.length; i += 1) {

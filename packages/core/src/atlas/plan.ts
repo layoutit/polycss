@@ -5,6 +5,8 @@ import type {
   Vec2,
   Vec3,
 } from "../types";
+import { crossVec } from "../math/vec3";
+export { crossVec };
 import {
   DEFAULT_TILE,
   DEFAULT_LIGHT_DIR,
@@ -186,14 +188,6 @@ export function computeProjectiveQuadMatrix(
 
 export function dotVec(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-export function crossVec(a: Vec3, b: Vec3): Vec3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
 }
 
 export function isBasisOptimizable(polygon: Polygon): boolean {

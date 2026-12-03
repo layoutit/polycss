@@ -37,6 +37,7 @@ import {
   type PolyOrthographicCameraHandle,
   type PolyPerspectiveCameraHandle,
 } from "../api/createPolyCamera";
+import { parseNumber, parseVec3 } from "./parseAttr";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -64,24 +65,9 @@ const OBSERVED_ATTRS = [
   "auto-center",
 ] as const;
 
-function parseNumber(value: string | null): number | undefined {
-  if (value == null) return undefined;
-  const n = parseFloat(value);
-  return Number.isFinite(n) ? n : undefined;
-}
-
 function parsePerspective(value: string | null): number | false | undefined {
   if (value === "false") return false;
   return parseNumber(value);
-}
-
-function parseVec3(value: string | null): Vec3 | undefined {
-  if (!value) return undefined;
-  const parts = value.split(",").map((p) => parseFloat(p.trim()));
-  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) {
-    return undefined;
-  }
-  return [parts[0], parts[1], parts[2]];
 }
 
 function parseTextureLighting(value: string | null): PolyTextureLightingMode | undefined {

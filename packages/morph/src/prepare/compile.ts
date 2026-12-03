@@ -1,5 +1,6 @@
 import {
   computeSolidTrianglePlanFromCssPoints,
+  crossVec as cross,
   SOLID_TRIANGLE_CANONICAL_SIZE,
   type Polygon,
 } from "@layoutit/polycss-core";
@@ -132,13 +133,6 @@ function subtract(left: PolyMorphVec3, right: PolyMorphVec3): PolyMorphVec3 {
   ];
 }
 
-function cross(left: PolyMorphVec3, right: PolyMorphVec3): PolyMorphVec3 {
-  return [
-    left[1] * right[2] - left[2] * right[1],
-    left[2] * right[0] - left[0] * right[2],
-    left[0] * right[1] - left[1] * right[0],
-  ];
-}
 
 function normalise(value: readonly number[], path: string): PolyMorphVec3 {
   const length = Math.hypot(...value);

@@ -23,10 +23,11 @@ import {
   cylinderPolygons,
   conePolygons,
   torusPolygons,
-  computeSceneBbox,
+  recenterPolygons as recenter,
 } from "@layoutit/polycss-core";
 import type { PolyMeshHandle, PolySceneHandle } from "../api/createPolyScene";
 import type { PolySceneElement } from "./PolySceneElement";
+import { parseVec3 } from "./parseAttr";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -52,22 +53,7 @@ function strAttr(el: HTMLElement, name: string, fallback?: string): string | und
 }
 
 function parseVec3Attr(el: HTMLElement, name: string): Vec3 | undefined {
-  const raw = el.getAttribute(name);
-  if (!raw) return undefined;
-  const parts = raw.split(",").map((s) => parseFloat(s.trim()));
-  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) return undefined;
-  return [parts[0], parts[1], parts[2]];
-}
-
-function recenter(polygons: Polygon[]): Polygon[] {
-  if (polygons.length === 0) return polygons;
-  const bbox = computeSceneBbox(polygons);
-  const cx = (bbox.min[0] + bbox.max[0]) / 2;
-  const cy = (bbox.min[1] + bbox.max[1]) / 2;
-  const cz = (bbox.min[2] + bbox.max[2]) / 2;
-  if (cx === 0 && cy === 0 && cz === 0) return polygons;
-  const shift = (v: Vec3): Vec3 => [v[0] - cx, v[1] - cy, v[2] - cz];
-  return polygons.map((p) => ({ ...p, vertices: p.vertices.map(shift) }));
+  return parseVec3(el.getAttribute(name));
 }
 
 /**

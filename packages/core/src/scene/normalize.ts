@@ -8,6 +8,7 @@
  * Pure: no DOM, no I/O, deterministic. Bbox is NOT computed here — that's
  * derived on demand by `buildSceneContext` / consumers.
  */
+import { crossVec as cross } from "../math/vec3";
 import type { Polygon, Vec2, Vec3 } from "../types";
 import { parseColor } from "../color/lighting";
 
@@ -19,11 +20,6 @@ export interface NormalizeResult {
 const DEFAULT_COLOR = "#cccccc";
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 

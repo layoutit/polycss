@@ -25,6 +25,8 @@
  */
 
 import type { Polygon, PolyTextureAlphaMode, PolyTextureWrap, TextureTriangle, Vec2, Vec3 } from "../types";
+import { crossVec as cross } from "../math/vec3";
+import { cloneTextureTriangles, fanTextureTriangles } from "./textureTriangles";
 
 const EPS_NORMAL = 1e-3;   // dot product tolerance for "same plane"
 const EPS_DISTANCE = 0.05; // signed-distance tolerance (in scene-space units)
@@ -70,11 +72,6 @@ interface EdgeOwners {
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const eqVec = (a: Vec3, b: Vec3): boolean =>
@@ -253,13 +250,6 @@ function mergeIsPlanar(vertices: Vec3[], epsilon: number): boolean {
   return true;
 }
 
-function cloneTextureTriangles(triangles: TextureTriangle[]): TextureTriangle[] {
-  return triangles.map((triangle) => ({
-    vertices: triangle.vertices.map((vertex) => [...vertex] as Vec3) as [Vec3, Vec3, Vec3],
-    uvs: triangle.uvs.map((uv) => [...uv] as Vec2) as [Vec2, Vec2, Vec2],
-  }));
-}
-
 function cloneImageSource(source: Polygon["textureImageSource"]): Polygon["textureImageSource"] {
   if (!source) return undefined;
   return {
@@ -290,25 +280,6 @@ function sameTextureAlphaMode(
   b: PolyTextureAlphaMode | undefined,
 ): boolean {
   return (a ?? "") === (b ?? "");
-}
-
-function fanTextureTriangles(vertices: Vec3[], uvs: Vec2[]): TextureTriangle[] {
-  const triangles: TextureTriangle[] = [];
-  for (let i = 1; i < vertices.length - 1; i++) {
-    triangles.push({
-      vertices: [
-        [...vertices[0]] as Vec3,
-        [...vertices[i]] as Vec3,
-        [...vertices[i + 1]] as Vec3,
-      ],
-      uvs: [
-        [...uvs[0]] as Vec2,
-        [...uvs[i]] as Vec2,
-        [...uvs[i + 1]] as Vec2,
-      ],
-    });
-  }
-  return triangles;
 }
 
 function rotateToNonCollinearStart(vertices: Vec3[], uvs?: Vec2[]): { vertices: Vec3[]; uvs?: Vec2[] } {

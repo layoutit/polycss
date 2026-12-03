@@ -58,3 +58,46 @@ export function formatColor(color: ParsedColor): string {
     ? `rgba(${r}, ${g}, ${b}, ${color.alpha})`
     : `rgb(${r}, ${g}, ${b})`;
 }
+
+export interface HsvColor {
+  hue: number;
+  saturation: number;
+  value: number;
+}
+
+export function colorDistance(
+  a: { rgb: readonly [number, number, number] },
+  b: { rgb: readonly [number, number, number] },
+): number {
+  return Math.hypot(
+    a.rgb[0] - b.rgb[0],
+    a.rgb[1] - b.rgb[1],
+    a.rgb[2] - b.rgb[2],
+  );
+}
+
+export function hsvFromColor(color: { rgb: readonly [number, number, number] }): HsvColor {
+  const r = color.rgb[0] / 255;
+  const g = color.rgb[1] / 255;
+  const b = color.rgb[2] / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let hue = 0;
+  if (delta !== 0) {
+    if (max === r) hue = 60 * (((g - b) / delta) % 6);
+    else if (max === g) hue = 60 * ((b - r) / delta + 2);
+    else hue = 60 * ((r - g) / delta + 4);
+  }
+  if (hue < 0) hue += 360;
+  return {
+    hue,
+    saturation: max === 0 ? 0 : delta / max,
+    value: max,
+  };
+}
+
+export function hueDistance(a: number, b: number): number {
+  const delta = Math.abs(a - b) % 360;
+  return delta > 180 ? 360 - delta : delta;
+}

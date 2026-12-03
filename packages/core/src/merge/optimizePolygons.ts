@@ -1,4 +1,5 @@
 import { cullInteriorPolygons } from "../cull/cullInteriorPolygons";
+import { crossVec } from "../math/vec3";
 import { findOverlappingPolygonDuplicates } from "./dedupeOverlappingPolygons";
 import type { MeshResolution, Polygon, TextureTriangle, Vec2, Vec3 } from "../types";
 import { coverPlanarPolygons, type CoverPlanarPolygonsOptions } from "./coverPlanarPolygons";
@@ -8,6 +9,7 @@ import {
   simplifyTriangleMeshPolygons,
   type SimplifyTriangleMeshPolygonsOptions,
 } from "./simplifyTriangleMesh";
+import { cloneTextureTriangles, fanTextureTriangles } from "./textureTriangles";
 
 const NORMALIZE_MAX_ANGLE_DEG = 3;
 const NORMALIZE_MAX_PLANE_DISPLACEMENT = 0.03;
@@ -2157,32 +2159,6 @@ function textureTrianglesForPolygons(polygons: Polygon[]): TextureTriangle[] | u
   return triangles.length > 0 ? triangles : undefined;
 }
 
-function fanTextureTriangles(vertices: Vec3[], uvs: Vec2[]): TextureTriangle[] {
-  const triangles: TextureTriangle[] = [];
-  for (let i = 1; i < vertices.length - 1; i++) {
-    triangles.push({
-      vertices: [
-        [...vertices[0]] as Vec3,
-        [...vertices[i]] as Vec3,
-        [...vertices[i + 1]] as Vec3,
-      ],
-      uvs: [
-        [...uvs[0]] as Vec2,
-        [...uvs[i]] as Vec2,
-        [...uvs[i + 1]] as Vec2,
-      ],
-    });
-  }
-  return triangles;
-}
-
-function cloneTextureTriangles(triangles: TextureTriangle[]): TextureTriangle[] {
-  return triangles.map((triangle) => ({
-    vertices: triangle.vertices.map((vertex) => [...vertex] as Vec3) as [Vec3, Vec3, Vec3],
-    uvs: triangle.uvs.map((uv) => [...uv] as Vec2) as [Vec2, Vec2, Vec2],
-  }));
-}
-
 function mapTextureTriangleVertices(
   triangles: TextureTriangle[] | undefined,
   mapVertex: (vertex: Vec3) => Vec3,
@@ -2708,14 +2684,6 @@ function eqUv(a: Vec2, b: Vec2): boolean {
 
 function subVec(a: Vec3, b: Vec3): Vec3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-function crossVec(a: Vec3, b: Vec3): Vec3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
 }
 
 function dotVec(a: Vec3, b: Vec3): number {

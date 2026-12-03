@@ -1,3 +1,5 @@
+import { rotateVec3 as rotateCssVec3 } from "../math/rotation";
+import { crossVec as cross } from "../math/vec3";
 import type { Polygon, Vec3 } from "../types";
 import type { SeamFacetSplitCandidateReason as SplitReason, SeamFacetSplitOptions as SplitOptions, SeamFacetSplitReport as SplitReport, SeamOverlapCandidate as OverlapCandidate, SeamOverlapCandidateKind as OverlapKind, SeamOverlapDiagnostics as OverlapDiagnostics, SeamOverlapOptions as OverlapOptions } from "./seamRepairTypes";
 export type * from "./seamRepairTypes";
@@ -118,34 +120,6 @@ function normalize(a: Vec3): Vec3 | null {
 
 function dot(a: Vec3, b: Vec3) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function rotateCssVec3(v: Vec3, rxDeg: number, ryDeg: number, rzDeg: number): Vec3 {
-  const dx = (rxDeg * Math.PI) / 180;
-  const dy = (ryDeg * Math.PI) / 180;
-  const dz = (rzDeg * Math.PI) / 180;
-  let [x, y, z] = v;
-  if (dz !== 0) {
-    const c = Math.cos(dz), s = Math.sin(dz);
-    [x, y] = [x * c - y * s, x * s + y * c];
-  }
-  if (dy !== 0) {
-    const c = Math.cos(dy), s = Math.sin(dy);
-    [x, z] = [x * c + z * s, -x * s + z * c];
-  }
-  if (dx !== 0) {
-    const c = Math.cos(dx), s = Math.sin(dx);
-    [y, z] = [y * c - z * s, y * s + z * c];
-  }
-  return [x, y, z];
-}
-
-function cross(a: Vec3, b: Vec3): Vec3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
 }
 
 function surfaceNormal(points: Vec3[]): Vec3 | null {
