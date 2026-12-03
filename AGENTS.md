@@ -11,9 +11,9 @@ Monorepo layout (pnpm workspaces):
 | Package | npm name | Role |
 |---|---|---|
 | `packages/core` | `@layoutit/polycss-core` | Pure math: Vec3, Polygon, scene, camera, mesh ops, atlas planning. Zero browser globals (`lib: ES2020` only). |
-| `packages/polycss` | `@layoutit/polycss` | Vanilla renderer + custom elements (`<poly-scene>`, etc.). Depends on `core` only. |
-| `packages/react` | `@layoutit/polycss-react` | React components + hooks. Owns its own copy of atlas rasterisation. Depends on `core` only — **NOT on `polycss`.** |
-| `packages/vue` | `@layoutit/polycss-vue` | Vue 3 mirror of React. Owns its own copy of atlas rasterisation. Depends on `core` only. |
+| `packages/polycss` | `@layoutit/polycss` | Vanilla renderer + custom elements (`<poly-scene>`, etc.) + side-effect-free `@layoutit/polycss/runtime` subpath. Depends on `core` only. |
+| `packages/react` | `@layoutit/polycss-react` | React components + hooks. May depend on `core` and `@layoutit/polycss/runtime`. |
+| `packages/vue` | `@layoutit/polycss-vue` | Vue 3 mirror of React. May depend on `core` and `@layoutit/polycss/runtime`. |
 | `packages/fonts` | `@layoutit/polycss-fonts` | Fonts + text → extruded 3D `Polygon[]`. Framework-agnostic. Depends on `core` + `earcut`. |
 | `packages/morph` | `@layoutit/polycss-morph` | Framework-agnostic prepared-model contracts, Node preparation (`./prepare`), browser loading, retained DOM mounting, sparse deformation, skinning, and playback. No React/Vue mirrors. |
 | `packages/domformat` | `@layoutit/polycss-domformat` | Private strict-TypeScript `domformat@0` writer, reader, validator, CLI, and browser mount. Producer-neutral wire contract. Not published. |
@@ -48,7 +48,7 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
 **For full `check-boundaries.mjs` and `check-mirrors.mjs` mechanics, read [.github/architecture/cross-package-and-mirrors.md](.github/architecture/cross-package-and-mirrors.md).**
 
 - React and Vue are mirror images: any public API or renderer fix in one must land in the other (and vanilla/core when applicable) in the same PR.
-- Renderer-owned browser glue (`atlas/`, `voxelRenderer.ts`, `styles.ts`, `scene/mesh/`, `scene/`, `three/`) exists as independent copies across renderers (React/Vue never import `@layoutit/polycss`).
+- Renderer-owned browser glue (`atlas/`, `voxelRenderer.ts`, `styles.ts`, `scene/mesh/`, `scene/`, `three/`) is mirrored across renderers while React/Vue migrate onto `@layoutit/polycss/runtime`.
 - Automated guards enforced in CI, `pnpm check:guards`, and `pnpm verify`:
   - `pnpm check:boundaries` — lexical import + manifest dependency enforcement (`DEEP_IMPORT_ALLOWLIST` is empty).
   - `pnpm check:mirrors --require-base` — identical react↔vue clones, 14 mirror sets covering all of `packages/{react,vue}/src` plus vanilla copies, per-pair & cross-lane-group diff parity (with `coreDelegations`) against base ref, and fail-closed tamper-evident waivers (`.github/mirror-waivers.json`). Note: touch parity ≠ semantic parity.

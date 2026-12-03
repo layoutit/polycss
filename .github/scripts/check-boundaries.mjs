@@ -3,8 +3,8 @@
  *
  *   core     → (nothing; pure ES2020, no browser or node builtins)
  *   polycss  → core
- *   react    → core (+ react, react-dom)   — NEVER polycss
- *   vue      → core (+ vue)                — NEVER polycss
+ *   react    → core + polycss (/runtime) (+ react, react-dom)
+ *   vue      → core + polycss (/runtime) (+ vue)
  *   fonts    → core + earcut
  *   morph    → polycss public API (+ core); node builtins only under prepare/
  *   domformat→ (no workspace deps)
@@ -42,8 +42,8 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const PACKAGE_RULES = {
   core: { allow: [] },
   polycss: { allow: ["@layoutit/polycss-core"] },
-  react: { allow: ["@layoutit/polycss-core", "react", "react-dom"] },
-  vue: { allow: ["@layoutit/polycss-core", "vue"] },
+  react: { allow: ["@layoutit/polycss-core", "@layoutit/polycss", "react", "react-dom"] },
+  vue: { allow: ["@layoutit/polycss-core", "@layoutit/polycss", "vue"] },
   fonts: { allow: ["@layoutit/polycss-core", "earcut"] },
   morph: { allow: ["@layoutit/polycss", "@layoutit/polycss-core"] },
   domformat: { allow: [] },
