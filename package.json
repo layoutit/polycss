@@ -73,11 +73,5 @@
     "react-dom": "^19.2.6",
     "three": "^0.185.1",
     "vue": "^3.5.30"
-  },
-  "main": "index.js",
-  "directories": {
-    "example": "examples"
-  },
-  "keywords": [],
-  "author": ""
+  }
 }

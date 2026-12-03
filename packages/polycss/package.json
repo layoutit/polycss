@@ -20,21 +20,40 @@
   "files": [
     "dist"
   ],
+  "sideEffects": [
+    "./dist/elements.js",
+    "./dist/elements.cjs"
+  ],
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./elements": {
-      "types": "./dist/elements.d.ts",
-      "import": "./dist/elements.js",
-      "require": "./dist/elements.cjs"
+      "import": {
+        "types": "./dist/elements.d.ts",
+        "default": "./dist/elements.js"
+      },
+      "require": {
+        "types": "./dist/elements.d.cts",
+        "default": "./dist/elements.cjs"
+      }
     },
     "./three": {
-      "types": "./dist/three.d.ts",
-      "import": "./dist/three.js",
-      "require": "./dist/three.cjs"
+      "import": {
+        "types": "./dist/three.d.ts",
+        "default": "./dist/three.js"
+      },
+      "require": {
+        "types": "./dist/three.d.cts",
+        "default": "./dist/three.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -60,9 +79,8 @@
   "devDependencies": {
     "tsup": "^8.0.1",
     "typescript": "^5.3.3",
-    "vitest": "^3.1.1",
-    "vite": "^6.0.0",
-    "@vitest/coverage-v8": "^3.1.1",
-    "happy-dom": "^20.7.0"
+    "vitest": "^3.2.4",
+    "@vitest/coverage-v8": "^3.2.4",
+    "happy-dom": "^20.8.9"
   }
 }

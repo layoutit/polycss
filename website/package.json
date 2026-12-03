@@ -12,6 +12,7 @@
     "prove:domformat": "node scripts/prove-gallery-domformat.mjs",
     "verify:domformat": "node scripts/verify-gallery-domformat.mjs",
     "verify:domformat:fresh": "node scripts/verify-gallery-domformat.mjs --fresh",
+    "generate:shape-thumbnails": "node scripts/generate-builder-shape-thumbnails.mjs",
     "test:domformat-tools": "node --test scripts/gallery-domformat-canonical.test.mjs",
     "preview": "astro preview"
   },
@@ -24,14 +25,16 @@
     "@layoutit/polycss-fonts": "workspace:^",
     "@layoutit/polycss-morph": "workspace:^",
     "@layoutit/polycss-react": "workspace:^",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
     "astro": "^6.0.8",
     "lil-gui": "^0.20.0",
     "highlight.js": "^11.11.1",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
     "sharp": "0.34.5",
     "stats-js": "^1.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3"
   }
 }

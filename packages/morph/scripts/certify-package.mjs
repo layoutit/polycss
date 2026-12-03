@@ -513,7 +513,7 @@ try {
         artifactRoot,
         true,
       );
-  const morphTarball = await packPackage("morph", morphRoot, artifactRoot, false);
+  const morphTarball = await packPackage("morph", morphRoot, artifactRoot, true);
   const inventory = await tarInventory(morphTarball);
   const distFiles = (await readdir(resolve(morphRoot, "dist")))
     .sort()
@@ -531,9 +531,13 @@ try {
   const polycssPackage = JSON.parse(
     await readFile(resolve(repoRoot, "packages/polycss/package.json"), "utf8"),
   );
+  const corePackage = JSON.parse(
+    await readFile(resolve(repoRoot, "packages/core/package.json"), "utf8"),
+  );
   if (
     packedPackage.name !== "@layoutit/polycss-morph"
     || packedPackage.dependencies?.["@layoutit/polycss"] !== `^${polycssPackage.version}`
+    || packedPackage.dependencies?.["@layoutit/polycss-core"] !== `^${corePackage.version}`
     || Object.hasOwn(packedPackage.dependencies ?? {}, "sharp")
     || JSON.stringify(Object.keys(packedPackage.exports).sort()) !== JSON.stringify([".", "./prepare"])
     || packedPackage.typesVersions?.["*"]?.prepare?.[0] !== "dist/prepare.d.ts"

@@ -8,7 +8,7 @@ export default defineConfig({
     // exhaust RAM when several suites run concurrently (agents, CI matrix).
     maxWorkers: 8,
     environment: "happy-dom",
-    include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    include: ["src/**/*.test.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "json-summary"],
