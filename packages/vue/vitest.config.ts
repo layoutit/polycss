@@ -6,5 +6,6 @@ export default createVitestConfig({
   alias: {
     "@layoutit/polycss-core/three": resolve(__dirname, "../core/src/three/index.ts"),
     "@layoutit/polycss-core": resolve(__dirname, "../core/src/index.ts"),
+    "@layoutit/polycss/runtime": resolve(__dirname, "../polycss/src/runtime.ts"),
   },
 });
