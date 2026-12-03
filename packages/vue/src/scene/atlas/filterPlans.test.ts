@@ -162,4 +162,13 @@ describe("filterAtlasPlans — strategy filter contracts", () => {
     const filtered = filterAtlasPlans(plans, "baked", noDisable, doc);
     expect(filtered.length).toBe(3);
   });
+
+  it("handles null and implicit document arguments cleanly", () => {
+    const plans = [
+      computeTextureAtlasPlanPublic(FLAT_RECT, 0),
+      computeTextureAtlasPlanPublic(FLAT_TRIANGLE, 1),
+    ];
+    expect(filterAtlasPlans(plans, "baked", new Set(["b", "i", "u"]), null)).toHaveLength(2);
+    expect(filterAtlasPlans(plans, "dynamic", new Set(["u"]))).toHaveLength(2);
+  });
 });

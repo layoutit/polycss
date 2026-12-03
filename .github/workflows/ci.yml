@@ -38,31 +38,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Test repo scripts
-        run: pnpm test:scripts
+      - name: Run repo guards
+        run: pnpm check:guards
 
-      - name: Check README shared blocks
-        run: pnpm check:readmes
-
-      - name: Check website skill copy
-        run: pnpm check:skill
-
-      - name: Check package boundaries
-        run: pnpm check:boundaries
-
-      - name: Check mirrored renderer copies
-        # --require-base: a base ref that cannot be resolved must fail the job,
-        # never silently skip lane parity (fetch-depth: 0 above supplies it).
-        run: pnpm check:mirrors --require-base
-
-      - name: Run tests
-        run: pnpm test
-
-      - name: Enforce Morph coverage
-        run: pnpm --filter @layoutit/polycss-morph test:coverage
-
-      - name: Enforce domformat coverage
-        run: pnpm --filter @layoutit/polycss-domformat test:coverage
+      - name: Run tests with coverage
+        run: pnpm test:coverage
 
       - name: Certify domformat package
         run: pnpm --filter @layoutit/polycss-domformat pack:check
@@ -73,6 +53,12 @@ jobs:
       - name: Typecheck packages
         # After build:packages — react/vue/morph resolve sibling types from dist.
         run: pnpm typecheck
+
+      - name: Verify publishable npm tarballs
+        run: pnpm check:packs
+
+      - name: Check cross-renderer DOM/CSS IR conformance
+        run: pnpm check:ir
 
       - name: Certify Morph package
         run: pnpm --filter @layoutit/polycss-morph test:package
@@ -86,40 +72,129 @@ jobs:
       - name: Build website
         run: pnpm build:website
 
-  certify-domformat-browser:
+      - name: Build bench bundles
+        run: pnpm bench:build
+
+      - name: Build examples
+        run: pnpm --filter './examples/*' -r build
+
+  visual-gate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - name: Check out
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+
+      - name: Detect renderer or bench changes
+        id: changes
+        run: |
+          CHANGED="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- packages/core packages/polycss packages/react packages/vue bench)"
+          if [ -n "$CHANGED" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up pnpm
+        if: steps.changes.outputs.run == 'true'
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
         with:
           version: 10.32.1
 
       - name: Set up Node
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install pinned Playwright Chromium and Firefox
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm exec playwright install --with-deps chromium firefox
+
+      - name: Run single-pass strict + parity pixelmatch gate
+        if: steps.changes.outputs.run == 'true'
+        run: >-
+          node bench/visual-gate.mjs
+          --mode ci
+          --base-ref "${{ github.event.pull_request.base.sha }}"
+          --browsers chromium,firefox
+          --software-backend
+          --no-sandbox
+          --out bench/results/ci-gate
+
+      - name: Upload failing visual-gate report and triptychs
+        if: failure() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-gate-failures
+          path: bench/results/ci-gate
+          if-no-files-found: ignore
+
+  certify-domformat-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+
+      - name: Detect domformat changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- packages/domformat pnpm-lock.yaml .github/workflows/ci.yml)"
+          if [ -n "$CHANGED" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up pnpm
+        if: steps.changes.outputs.run == 'true'
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+        with:
+          version: 10.32.1
+
+      - name: Set up Node
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Install pinned Playwright Chromium
+        if: steps.changes.outputs.run == 'true'
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Expose pinned Playwright Chromium executable
+        if: steps.changes.outputs.run == 'true'
         run: >-
           node --input-type=module --eval 'import { chromium } from "playwright"; process.stdout.write("DOMFORMAT_BROWSER=" + chromium.executablePath() + "\n");' >> "$GITHUB_ENV"
 
       - name: Certify domformat in real Chromium
+        if: steps.changes.outputs.run == 'true'
         env:
           DOMFORMAT_BROWSER_NO_SANDBOX: "1"
         run: pnpm --filter @layoutit/polycss-domformat test:browser
 
       - name: Certify bounded domformat page preparation
+        if: steps.changes.outputs.run == 'true'
         env:
           DOMFORMAT_BROWSER_NO_SANDBOX: "1"
         run: pnpm --filter @layoutit/polycss-domformat test:page-preparation
@@ -131,26 +206,48 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+
+      - name: Detect gallery or domformat corpus inputs
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- packages/core packages/polycss packages/domformat website pnpm-lock.yaml .github/workflows/ci.yml)"
+          if [ -n "$CHANGED" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up pnpm
+        if: steps.changes.outputs.run == 'true'
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
         with:
           version: 10.32.1
 
       - name: Set up Node
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Install pinned Playwright Chromium
+        if: steps.changes.outputs.run == 'true'
         run: pnpm exec playwright install chromium
 
       - name: Build domformat
+        if: steps.changes.outputs.run == 'true'
         run: pnpm --filter @layoutit/polycss-domformat build
 
       - name: Regenerate and compare the complete Gallery corpus
+        if: steps.changes.outputs.run == 'true'
         run: pnpm --filter @layoutit/polycss-website verify:domformat:fresh

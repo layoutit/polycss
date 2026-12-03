@@ -336,4 +336,28 @@ describe("updateStableTriangleDom — strategies + point lights (vanilla parity)
     probe.style.color = expected;
     expect(lit.leaf.style.color).toBe(probe.style.color);
   });
+
+  it("applies colorMaxStep and colorFreezeFrames throttling on repeated updates", () => {
+    stubCornerTriangleSupported();
+    const root = document.createElement("div");
+    const leaf = document.createElement("u");
+    root.append(leaf);
+    expect(
+      updateStableTriangleDom(root, [{ ...TRI, color: "#112233" }], {
+        directionalLight: DIRECTIONAL,
+        ambientLight: AMBIENT,
+      }),
+    ).toBe(true);
+    const firstColor = leaf.style.color;
+    expect(
+      updateStableTriangleDom(root, [{ ...TRI, color: "#eeffdd" }], {
+        directionalLight: DIRECTIONAL,
+        ambientLight: AMBIENT,
+        colorFreezeFrames: 2,
+        colorFrame: 0,
+        colorMaxStep: 4,
+      }),
+    ).toBe(true);
+    expect(leaf.style.color).not.toBe(firstColor);
+  });
 });

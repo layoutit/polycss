@@ -55,6 +55,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Run repo guards
+        run: pnpm check:guards
+
       - name: Run tests
         run: pnpm test
 
@@ -64,6 +67,18 @@ jobs:
 
       - name: Build packages
         run: pnpm build:packages
+
+      - name: Typecheck packages
+        run: pnpm typecheck
+
+      - name: Check cross-renderer DOM/CSS IR conformance
+        run: pnpm check:ir
+
+      - name: Verify publishable npm tarballs
+        run: pnpm check:packs
+
+      - name: Certify Morph package
+        run: pnpm --filter @layoutit/polycss-morph test:package
 
       - name: Publish to npm
         run: pnpm --filter "./packages/*" --filter "!@layoutit/polycss-domformat" -r publish --access public --no-git-checks
