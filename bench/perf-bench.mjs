@@ -14,7 +14,6 @@
  * Each invocation starts its own static server on an ephemeral OS-assigned
  * port so multiple instances can run in parallel without coordination.
  */
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

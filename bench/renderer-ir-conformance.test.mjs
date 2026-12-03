@@ -48,13 +48,15 @@ const React = reactRequire("react");
 const ReactDOMClient = reactRequire("react-dom/client");
 const Vue = vueRequire("vue");
 
-const [core, coreThree, vanilla, polyReact, polyVue, vanillaThree] = await Promise.all([
+const [core, coreThree, vanilla, polyReact, polyVue, vanillaThree, reactThree, vueThree] = await Promise.all([
   import("../packages/core/dist/index.js"),
   import("../packages/core/dist/three.js"),
   import("../packages/polycss/dist/index.js"),
   import("../packages/react/dist/index.js"),
   import("../packages/vue/dist/index.js"),
   import("../packages/polycss/dist/three.js"),
+  import("../packages/react/dist/three.js"),
+  import("../packages/vue/dist/three.js"),
 ]);
 
 const flush = () => new Promise((r) => setTimeout(r, 25));
@@ -466,16 +468,13 @@ test("IR conformance: cast + receive shadow SVG transform, path geometry, fill, 
   assert.deepEqual(irU.shadowSigs, irV.shadowSigs);
 });
 
-test("IR conformance: */three Y-up camera + mesh transform produces identical leaves across vanilla/three, react, and vue", async () => {
-  // Note: `@layoutit/polycss-{react,vue}/three` currently bundle a duplicate
-  // copy of PolyCameraContext/PolySceneContext in `dist/three.js` due to
-  // `splitting: false` in tsup.config.ts. Until that packaging bug is fixed,
-  // verify `vanilla/three` (`mountPolyThreeScene`) matches React/Vue fed the
-  // same `core/three` camera state and `transformPolygonsToPoly` geometry.
+test("IR conformance: */three Y-up camera + mesh transform produces identical leaves across vanilla/three, react/three, and vue/three", async () => {
+  // Mounts real compiled `dist/three.js` components inside `dist/index.js`
+  // `PolyScene` — also verifying `tsup` `splitting: true` shares Context /
+  // InjectionKey instances across entrypoints.
   const cam = new coreThree.PerspectiveCamera(45, 1.5, 0.1, 1000);
   cam.position.set(6, 5, 8);
   cam.lookAt(0, 0, 0);
-  const polyCam = cam.toPolyCameraState({ viewportHeight: 420 });
 
   const obj = new coreThree.Object3D();
   obj.position.set(1, 2, -1);
@@ -502,20 +501,17 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
   handleV.destroy();
   hostV.remove();
 
-  // React fed the same Three-derived camera & Y-up polygons
+  // React/three (`dist/three.js` + `dist/index.js`)
   const hostR = document.createElement("div");
   document.body.appendChild(hostR);
   const rootR = ReactDOMClient.createRoot(hostR);
   rootR.render(
     React.createElement(
-      polyReact.PolyPerspectiveCamera,
+      reactThree.PolyThreePerspectiveCamera,
       {
-        zoom: polyCam.zoom,
-        target: polyCam.target,
-        rotX: polyCam.rotX,
-        rotY: polyCam.rotY,
-        distance: polyCam.distance,
-        perspective: polyCam.perspective,
+        camera: cam,
+        fov: 45,
+        viewportHeight: 420,
       },
       React.createElement(
         polyReact.PolyScene,
@@ -525,8 +521,9 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
           directionalLight,
           ambientLight,
         },
-        React.createElement(polyReact.PolyMesh, {
-          polygons: convertedPolys,
+        React.createElement(reactThree.PolyThreeMesh, {
+          polygons: PRISM_POLYS,
+          object: obj,
           merge: false,
         }),
       ),
@@ -537,20 +534,17 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
   rootR.unmount();
   hostR.remove();
 
-  // Vue fed the same Three-derived camera & Y-up polygons
+  // Vue/three (`dist/three.js` + `dist/index.js`)
   const hostU = document.createElement("div");
   document.body.appendChild(hostU);
   const appU = Vue.createApp({
     render() {
       return Vue.h(
-        polyVue.PolyPerspectiveCamera,
+        vueThree.PolyThreePerspectiveCamera,
         {
-          zoom: polyCam.zoom,
-          target: polyCam.target,
-          rotX: polyCam.rotX,
-          rotY: polyCam.rotY,
-          distance: polyCam.distance,
-          perspective: polyCam.perspective,
+          camera: cam,
+          fov: 45,
+          viewportHeight: 420,
         },
         {
           default: () =>
@@ -564,8 +558,9 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
               },
               {
                 default: () => [
-                  Vue.h(polyVue.PolyMesh, {
-                    polygons: convertedPolys,
+                  Vue.h(vueThree.PolyThreeMesh, {
+                    polygons: PRISM_POLYS,
+                    object: obj,
                     merge: false,
                   }),
                 ],

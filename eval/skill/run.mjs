@@ -115,6 +115,7 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === "--") continue;
     const value = () => {
       const next = argv[i + 1];
       if (next === undefined || next.startsWith("--")) throw new Error(`${arg} requires a value`);
@@ -460,7 +461,7 @@ async function main(argv) {
 
   const rows = candidates.map((candidate) => {
     const result = byKey.get(candidate.key);
-    const applicable = candidate.track.installSkill
+    const applicable = candidate.track.nativeChecks
       ? allChecks(candidate.task)
       : candidate.task.visual;
     const checks =
@@ -600,7 +601,6 @@ async function main(argv) {
   const allPassed = rows.every((r) => r.passed === r.total);
   // Only the reference solution is expected to be perfect; a real agent
   // scoring below 100% is a finding, not a harness failure.
-  // Real agents scoring below 100% is a finding, not a harness failure.
   return allPassed || agents.some((a) => a !== "oracle") ? 0 : 1;
 }
 

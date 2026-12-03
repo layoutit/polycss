@@ -13,9 +13,10 @@ test("extractBarrelExports parses block, direct value/type declarations, namespa
     export type DirectType = string;
     export interface DirectIface { a: number }
     export * as NsExport from "./ns";
+    export { DefaultThing as default } from "./def";
     export * from "./wildcard";
   `);
-  assert.deepEqual([...values].sort(), ["Baz", "DirectClass", "DirectConst", "Foo", "NsExport", "directFn"]);
+  assert.deepEqual([...values].sort(), ["Baz", "DirectClass", "DirectConst", "Foo", "NsExport", "default", "directFn"]);
   assert.deepEqual([...types].sort(), ["Alpha", "DirectIface", "DirectType", "Gamma", "InlineType"]);
   assert.deepEqual(wildcards, ['"./wildcard"']);
 });

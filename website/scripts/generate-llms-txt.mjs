@@ -5,9 +5,10 @@
 
 import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from 'fs';
 import { join, relative, dirname } from 'path';
+import { fileURLToPath } from 'node:url';
 
-const DOCS_DIR = new URL('../src/content/docs', import.meta.url).pathname;
-const DIST_DIR = new URL('../dist', import.meta.url).pathname;
+const DOCS_DIR = fileURLToPath(new URL('../src/content/docs', import.meta.url));
+const DIST_DIR = fileURLToPath(new URL('../dist', import.meta.url));
 const SITE_URL = 'https://polycss.com';
 
 function walkDir(dir) {

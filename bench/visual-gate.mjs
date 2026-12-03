@@ -23,12 +23,12 @@
  *   node bench/visual-gate.mjs --mode video --base-ref main --out /tmp/gate
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { PNG } from "pngjs";
+import { fileURLToPath } from "node:url";
+import { isDirectRun } from "../.github/scripts/is-direct-run.mjs";
 import { findFfmpeg, launchBrowser } from "./browser-discovery.mjs";
 import { startStaticServer } from "./http-server.mjs";
 import {
@@ -72,8 +72,6 @@ export {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
 const galleryDir = resolve(repoRoot, "website/public/gallery");
-
-const WEBKIT_VIDEO_FPS = 25;
 
 function requireFfmpeg() {
   const ff = findFfmpeg();
@@ -727,15 +725,17 @@ export async function runVisualGate(cfg) {
             await writeFile(pngPath, diff.pngBuf);
             const errors = [...capA.errors, ...capB.errors];
             const tagCheck = checkTagShift(capA.tags, capB.tags);
+            const tagsOk = !tagCheck.missing && !tagCheck.empty && (cfg.allowTagShift || tagCheck.ok);
             const ok =
               strictPass(engine, diff, cfg) &&
               errors.length === 0 &&
-              (cfg.allowTagShift || tagCheck.ok);
+              tagsOk;
             if (!ok) summary.pass = false;
             const extra = [
               errors.length ? `errors=${errors.length}` : "",
               tagCheck.missing ? "tagsMissing=true" : "",
-              !tagCheck.ok && !tagCheck.missing ? `tagShift=${JSON.stringify(tagCheck.shifts)}` : "",
+              tagCheck.empty ? "tagsEmpty=true" : "",
+              !cfg.allowTagShift && !tagCheck.ok && !tagCheck.missing && !tagCheck.empty ? `tagShift=${JSON.stringify(tagCheck.shifts)}` : "",
             ].filter(Boolean).join(" ");
             process.stderr.write(
               `[gate] ${engine} strict ${c.id}: ${ok ? "PASS" : "FAIL"} pm(t=${diff.threshold})=${diff.mismatchedPx}px (${diff.mismatchPct}%) max=${diff.maxCode} changed=${diff.changedPx}px${extra ? " " + extra : ""} (${Date.now() - t0}ms)\n`,
@@ -783,10 +783,18 @@ export async function runVisualGate(cfg) {
             const pngPath = resolve(cfg.outDir, `${engine}-${c.id}.png`);
             await writeFile(pngPath, res.pngBuf);
             const errors = [...capBase.errors, ...capCand.errors, ...capBaked.errors];
-            const ok = oraclePass(engine, res.baseVsBaked, res.candVsBaked, cfg) && errors.length === 0;
+            const tagCheckBase = checkTagShift(capBase.tags, capCand.tags);
+            const tagCheckBaked = checkTagShift(capCand.tags, capBaked.tags);
+            const oracleTagsValid =
+              !tagCheckBase.missing && !tagCheckBase.empty &&
+              !tagCheckBaked.missing && !tagCheckBaked.empty;
+            const ok =
+              oraclePass(engine, res.baseVsBaked, res.candVsBaked, cfg) &&
+              errors.length === 0 &&
+              oracleTagsValid;
             if (!ok) summary.pass = false;
             process.stderr.write(
-              `[gate] ${engine} oracle ${c.id}: ${ok ? "PASS" : "FAIL"} pm(t=${pmOpts.threshold}) base=${res.baseVsBaked.mismatchedPx}px (max=${res.baseVsBaked.maxCode}) cand=${res.candVsBaked.mismatchedPx}px (max=${res.candVsBaked.maxCode})${errors.length ? ` errors=${errors.length}` : ""} (${Date.now() - t0}ms)\n`,
+              `[gate] ${engine} oracle ${c.id}: ${ok ? "PASS" : "FAIL"} pm(t=${pmOpts.threshold}) base=${res.baseVsBaked.mismatchedPx}px (max=${res.baseVsBaked.maxCode}) cand=${res.candVsBaked.mismatchedPx}px (max=${res.candVsBaked.maxCode})${errors.length ? ` errors=${errors.length}` : ""}${oracleTagsValid ? "" : " tagsMissingOrEmpty=true"} (${Date.now() - t0}ms)\n`,
             );
             summary.oracle.push({
               browser: engine,
@@ -798,6 +806,7 @@ export async function runVisualGate(cfg) {
               baseVsBaked: res.baseVsBaked,
               candVsBaked: res.candVsBaked,
               baseVsCand: res.baseVsCand,
+              tagShiftMissing: !oracleTagsValid,
               errors,
               triptych: pngPath,
             });
@@ -819,15 +828,17 @@ export async function runVisualGate(cfg) {
             const errors = [...capA.errors, ...capB.errors];
             const tagCheck = checkTagShift(capA.tags, capB.tags);
             const enforceTags = !cfg.allowTagShift && !c.allowTagShift;
+            const tagsOk = !tagCheck.missing && !tagCheck.empty && (!enforceTags || tagCheck.ok);
             const ok =
               parityPass(engine, diff, cfg, c.maxMismatchPx ?? null) &&
               errors.length === 0 &&
-              (!enforceTags || tagCheck.ok);
+              tagsOk;
             if (!ok) summary.pass = false;
             const extra = [
               errors.length ? `errors=${errors.length}` : "",
-              enforceTags && tagCheck.missing ? "tagsMissing=true" : "",
-              enforceTags && !tagCheck.ok && !tagCheck.missing ? `tagShift=${JSON.stringify(tagCheck.shifts)}` : "",
+              tagCheck.missing ? "tagsMissing=true" : "",
+              tagCheck.empty ? "tagsEmpty=true" : "",
+              enforceTags && !tagCheck.ok && !tagCheck.missing && !tagCheck.empty ? `tagShift=${JSON.stringify(tagCheck.shifts)}` : "",
             ].filter(Boolean).join(" ");
             process.stderr.write(
               `[gate] ${engine} parity ${c.id}: ${ok ? "PASS" : "FAIL"} pm(t=${diff.threshold})=${diff.mismatchedPx}px (${diff.mismatchPct}%) max=${diff.maxCode}${extra ? " " + extra : ""} (${Date.now() - t0}ms)\n`,
@@ -845,7 +856,7 @@ export async function runVisualGate(cfg) {
               changedPx: diff.changedPx,
               tagsA: capA.tags,
               tagsB: capB.tags,
-              tagShiftMissing: enforceTags ? tagCheck.missing : false,
+              tagShiftMissing: tagCheck.missing || Boolean(tagCheck.empty),
               tagShifts: enforceTags ? tagCheck.shifts : {},
               errors,
               triptych: pngPath,
@@ -1145,8 +1156,8 @@ export async function runVisualGate(cfg) {
     summary.pass = false;
     summary.error = String(err?.message ?? err);
   } finally {
-    if (baseSrv) baseSrv.server.close();
-    if (candSrv && candSrv !== baseSrv) candSrv.server.close();
+    if (baseSrv) await baseSrv.close();
+    if (candSrv && candSrv !== baseSrv) await candSrv.close();
     baseInfo.cleanup();
   }
 
@@ -1173,17 +1184,7 @@ export async function runVisualGate(cfg) {
   return summary;
 }
 
-const resolveEntryUrl = (p) => {
-  try {
-    return pathToFileURL(realpathSync(p)).href;
-  } catch {
-    return pathToFileURL(resolve(p)).href;
-  }
-};
-const isMainModule =
-  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
-
-if (isMainModule) {
+if (isDirectRun(import.meta.url)) {
   (async () => {
     const cfg = parseCliArgs(process.argv.slice(2));
     const summary = await runVisualGate(cfg);

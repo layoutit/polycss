@@ -44,7 +44,7 @@ export function extractBarrelExports(source) {
       const stripped = item.replace(/^type\s+/, "").trim();
       const parts = stripped.split(/\s+as\s+/);
       const exportedName = (parts[1] ?? parts[0]).trim();
-      if (!exportedName || exportedName === "default") continue;
+      if (!exportedName) continue;
       (itemType ? types : values).add(exportedName);
     }
   }

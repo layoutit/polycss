@@ -54,6 +54,9 @@ function sortedPrefixedDirs(root, prefix) {
 }
 
 export async function findCachedExecutable(engine, { headed = false, pw: pwArg } = {}) {
+  if (engine !== "chromium" && engine !== "firefox" && engine !== "webkit") {
+    throw new Error(`Unknown browser engine "${engine}" (expected "chromium", "firefox", or "webkit")`);
+  }
   const pw = pwArg ?? (await loadPlaywright());
   const browserType = engine === "chromium" ? pw.chromium : engine === "firefox" ? pw.firefox : pw.webkit;
   const defaultPath = browserType.executablePath();
@@ -144,7 +147,8 @@ export async function launchBrowser(
     return pw.chromium.launch({ ...common, args });
   }
   if (engine === "webkit") return pw.webkit.launch(common);
-  return pw.firefox.launch(common);
+  if (engine === "firefox") return pw.firefox.launch(common);
+  throw new Error(`Unknown browser engine "${engine}" (expected "chromium", "firefox", or "webkit")`);
 }
 
 export function findFfmpeg() {

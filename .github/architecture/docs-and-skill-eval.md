@@ -11,8 +11,7 @@ no generated README.
 Regions wrapped in `<!-- polycss:shared:<name>:start -->` /
 `<!-- polycss:shared:<name>:end -->` are the exception: they are owned by the
 root `README.md` and mirrored into every package README that contains the
-matching markers. Current blocks are `links`, `packages`, `showcase`, and
-`license`.
+matching markers. Current blocks are `links`, `showcase`, and `license`.
 
 - **Edit a shared block in the root `README.md`, never in a package README.**
   Then run `pnpm sync:readmes`.

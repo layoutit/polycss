@@ -102,7 +102,11 @@ export function startStaticServer({
         server,
         port: boundPort,
         origin: `http://${host}:${boundPort}`,
-        close: () => new Promise((done) => server.close(() => done())),
+        close: () =>
+          new Promise((done) => {
+            server.closeAllConnections?.();
+            server.close(() => done());
+          }),
       });
     });
   });

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import {
   lstat,
@@ -22,6 +21,20 @@ import {
   validateDocument,
 } from "@layoutit/polycss-domformat";
 import { canonicalJsonBytes } from "./gallery-domformat-canonical.mjs";
+import {
+  GALLERY_MIME_TYPES as MIME_TYPES,
+  MAX_DOCUMENT_BYTES,
+  MAX_RESOURCE_BYTES,
+  MAX_TOTAL_DOCUMENT_BYTES,
+  MAX_TOTAL_EXTERNAL_BYTES,
+  PLAYBACK_TICK_RATE_HZ,
+  galleryRelativePath as resolveGalleryRelativePath,
+  gallerySourcePath as resolveGallerySourcePath,
+  isWithin,
+  requireCondition,
+  sha256,
+  sourceArtifactRole,
+} from "./gallery-domformat-shared.mjs";
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptRoot, "..");
@@ -32,11 +45,6 @@ const browserEntry = join(scriptRoot, "gallery-domformat-browser.ts");
 const scope = '[data-domformat-gallery="model"]';
 const XHTML = "http://www.w3.org/1999/xhtml";
 const TRANSFORM_SCALE = 1000;
-const PLAYBACK_TICK_RATE_HZ = 30;
-const MAX_TOTAL_DOCUMENT_BYTES = 192 * 1024 * 1024;
-const MAX_TOTAL_EXTERNAL_BYTES = 64 * 1024 * 1024;
-const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
-const MAX_RESOURCE_BYTES = 4 * 1024 * 1024;
 
 const GALLERY_CSS = [
   `${scope} .gallery-camera{position:relative;display:block;width:100%;height:100%}`,
@@ -52,30 +60,6 @@ const GALLERY_CSS = [
   `${scope} .gallery-voxel-face>b.gallery-leaf{top:0;left:0;width:1px;height:1px;backface-visibility:visible;pointer-events:none}`,
   `${scope} .gallery-pixelated{image-rendering:pixelated}`,
 ].join("\n");
-
-const MIME_TYPES = new Map([
-  [".bin", "application/octet-stream"],
-  [".glb", "model/gltf-binary"],
-  [".gltf", "model/gltf+json"],
-  [".jpg", "image/jpeg"],
-  [".jpeg", "image/jpeg"],
-  [".js", "text/javascript;charset=utf-8"],
-  [".json", "application/json;charset=utf-8"],
-  [".mtl", "text/plain;charset=utf-8"],
-  [".obj", "text/plain;charset=utf-8"],
-  [".png", "image/png"],
-  [".stl", "application/octet-stream"],
-  [".vox", "application/octet-stream"],
-  [".webp", "image/webp"],
-]);
-
-function requireCondition(condition, message) {
-  if (!condition) throw new Error(message);
-}
-
-function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
 
 function utf8(value) {
   return new TextEncoder().encode(value);
@@ -118,10 +102,6 @@ async function lstatIfPresent(path) {
     if (error?.code === "ENOENT") return undefined;
     throw error;
   }
-}
-
-function isWithin(root, path) {
-  return path === root || path.startsWith(`${root}${sep}`);
 }
 
 async function validateOutputRoot(outputRoot, outputParent) {
@@ -171,16 +151,8 @@ async function prepareOutputRoot(requestedOutputRoot) {
   return { outputParent, outputRoot };
 }
 
-function galleryRelativePath(pathname) {
-  requireCondition(pathname.startsWith("/gallery/"), "Gallery request is outside the public asset route.");
-  const decoded = decodeURIComponent(pathname.slice("/gallery/".length));
-  const resolved = resolve(galleryRoot, decoded);
-  requireCondition(resolved === galleryRoot || resolved.startsWith(`${galleryRoot}${sep}`), "Gallery request escaped the public asset root.");
-  return relative(galleryRoot, resolved).split(sep).join("/");
-}
-
 async function safeGalleryPath(pathname) {
-  const relativePath = galleryRelativePath(pathname);
+  const relativePath = resolveGalleryRelativePath(galleryRoot, pathname);
   const path = await safeGalleryRelativePath(relativePath);
   return { path, relativePath };
 }
@@ -403,20 +375,6 @@ async function compactImage(bytes, mediaType) {
   return { bytes: candidate, mediaType: "image/webp" };
 }
 
-function gallerySourcePath(urlValue) {
-  const url = new URL(urlValue, "http://gallery.invalid");
-  requireCondition(url.origin === "http://gallery.invalid", `Gallery source must be local: ${urlValue}.`);
-  return galleryRelativePath(url.pathname);
-}
-
-function sourceArtifactRole(path, primaryPath, materialPath) {
-  if (path === primaryPath) return "primary";
-  if (path === materialPath || extname(path).toLowerCase() === ".mtl") return "material";
-  if (extname(path).toLowerCase() === ".bin") return "buffer";
-  if (/\.(?:avif|gif|jpe?g|png|webp)$/iu.test(path)) return "texture";
-  return "dependency";
-}
-
 async function sourceClosure(capture, consumedSourcePaths) {
   const paths = [...new Set(consumedSourcePaths)].sort();
   requireCondition(!paths.some((path) => path.startsWith("domformat/")), `${capture.id} consumed generated domformat corpus data as source.`);
@@ -425,8 +383,8 @@ async function sourceClosure(capture, consumedSourcePaths) {
     return { source: undefined, sourceArtifacts: [] };
   }
 
-  const primaryPath = gallerySourcePath(capture.sourceUrl);
-  const materialPath = capture.mtlUrl ? gallerySourcePath(capture.mtlUrl) : undefined;
+  const primaryPath = resolveGallerySourcePath(galleryRoot, capture.sourceUrl);
+  const materialPath = capture.mtlUrl ? resolveGallerySourcePath(galleryRoot, capture.mtlUrl) : undefined;
   requireCondition(paths.includes(primaryPath), `${capture.id} did not consume its primary source ${primaryPath}.`);
   requireCondition(!materialPath || paths.includes(materialPath), `${capture.id} did not consume its declared material source ${materialPath}.`);
   const sourceArtifacts = await Promise.all(paths.map(async (path) => {

@@ -56,6 +56,7 @@
     sceneEl.setAttribute("ambient-intensity", String(cfg.amb.intensity));
     sceneEl.style.cssText = "width:100%;height:100%;position:absolute;inset:0;";
     host.appendChild(sceneEl);
+    if (cfg.strategies) sceneEl.getScene?.()?.setOptions?.({ strategies: cfg.strategies });
 
     // <poly-orbit-controls> for drag+wheel (human inspection / parity-quad
     // sync). Headless perf-bench sweeps don't fire pointer events.
@@ -201,7 +202,8 @@
       }
     }).catch((err) => {
       console.error("perf-html mesh load failed", err);
-      document.getElementById("fps-now").textContent = "ERR";
+      const fpsNow = document.getElementById("fps-now");
+      if (fpsNow) fpsNow.textContent = "ERR";
     });
   </script>
 </body>

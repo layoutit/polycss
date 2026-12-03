@@ -30,7 +30,7 @@ node .agents/skills/chrome-trace/scripts/trace.mjs motion --page nonvoxel --mesh
 node .agents/skills/chrome-trace/scripts/trace.mjs motion --page nonvoxel --mesh teapot --variant baseline --dom-samples --frame-details --layer-details --gpu-details --trace-out bench/results/teapot.trace.json --label teapot-enriched --report
 node .agents/skills/chrome-trace/scripts/trace.mjs motion --page nonvoxel --mesh teapot --variant baseline --gpu-details full --trace-out bench/results/teapot-full-gpu.trace.json --label teapot-full-gpu
 node .agents/skills/chrome-trace/scripts/trace.mjs drag --mesh teapot --mode baked --frame-details --label teapot-drag
-node .agents/skills/chrome-trace/scripts/trace.mjs motion --mesh garden --report --markdown-out bench/results/garden-trace.md
+node .agents/skills/chrome-trace/scripts/trace.mjs motion --mesh saucer --report --markdown-out bench/results/saucer-trace.md
 node .agents/skills/chrome-trace/scripts/trace.mjs compare bench/results/before.json bench/results/after.json --markdown-out bench/results/trace-compare.md
 ```
 
@@ -90,7 +90,7 @@ node .agents/skills/chrome-trace/scripts/trace.mjs generic --url http://127.0.0.
 Use `--report` on a runner to generate a Markdown report after capture, or use `trace.mjs report` on an existing summary JSON:
 
 ```bash
-node .agents/skills/chrome-trace/scripts/trace.mjs report bench/results/garden.json --markdown-out bench/results/garden.md
+node .agents/skills/chrome-trace/scripts/trace.mjs report bench/results/saucer.json --markdown-out bench/results/saucer.md
 ```
 
 Use `trace.mjs compare` on summary JSON files from any runner:

@@ -159,7 +159,8 @@
       }
     }).catch((err) => {
       console.error("perf-vanilla mesh load failed", err);
-      document.getElementById("fps-now").textContent = "ERR";
+      const fpsNow = document.getElementById("fps-now");
+      if (fpsNow) fpsNow.textContent = "ERR";
     });
   </script>
 </body>

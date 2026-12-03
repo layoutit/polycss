@@ -90,36 +90,39 @@ export async function verifyCandidates(candidates, { headed = false, settleMs } 
   // meant two concurrent runs with the same key raced on one file and both
   // graded whichever bundle won.
   const bundleDir = mkdtempSync(join(tmpdir(), "polycss-skill-bundles-"));
-  const built = [];
-
-  for (const candidate of candidates) {
-    const outfile = join(bundleDir, `${candidate.key}.js`);
-    const result = await bundleScene(
-      candidate.entry,
-      outfile,
-      (candidate.track ?? TRACKS.polycss).alias,
-    );
-    built.push({ ...candidate, outfile, build: result });
-  }
-
-  const server = await startStaticServer({
-    mounts: {
-      "/harness": join(here, "harness"),
-      "/bundles": bundleDir,
-    },
-  });
-
-  const browser = await launchBrowser("chromium", {
-    headed,
-    noSandbox: process.env.CI === "true",
-  });
+  let server = null;
+  let browser = null;
 
   try {
+    const built = [];
+
+    for (const candidate of candidates) {
+      const outfile = join(bundleDir, `${candidate.key}.js`);
+      const result = await bundleScene(
+        candidate.entry,
+        outfile,
+        (candidate.track ?? TRACKS.polycss).alias,
+      );
+      built.push({ ...candidate, outfile, build: result });
+    }
+
+    server = await startStaticServer({
+      mounts: {
+        "/harness": join(here, "harness"),
+        "/bundles": bundleDir,
+      },
+    });
+
+    browser = await launchBrowser("chromium", {
+      headed,
+      noSandbox: process.env.CI === "true",
+    });
+
     let page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
     const results = [];
 
     for (const candidate of built) {
-      const checksFor = (c) => [...c.task.visual, ...((c.track ?? TRACKS.polycss).installSkill ? c.task.native : [])];
+      const checksFor = (c) => [...c.task.visual, ...((c.track ?? TRACKS.polycss).nativeChecks ? c.task.native : [])];
 
       if (!candidate.build.ok) {
         results.push({
@@ -184,8 +187,8 @@ export async function verifyCandidates(candidates, { headed = false, settleMs } 
 
     return results;
   } finally {
-    await browser.close();
-    await server.close();
+    if (browser) await browser.close();
+    if (server) await server.close();
     rmSync(bundleDir, { recursive: true, force: true });
   }
 }

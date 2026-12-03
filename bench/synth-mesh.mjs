@@ -5,7 +5,7 @@
  * Generates UV-sphere meshes with controllable poly count for benchmarking
  * the dynamic CSS lighting path beyond real OBJ mesh sizes.
  *
- * Used by bench/perf.html when mesh=synth-Nk is passed as a URL param.
+ * Used by bench/perf-vanilla.html when mesh=synth-Nk is passed as a URL param.
  * Exported as ES module so it can be imported directly by the browser.
  *
  * Polygon shape matches packages/core/src/types.ts `Polygon`:

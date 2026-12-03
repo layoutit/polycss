@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { listFiles, rewriteEntryLinks } from "./sync-skill-docs.mjs";
+import { listFiles, rewriteEntryLinks, syncSkillDocs } from "./sync-skill-docs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..");
@@ -54,30 +54,39 @@ test("--check exits 0 on a synced tree", () => {
 });
 
 test("--check fails and writes nothing when the website copy drifts", () => {
-  const target = join(repoRoot, "website/public/skill/SKILL.md");
-  const original = readFileSync(target);
-  writeFileSync(target, `${original}\ndrift\n`);
-  try {
-    assert.throws(
-      () => execFileSync(process.execPath, [script, "--check"], { cwd: repoRoot, stdio: "pipe" }),
-      (error) => error.status === 1,
-    );
-    // --check must never repair what it reports.
-    assert.equal(readFileSync(target).toString(), `${original}\ndrift\n`);
-  } finally {
-    writeFileSync(target, original);
-  }
+  const dir = tmp();
+  const sourceDir = join(dir, "skill");
+  const treeDir = join(dir, "public/skill");
+  const entryFile = join(dir, "public/skill.md");
+  mkdirSync(join(sourceDir, "docs"), { recursive: true });
+  writeFileSync(join(sourceDir, "SKILL.md"), "see [a](docs/a.md)\n");
+  writeFileSync(join(sourceDir, "docs/a.md"), "hello\n");
+
+  const synced = syncSkillDocs({ sourceDir, treeDir, entryFile, root: dir, checkOnly: false });
+  assert.equal(synced.ok, true);
+
+  const target = join(treeDir, "SKILL.md");
+  writeFileSync(target, "drifted\n");
+  const checked = syncSkillDocs({ sourceDir, treeDir, entryFile, root: dir, checkOnly: true });
+  assert.equal(checked.ok, false);
+  assert.ok(checked.drifted.some((p) => p.endsWith("SKILL.md")));
+  // --check must never repair what it reports.
+  assert.equal(readFileSync(target, "utf8"), "drifted\n");
 });
 
 test("--check reports a file the skill no longer ships", () => {
-  const stale = join(repoRoot, "website/public/skill/docs/__stale__.md");
-  writeFileSync(stale, "gone");
-  try {
-    assert.throws(
-      () => execFileSync(process.execPath, [script, "--check"], { cwd: repoRoot, stdio: "pipe" }),
-      (error) => error.status === 1 && /stale/.test(String(error.stderr)),
-    );
-  } finally {
-    rmSync(stale, { force: true });
-  }
+  const dir = tmp();
+  const sourceDir = join(dir, "skill");
+  const treeDir = join(dir, "public/skill");
+  const entryFile = join(dir, "public/skill.md");
+  mkdirSync(join(sourceDir, "docs"), { recursive: true });
+  writeFileSync(join(sourceDir, "SKILL.md"), "skill\n");
+  writeFileSync(join(sourceDir, "docs/a.md"), "a\n");
+
+  syncSkillDocs({ sourceDir, treeDir, entryFile, root: dir, checkOnly: false });
+  writeFileSync(join(treeDir, "docs/__stale__.md"), "gone\n");
+
+  const checked = syncSkillDocs({ sourceDir, treeDir, entryFile, root: dir, checkOnly: true });
+  assert.equal(checked.ok, false);
+  assert.ok(checked.drifted.some((p) => /__stale__\.md \(stale\)$/.test(p)));
 });
