@@ -164,6 +164,55 @@ jobs:
           path: bench/results/ci-perf-gate
           if-no-files-found: ignore
 
+  lifecycle-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+
+      - name: Detect renderer or bench changes
+        id: changes
+        run: |
+          BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/react packages/vue bench website/public/gallery package.json pnpm-lock.yaml .github/workflows/ci.yml .github/actions/setup-workspace)"
+          if [ -n "$CHANGED" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup workspace
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/setup-workspace
+
+      - name: Build packages for pure Node SSR checks
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm build:packages
+
+      - name: Install pinned Playwright Chromium
+        if: steps.changes.outputs.run == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run fail-closed lifecycle and state-transition gate
+        if: steps.changes.outputs.run == 'true'
+        run: >-
+          node bench/lifecycle-gate.mjs
+          --software-backend
+          --no-sandbox
+          --out bench/results/ci-lifecycle-gate
+
+      - name: Upload failing lifecycle-gate report
+        if: failure() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lifecycle-gate-failures
+          path: bench/results/ci-lifecycle-gate
+          if-no-files-found: ignore
+
   certify-domformat-browser:
     # Playwright 1.58.2 (pinned for macOS Gallery certification) does not support ubuntu-26.04.
     runs-on: ubuntu-24.04
