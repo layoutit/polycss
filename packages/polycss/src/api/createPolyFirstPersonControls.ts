@@ -251,7 +251,10 @@ export function createPolyFirstPersonControls(
   const ANIM_DT_CLAMP = 0.05; // 50 ms
 
   const tick = (now: number): void => {
-    if (rafId === null || stopped) return;
+    if (rafId === null || stopped) {
+      rafId = null;
+      return;
+    }
     const dt = Math.min(ANIM_DT_CLAMP, lastTime ? (now - lastTime) / 1000 : 0.0167);
     lastTime = now;
 
@@ -282,6 +285,10 @@ export function createPolyFirstPersonControls(
       }
     }
 
+    if (rafId === null || stopped) {
+      rafId = null;
+      return;
+    }
     rafId = win.requestAnimationFrame(tick);
   };
 
@@ -352,6 +359,7 @@ export function createPolyFirstPersonControls(
     }
     keysHeld.clear();
     if (pointerLocked) {
+      pointerLocked = false;
       try { doc.exitPointerLock(); } catch { /* ignore */ }
     }
     clearFpvHostPerspective();

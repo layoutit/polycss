@@ -95,8 +95,10 @@ export function usePolyAnimation(
 
     let rafId: number;
     let lastTime: number | null = null;
+    let cancelled = false;
 
     function tick(now: number) {
+      if (cancelled) return;
       if (lastTime === null) {
         lastTime = now;
         rafId = requestAnimationFrame(tick);
@@ -105,11 +107,13 @@ export function usePolyAnimation(
       const dt = (now - lastTime) / 1000;
       lastTime = now;
       mixerRef.current?.update(dt);
+      if (cancelled) return;
       rafId = requestAnimationFrame(tick);
     }
 
     rafId = requestAnimationFrame(tick);
     return () => {
+      cancelled = true;
       cancelAnimationFrame(rafId);
       lastTime = null;
     };

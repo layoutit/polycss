@@ -169,14 +169,18 @@ export const PolyTransformControls = defineComponent({
       }
     });
 
+    let activeDragCancel: (() => void) | null = null;
+
     onBeforeUnmount(() => {
       unsubscribeCamera?.();
       detachFallback?.();
+      activeDragCancel?.();
+      activeDragCancel = null;
     });
 
     function startFromMeshEvent(
       e: PolyPointerEvent<PointerEvent>,
-      run: (wrapper: HTMLElement) => void,
+      run: (wrapper: HTMLElement) => (() => void) | null,
     ): void {
       if (!props.enabled || !target.value) return;
       e.stopPropagation();
@@ -184,46 +188,47 @@ export const PolyTransformControls = defineComponent({
         "[data-poly-transform-controls]",
       ) as HTMLElement | null;
       if (!wrapper) return;
-      run(wrapper);
+      activeDragCancel?.();
+      activeDragCancel = run(wrapper);
     }
 
     function makeArrowPointerDown(spec: GizmoArrowSpec) {
       return (e: PolyPointerEvent<PointerEvent>) =>
-        startFromMeshEvent(e, (wrapper) => {
+        startFromMeshEvent(e, (wrapper) =>
           startDeclarativeArrowDrag(
             spec,
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
             getDragState,
-          );
-        });
+          ),
+        );
     }
 
     function makePlanePointerDown(spec: GizmoPlaneSpec) {
       return (e: PolyPointerEvent<PointerEvent>) =>
-        startFromMeshEvent(e, (wrapper) => {
+        startFromMeshEvent(e, (wrapper) =>
           startDeclarativePlaneDrag(
             spec,
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
             getDragState,
-          );
-        });
+          ),
+        );
     }
 
     function makeRingPointerDown(spec: GizmoRingSpec) {
       return (e: PolyPointerEvent<PointerEvent>) =>
-        startFromMeshEvent(e, (wrapper) => {
+        startFromMeshEvent(e, (wrapper) =>
           startDeclarativeRingDrag(
             spec,
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
             getDragState,
-          );
-        });
+          ),
+        );
     }
 
     function makeHoverHandlers(key: string) {

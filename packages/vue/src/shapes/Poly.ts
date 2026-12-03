@@ -174,9 +174,12 @@ export const Poly = defineComponent({
         currentResult = next;
         const leaf = next?.rendered[0]?.element;
         if (leaf && leaf.tagName.toLowerCase() === "s") {
-          next?.pagesReady?.then(() => {
-            if (currentResult === next) atlasTick.value += 1;
-          });
+          next?.pagesReady?.then(
+            () => {
+              if (currentResult === next) atlasTick.value += 1;
+            },
+            () => {},
+          );
         }
       },
       { immediate: true },

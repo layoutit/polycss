@@ -465,5 +465,32 @@ describe("createPolyFirstPersonControls", () => {
       controls.update({ eyeHeight: 3 });
       expect((scene.camera.state.target ?? [0, 0, 0])[2]).toBeCloseTo(3, 3);
     });
+
+    it("pause() inside a change listener does not reschedule rAF", () => {
+      controls = createPolyFirstPersonControls(scene, { moveSpeed: 10 });
+      controls.addEventListener("change", () => {
+        controls?.pause();
+      });
+      pressKey("KeyW");
+      tickFrame(16);
+      expect(rafQueue.length).toBe(0);
+      releaseKey("KeyW");
+    });
+
+    it("pause() resets isLocked() when pointer-locked", () => {
+      controls = createPolyFirstPersonControls(scene);
+      Object.defineProperty(document, "pointerLockElement", {
+        configurable: true,
+        get: () => host,
+      });
+      document.dispatchEvent(new Event("pointerlockchange"));
+      expect(controls.isLocked()).toBe(true);
+      controls.pause();
+      expect(controls.isLocked()).toBe(false);
+      Object.defineProperty(document, "pointerLockElement", {
+        configurable: true,
+        get: () => null,
+      });
+    });
   });
 });

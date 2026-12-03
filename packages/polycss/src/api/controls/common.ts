@@ -262,7 +262,10 @@ export function makeAnimLoop(
   let animLastTime = 0;
 
   const animTick = (now: number): void => {
-    if (animFrameId === null || isStopped()) return;
+    if (animFrameId === null || isStopped()) {
+      animFrameId = null;
+      return;
+    }
     const opts = getOpts();
     if (!opts.animate) {
       animFrameId = null;
@@ -284,6 +287,10 @@ export function makeAnimLoop(
       emitChange(snapshot);
     } else {
       animLastTime = now;
+    }
+    if (animFrameId === null || isStopped() || !getOpts().animate) {
+      animFrameId = null;
+      return;
     }
     animFrameId = win.requestAnimationFrame(animTick);
   };

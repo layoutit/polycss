@@ -1419,6 +1419,8 @@ export function parseGltf(input: ArrayBuffer | Uint8Array, options?: GltfParseOp
   const buffers = resolveBuffers(doc, glbBin, options?.resolveBuffer);
 
   const { urls: imageUrls, objectUrls } = extractImageUrls(doc, buffers, options?.baseUrl);
+  const dispose = makeDispose(objectUrls);
+  try {
   const matTexMap = buildMaterialTextureMap(doc, imageUrls);
   const warnings: string[] = [];
   const warningKeys = new Set<string>();
@@ -1866,8 +1868,6 @@ export function parseGltf(input: ArrayBuffer | Uint8Array, options?: GltfParseOp
   }
   seedCollapsedRawTrisFromAnimation();
 
-  const dispose = makeDispose(objectUrls);
-
   if (rawTris.length === 0) {
     return {
       polygons: [],
@@ -1989,6 +1989,10 @@ export function parseGltf(input: ArrayBuffer | Uint8Array, options?: GltfParseOp
       sourceBytes,
     },
   };
+  } catch (err) {
+    dispose();
+    throw err;
+  }
 }
 
 /**

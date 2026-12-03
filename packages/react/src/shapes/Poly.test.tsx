@@ -514,4 +514,32 @@ describe("Poly — DOM passthrough", () => {
     });
     expect(getPoly(container).classList.contains("my-custom-class")).toBe(true);
   });
+
+  it("unmounts cleanly in StrictMode without leaking solid fallback atlas leaves", () => {
+    vi.stubGlobal("CSS", {
+      supports: vi.fn(() => false),
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    try {
+      act(() =>
+        root.render(
+          React.createElement(
+            React.StrictMode,
+            null,
+            React.createElement(Poly, {
+              context: DEFAULT_CONTEXT,
+              color: "#cccccc",
+              vertices: IRREGULAR_SOLID_VERTS,
+            } as PolyProps),
+          ),
+        ),
+      );
+      expect(getPoly(container).tagName.toLowerCase()).toBe("s");
+      act(() => root.unmount());
+      expect(container.querySelector("i,b,s,u")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

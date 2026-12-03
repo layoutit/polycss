@@ -188,4 +188,24 @@ describe("PolyOrbitControlsElement", () => {
     expect(rafQueue.length).toBe(0);
     expect(sceneEl.style.cursor).toBe("");
   });
+
+  it("disconnecting before polycss:scene-ready removes pending ready listener", () => {
+    const sceneEl = document.createElement("poly-scene") as PolySceneElement;
+    host.appendChild(sceneEl);
+    const getSceneSpy = vi.spyOn(sceneEl, "getScene").mockReturnValue(null);
+    const removeSpy = vi.spyOn(sceneEl, "removeEventListener");
+    const controlsEl = document.createElement("poly-orbit-controls") as PolyOrbitControlsElement;
+    controlsEl.setAttribute("animate-speed", "1");
+
+    // Connect while scene handle is not ready yet, then disconnect before scene-ready fires.
+    sceneEl.appendChild(controlsEl);
+    sceneEl.removeChild(controlsEl);
+
+    expect(removeSpy).toHaveBeenCalledWith("polycss:scene-ready", expect.any(Function));
+
+    getSceneSpy.mockRestore();
+    sceneEl.dispatchEvent(new CustomEvent("polycss:scene-ready"));
+    expect(rafQueue.length).toBe(0);
+    expect(controlsEl.getControls()).toBeNull();
+  });
 });

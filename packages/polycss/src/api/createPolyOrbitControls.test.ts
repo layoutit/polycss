@@ -230,6 +230,17 @@ describe("createPolyOrbitControls", () => {
       expect(rafQueue.length).toBe(0);
       expect(host.style.cursor).toBe("");
     });
+
+    it("pause() inside a change listener during animate does not reschedule rAF", () => {
+      controls = createPolyOrbitControls(scene, { animate: { speed: 1 } });
+      controls.addEventListener("change", () => {
+        controls?.pause();
+      });
+      tickFrame(16.67);
+      expect(rafQueue.length).toBe(0);
+      controls.resume();
+      expect(rafQueue.length).toBe(1);
+    });
   });
 
   // ── Event subscription ───────────────────────────────────────────────────

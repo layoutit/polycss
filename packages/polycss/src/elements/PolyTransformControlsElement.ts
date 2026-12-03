@@ -46,6 +46,7 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
   }
 
   private _tc: PolyTransformControlsHandle | null = null;
+  private _pendingReadyCleanup: (() => void) | null = null;
 
   private _findScene(): PolySceneElement | null {
     let node: Node | null = this.parentNode;
@@ -92,17 +93,26 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
     return opts;
   }
 
+  private _clearPendingReady(): void {
+    this._pendingReadyCleanup?.();
+    this._pendingReadyCleanup = null;
+  }
+
   private _attach(): void {
     if (this._tc) return;
+    this._clearPendingReady();
     const sceneEl = this._findScene();
     const handle = sceneEl?.getScene();
     if (!handle) {
       if (sceneEl) {
         const onReady = (): void => {
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+          this._clearPendingReady();
+          if (!this.isConnected) return;
           this._attach();
         };
         sceneEl.addEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = () =>
+          sceneEl.removeEventListener("polycss:scene-ready", onReady);
       }
       return;
     }
@@ -120,6 +130,7 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
   }
 
   disconnectedCallback(): void {
+    this._clearPendingReady();
     if (this._tc) {
       this._tc.destroy();
       this._tc = null;

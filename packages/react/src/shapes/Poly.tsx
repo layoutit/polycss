@@ -122,50 +122,19 @@ function PolyInner({
   );
 
   const isTextured = Boolean(effectiveTexture || textureImageSource);
-  const hasDom = typeof document !== "undefined";
 
-  // Solid polygons are synchronous with zero blob URLs; textured polygons
-  // manage async canvas/blob atlases in a layout effect for StrictMode safety.
-  const solidRenderedResult = useMemo(() => {
-    if (materialUvRect || isTextured || !hasDom) return null;
-    return renderPolygonsWithTextureAtlas([polygon], {
-      tileSize,
-      layerElevation,
-      directionalLight:
-        textureLighting === "dynamic"
-          ? undefined
-          : worldDirectionalLightToCss(context?.directionalLight),
-      textureLighting,
-      textureQuality,
-      textureLeafSizing,
-      textureImageRendering,
-      textureBackend,
-      textureProjection,
-    });
-  }, [
-    materialUvRect,
-    isTextured,
-    hasDom,
-    polygon,
-    tileSize,
-    layerElevation,
-    context?.directionalLight,
-    textureLighting,
-    textureQuality,
-    textureLeafSizing,
-    textureImageRendering,
-    textureBackend,
-    textureProjection,
-  ]);
-
-  const [texturedState, setTexturedState] = useState<{
+  const [renderedState, setRenderedState] = useState<{
     result: RenderTextureAtlasResult;
     tick: number;
   } | null>(null);
 
+  // Manage all runtime-rendered leaves (solid and textured) inside a layout
+  // effect so StrictMode remounts and atlas-fallback solid polygons (`<s>` on
+  // non-`border-shape` / WebKit browsers) always revoke blob URLs and observe
+  // `pagesReady`.
   useIsomorphicLayoutEffect(() => {
-    if (materialUvRect || !isTextured || typeof document === "undefined") {
-      setTexturedState(null);
+    if (materialUvRect || typeof document === "undefined") {
+      setRenderedState(null);
       return;
     }
     let alive = true;
@@ -183,16 +152,19 @@ function PolyInner({
       textureBackend,
       textureProjection,
     });
-    setTexturedState({ result: next, tick: 0 });
+    setRenderedState({ result: next, tick: 0 });
     const leaf = next.rendered[0]?.element;
     if (leaf && leaf.tagName.toLowerCase() === "s") {
-      next.pagesReady?.then(() => {
-        if (alive) {
-          setTexturedState((prev) =>
-            prev && prev.result === next ? { result: next, tick: prev.tick + 1 } : prev,
-          );
-        }
-      });
+      next.pagesReady?.then(
+        () => {
+          if (alive) {
+            setRenderedState((prev) =>
+              prev && prev.result === next ? { result: next, tick: prev.tick + 1 } : prev,
+            );
+          }
+        },
+        () => {},
+      );
     }
     return () => {
       alive = false;
@@ -200,7 +172,6 @@ function PolyInner({
     };
   }, [
     materialUvRect,
-    isTextured,
     polygon,
     tileSize,
     layerElevation,
@@ -213,7 +184,7 @@ function PolyInner({
     textureProjection,
   ]);
 
-  const renderedResult = isTextured ? texturedState?.result ?? null : solidRenderedResult;
+  const renderedResult = renderedState?.result ?? null;
 
   // Pure-JS fallback plan for Node SSR and pre-effect textured initial frame.
   const fallbackPlan = useMemo(

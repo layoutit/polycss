@@ -133,7 +133,7 @@ export interface AxisDragParams {
  * Project pointer screen-px deltas onto the screen projection of an axis
  * vector via a temporary probe element.
  */
-export function startAxisDrag(opts: AxisDragParams): boolean {
+export function startAxisDrag(opts: AxisDragParams): (() => void) | null {
   const {
     cssAxis,
     sign,
@@ -152,29 +152,42 @@ export function startAxisDrag(opts: AxisDragParams): boolean {
   axisVec[cssAxis] = sign;
   const screen = probeScreenAxis(wrapper, axisVec, shaftLengthCss);
   const screenAxisLenSq = screen.x * screen.x + screen.y * screen.y;
-  if (screenAxisLenSq < SCREEN_AXIS_DEAD_ZONE_SQ) return false;
+  if (screenAxisLenSq < SCREEN_AXIS_DEAD_ZONE_SQ) return null;
 
   onMouseDown?.();
   onDraggingChanged?.(true);
 
+  let active = true;
+  const removeListeners = (): void => {
+    window.removeEventListener("pointermove", handleMove);
+    window.removeEventListener("pointerup", handleUp);
+    window.removeEventListener("pointercancel", handleUp);
+  };
   const handleMove = (ev: PointerEvent): void => {
+    if (!active) return;
     const dx = ev.clientX - startClientX;
     const dy = ev.clientY - startClientY;
     const t = snap(solveAxisDragDelta(dx, dy, screen.x, screen.y), translationSnap);
     onAxisDelta(t, axisVec);
   };
   const handleUp = (): void => {
-    window.removeEventListener("pointermove", handleMove);
-    window.removeEventListener("pointerup", handleUp);
-    window.removeEventListener("pointercancel", handleUp);
+    if (!active) return;
+    active = false;
+    removeListeners();
     swallowNextClick();
     onMouseUp?.();
+    onDraggingChanged?.(false);
+  };
+  const cancel = (): void => {
+    if (!active) return;
+    active = false;
+    removeListeners();
     onDraggingChanged?.(false);
   };
   window.addEventListener("pointermove", handleMove);
   window.addEventListener("pointerup", handleUp);
   window.addEventListener("pointercancel", handleUp);
-  return true;
+  return cancel;
 }
 
 export interface PlaneDragParams {
@@ -195,7 +208,7 @@ export interface PlaneDragParams {
  * Project pointer screen-px deltas onto a 2D basis (screen projections of two
  * axes) and solve the 2x2 system for planar motion.
  */
-export function startPlaneDrag(opts: PlaneDragParams): boolean {
+export function startPlaneDrag(opts: PlaneDragParams): (() => void) | null {
   const {
     axisA,
     axisB,
@@ -217,12 +230,19 @@ export function startPlaneDrag(opts: PlaneDragParams): boolean {
   const pA = probeScreenAxis(wrapper, axisAVec, probeDistanceCss);
   const pB = probeScreenAxis(wrapper, axisBVec, probeDistanceCss);
   const det = screenPlaneDet(pA, pB);
-  if (Math.abs(det) < SCREEN_AXIS_DEAD_ZONE_SQ) return false;
+  if (Math.abs(det) < SCREEN_AXIS_DEAD_ZONE_SQ) return null;
 
   onMouseDown?.();
   onDraggingChanged?.(true);
 
+  let active = true;
+  const removeListeners = (): void => {
+    window.removeEventListener("pointermove", handleMove);
+    window.removeEventListener("pointerup", handleUp);
+    window.removeEventListener("pointercancel", handleUp);
+  };
   const handleMove = (ev: PointerEvent): void => {
+    if (!active) return;
     const dx = ev.clientX - startClientX;
     const dy = ev.clientY - startClientY;
     const solved = solvePlaneDragDeltas(dx, dy, pA, pB, det);
@@ -231,17 +251,23 @@ export function startPlaneDrag(opts: PlaneDragParams): boolean {
     onPlaneDelta(tA, tB, axisAVec, axisBVec);
   };
   const handleUp = (): void => {
-    window.removeEventListener("pointermove", handleMove);
-    window.removeEventListener("pointerup", handleUp);
-    window.removeEventListener("pointercancel", handleUp);
+    if (!active) return;
+    active = false;
+    removeListeners();
     swallowNextClick();
     onMouseUp?.();
+    onDraggingChanged?.(false);
+  };
+  const cancel = (): void => {
+    if (!active) return;
+    active = false;
+    removeListeners();
     onDraggingChanged?.(false);
   };
   window.addEventListener("pointermove", handleMove);
   window.addEventListener("pointerup", handleUp);
   window.addEventListener("pointercancel", handleUp);
-  return true;
+  return cancel;
 }
 
 export interface RingDragParams {
@@ -260,7 +286,7 @@ export interface RingDragParams {
  * Track pointer angle around the gizmo center, accumulate unwrapped radians,
  * and report degrees of rotation.
  */
-export function startRingDrag(opts: RingDragParams): void {
+export function startRingDrag(opts: RingDragParams): () => void {
   const {
     wrapper,
     startClientX,
@@ -283,7 +309,14 @@ export function startRingDrag(opts: RingDragParams): void {
   onMouseDown?.();
   onDraggingChanged?.(true);
 
+  let active = true;
+  const removeListeners = (): void => {
+    window.removeEventListener("pointermove", handleMove);
+    window.removeEventListener("pointerup", handleUp);
+    window.removeEventListener("pointercancel", handleUp);
+  };
   const handleMove = (ev: PointerEvent): void => {
+    if (!active) return;
     const a = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
     cumulative += unwrapAngleDelta(a, lastAngle);
     lastAngle = a;
@@ -291,17 +324,24 @@ export function startRingDrag(opts: RingDragParams): void {
     onAngleDelta(degrees);
   };
   const handleUp = (): void => {
-    window.removeEventListener("pointermove", handleMove);
-    window.removeEventListener("pointerup", handleUp);
-    window.removeEventListener("pointercancel", handleUp);
+    if (!active) return;
+    active = false;
+    removeListeners();
     swallowNextClick();
     onMouseUp?.();
     onDraggingChanged?.(false);
     onComplete?.();
   };
+  const cancel = (): void => {
+    if (!active) return;
+    active = false;
+    removeListeners();
+    onDraggingChanged?.(false);
+  };
   window.addEventListener("pointermove", handleMove);
   window.addEventListener("pointerup", handleUp);
   window.addEventListener("pointercancel", handleUp);
+  return cancel;
 }
 
 // ── Shared geometry builders ──────────────────────────────────────────────
@@ -551,12 +591,12 @@ export function startDeclarativeArrowDrag<
   startClientX: number,
   startClientY: number,
   getState: () => DeclarativeGizmoDragState<TTarget>,
-): boolean {
+): (() => void) | null {
   const initial = getState();
   const target = initial.target;
-  if (!target || !initial.enabled) return false;
+  if (!target || !initial.enabled) return null;
   const startPos = (target.getPosition() ?? [0, 0, 0]) as Vec3;
-  const started = startAxisDrag({
+  return startAxisDrag({
     cssAxis: spec.cssAxis,
     sign: spec.sign,
     shaftLengthCss: initial.shaftLengthCss,
@@ -582,7 +622,6 @@ export function startDeclarativeArrowDrag<
       live.onDraggingChanged?.(d);
     },
   });
-  return started;
 }
 
 export function startDeclarativePlaneDrag<
@@ -593,10 +632,10 @@ export function startDeclarativePlaneDrag<
   startClientX: number,
   startClientY: number,
   getState: () => DeclarativeGizmoDragState<TTarget>,
-): boolean {
+): (() => void) | null {
   const initial = getState();
   const target = initial.target;
-  if (!target || !initial.enabled) return false;
+  if (!target || !initial.enabled) return null;
   const startPos = (target.getPosition() ?? [0, 0, 0]) as Vec3;
   return startPlaneDrag({
     axisA: spec.axisA,
@@ -634,15 +673,15 @@ export function startDeclarativeRingDrag<
   startClientX: number,
   startClientY: number,
   getState: () => DeclarativeGizmoDragState<TTarget>,
-): void {
+): (() => void) | null {
   const initial = getState();
   const target = initial.target;
-  if (!target || !initial.enabled) return;
+  if (!target || !initial.enabled) return null;
   const startRotation = (target.getRotation() ?? [0, 0, 0]) as Vec3;
   const qStart = quatFromEulerXYZ(startRotation);
   const axisVec: Vec3 = [0, 0, 0];
   axisVec[spec.cssAxis] = 1;
-  startRingDrag({
+  return startRingDrag({
     wrapper,
     startClientX,
     startClientY,
@@ -680,6 +719,11 @@ export function attachDeclarativeGizmoFallback<
   cameraEl: HTMLElement,
   getState: () => DeclarativeGizmoDragState<TTarget>,
 ): () => void {
+  let activeDragCancel: (() => void) | null = null;
+  const setActiveDrag = (cancel: (() => void) | null): void => {
+    activeDragCancel?.();
+    activeDragCancel = cancel;
+  };
   const onPointerDown = (event: PointerEvent): void => {
     const state = getState();
     if (!state.target || !state.enabled) return;
@@ -702,7 +746,9 @@ export function attachDeclarativeGizmoFallback<
         if (!wrapper) return;
         event.preventDefault();
         event.stopPropagation();
-        startDeclarativePlaneDrag(spec, wrapper, event.clientX, event.clientY, getState);
+        setActiveDrag(
+          startDeclarativePlaneDrag(spec, wrapper, event.clientX, event.clientY, getState),
+        );
         return;
       }
       for (const spec of ARROW_SPECS) {
@@ -718,7 +764,9 @@ export function attachDeclarativeGizmoFallback<
         if (!wrapper) return;
         event.preventDefault();
         event.stopPropagation();
-        startDeclarativeArrowDrag(spec, wrapper, event.clientX, event.clientY, getState);
+        setActiveDrag(
+          startDeclarativeArrowDrag(spec, wrapper, event.clientX, event.clientY, getState),
+        );
         return;
       }
       return;
@@ -737,11 +785,17 @@ export function attachDeclarativeGizmoFallback<
       if (!wrapper) return;
       event.preventDefault();
       event.stopPropagation();
-      startDeclarativeRingDrag(spec, wrapper, event.clientX, event.clientY, getState);
+      setActiveDrag(
+        startDeclarativeRingDrag(spec, wrapper, event.clientX, event.clientY, getState),
+      );
       return;
     }
   };
 
   cameraEl.addEventListener("pointerdown", onPointerDown);
-  return () => cameraEl.removeEventListener("pointerdown", onPointerDown);
+  return () => {
+    cameraEl.removeEventListener("pointerdown", onPointerDown);
+    activeDragCancel?.();
+    activeDragCancel = null;
+  };
 }

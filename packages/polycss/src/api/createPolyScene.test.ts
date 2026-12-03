@@ -2730,4 +2730,31 @@ describe("scene.add — meshResolution option", () => {
     expect(handle).toBeTruthy();
     expect(host.querySelectorAll("i,b,s,u").length).toBeGreaterThan(0);
   });
+
+  it("superseded setPolygonsChunked does not wipe a newer synchronous setPolygons()", async () => {
+    scene = makeScene(host);
+    const handle = scene.add(makeParseResult([triangle()]));
+    const many: Polygon[] = Array.from({ length: 120 }, (_, i) => ({
+      vertices: [
+        [i, 0, 0],
+        [i + 1, 0, 0],
+        [i, 1, 0],
+      ],
+      color: "#ff0000",
+    }));
+    const chunked = (handle as unknown as { setPolygonsChunked(p: Polygon[]): Promise<void> }).setPolygonsChunked(many);
+    handle.setPolygons([
+      triangle("#ff0000"),
+      {
+        vertices: [
+          [5, 0, 0],
+          [6, 0, 0],
+          [5, 1, 0],
+        ],
+        color: "#00ff00",
+      },
+    ]);
+    await chunked;
+    expect(handle.element.querySelectorAll("i,b,s,u").length).toBe(2);
+  });
 });

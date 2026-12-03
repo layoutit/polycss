@@ -98,6 +98,10 @@ export function usePolyAnimation(
   function startLoop(): void {
     if (_rafId !== null) return;
     function tick(now: number): void {
+      if (_rafId === null || !_mixer) {
+        _rafId = null;
+        return;
+      }
       if (_lastTime === null) {
         _lastTime = now;
         _rafId = requestAnimationFrame(tick);
@@ -105,7 +109,11 @@ export function usePolyAnimation(
       }
       const dt = (now - _lastTime) / 1000;
       _lastTime = now;
-      _mixer?.update(dt);
+      _mixer.update(dt);
+      if (_rafId === null || !_mixer) {
+        _rafId = null;
+        return;
+      }
       _rafId = requestAnimationFrame(tick);
     }
     _rafId = requestAnimationFrame(tick);

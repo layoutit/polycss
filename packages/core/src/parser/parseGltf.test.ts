@@ -1976,4 +1976,44 @@ describe("parseGltf", () => {
       expect(result.polygons).toHaveLength(1);
     });
   });
+
+  describe("error cleanup", () => {
+    it("revokes minted image blob URLs if parsing throws after image extraction", () => {
+      const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const doc = {
+        asset: { version: "2.0" },
+        scene: 0,
+        scenes: [{ nodes: [0] }],
+        nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }] }],
+        // Out-of-bounds bufferView throws during accessor read, AFTER image extraction.
+        accessors: [{ bufferView: 1, componentType: 5126, count: 3, type: "VEC3" }],
+        images: [{ bufferView: 0, mimeType: "image/png" }],
+        bufferViews: [
+          { buffer: 0, byteOffset: 0, byteLength: pngHeader.length },
+          { buffer: 0, byteOffset: 0, byteLength: 99999 },
+        ],
+        buffers: [{ byteLength: pngHeader.length }],
+      };
+      const glb = buildGlb({ doc, binData: pngHeader });
+      const minted: string[] = [];
+      const revoked: string[] = [];
+      const createSpy = vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+        const url = `blob:test-gltf-${minted.length}`;
+        minted.push(url);
+        return url;
+      });
+      const revokeSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation((url: string) => {
+        revoked.push(url);
+      });
+      try {
+        expect(() => parseGltf(glb)).toThrow();
+        expect(minted).toHaveLength(1);
+        expect(revoked).toEqual(minted);
+      } finally {
+        createSpy.mockRestore();
+        revokeSpy.mockRestore();
+      }
+    });
+  });
 });
