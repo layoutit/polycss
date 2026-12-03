@@ -381,10 +381,7 @@ test("IR conformance: dynamic quads + triangle verify real lighting/normal/albed
   assert.deepEqual(irU.leafSigs, irV.leafSigs);
 });
 
-test("IR conformance: rotated mesh under colored dynamic light matches wrapper transform across all renderers and leaf IR between react and vue", async () => {
-  // Note: on main, React/Vue and vanilla disagree on inverse-rotated dynamic
-  // light axes (tracked for the rendering phase). Gate 3-way wrapper transform
-  // + tag counts and React ↔ Vue leaf/lighting equivalence here.
+test("IR conformance: rotated mesh under colored dynamic light matches wrapper transform and leaf IR across vanilla, react, and vue", async () => {
   const spec = {
     directionalLight: { direction: [0.4, 0.7, 0.6], color: "#ff4020", intensity: 2.0 },
     ambientLight: { color: "#204080", intensity: 0.25 },
@@ -396,7 +393,8 @@ test("IR conformance: rotated mesh under colored dynamic light matches wrapper t
   assert.deepEqual(irU.meshTransforms, irV.meshTransforms);
   assert.deepEqual(irR.tagCounts, irV.tagCounts);
   assert.deepEqual(irU.tagCounts, irV.tagCounts);
-  assert.deepEqual(irU.leafSigs, irR.leafSigs);
+  assert.deepEqual(irR.leafSigs, irV.leafSigs);
+  assert.deepEqual(irU.leafSigs, irV.leafSigs);
 });
 
 test("IR conformance: baked colored lighting emits identical inline paint across vanilla, react, and vue", async () => {
@@ -418,20 +416,20 @@ test("IR conformance: baked colored lighting emits identical inline paint across
   assert.deepEqual(irU.leafSigs, irV.leafSigs);
 });
 
-test("IR conformance: rotated baked colored lighting matches between react and vue", async () => {
-  // Note: vanilla currently differs from React/Vue on baked shading of rotated
-  // meshes (tracked as a renderer follow-up); gate React ↔ Vue equivalence now.
+test("IR conformance: rotated baked colored lighting matches across vanilla, react, and vue", async () => {
   const spec = {
     directionalLight: { direction: [0.3, 0.6, 0.75], color: "#ff2040", intensity: 2.2 },
     ambientLight: { color: "#102030", intensity: 0.2 },
     textureLighting: "baked",
     meshes: [{ polygons: PRISM_POLYS, rotation: [15, 35, 10] }],
   };
-  const irR = await mountReact(spec);
-  const irU = await mountVue(spec);
-  assert.deepEqual(irU.tagCounts, irR.tagCounts);
-  assert.deepEqual(irU.meshTransforms, irR.meshTransforms);
-  assert.deepEqual(irU.leafSigs, irR.leafSigs);
+  const { irV, irR, irU } = await mountAllSequential(spec);
+  assert.deepEqual(irR.tagCounts, irV.tagCounts);
+  assert.deepEqual(irU.tagCounts, irV.tagCounts);
+  assert.deepEqual(irR.meshTransforms, irV.meshTransforms);
+  assert.deepEqual(irU.meshTransforms, irV.meshTransforms);
+  assert.deepEqual(irR.leafSigs, irV.leafSigs);
+  assert.deepEqual(irU.leafSigs, irV.leafSigs);
 });
 
 test("IR conformance: mixed solid triangle + translucent quad matches across vanilla, react, and vue", async () => {

@@ -40,7 +40,7 @@ export interface MeshRenderOverrides {
  */
 export interface MeshEntry {
   handle: PolyMeshHandle;
-  wrapper: HTMLDivElement;
+  wrapper: HTMLElement;
   /** True when `wrapper` was passed in by the caller (adopted, never removed on dispose). */
   adoptedWrapper: boolean;
   /** Engine-mounted child nodes inside `wrapper` so static caller/framework children are never touched. */

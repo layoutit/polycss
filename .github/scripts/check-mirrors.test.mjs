@@ -607,7 +607,7 @@ test("mesh-modules covers every react↔vue scene/mesh pair on both lanes", () =
     "every react hook under scene/mesh must have its vue counterpart listed",
   );
   assert.equal(
-    lanes.get("react").some((file) => file.endsWith("useReceiverShadows.tsx")),
+    lanes.get("react").some((file) => file.endsWith("useMeshGeometry.ts")),
     true,
   );
 });
@@ -622,8 +622,8 @@ test("mesh-modules: a one-lane edit fails", () => {
 
   assert.equal(runFixture(root, [], withMeshSet).code, 0, "clean tree passes");
 
-  const reactFile = "packages/react/src/scene/mesh/useReceiverShadows.tsx";
-  edit(root, reactFile, "react receiver shadows v2\n");
+  const reactFile = "packages/react/src/scene/mesh/useMeshGeometry.ts";
+  edit(root, reactFile, "react mesh geometry v2\n");
 
   const result = runFixture(root, [], withMeshSet);
   assert.equal(result.code, 1, "a vue-less react mesh change must fail");
@@ -644,27 +644,11 @@ test("every sync set declares pairLanes or crossLaneGroups", () => {
       `set "${set.name}" must declare pairLanes or crossLaneGroups`,
     );
   }
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
-  assert.deepEqual(atlas.pairLanes, ["react", "vue"]);
-  for (const pair of derivePairs(atlas.files, atlas.pairLanes)) {
+  const meshSet = SYNC_SETS.find((entry) => entry.name === "mesh-modules");
+  assert.deepEqual(meshSet.pairLanes, ["react", "vue"]);
+  for (const pair of derivePairs(meshSet.files, meshSet.pairLanes)) {
     assert.deepEqual([...pair.lanes.keys()].sort(), ["react", "vue"]);
   }
-});
-
-test("atlas-pipeline does not pair the vanilla lane by file name", () => {
-  // Real change from this PR: React/Vue mirrored the projective-quad guard
-  // default into paintDefaults.ts, while vanilla carries the same semantics in
-  // plan.ts. Pairing that lane by basename reports mirrored work as diverged.
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
-  const { failures } = checkLaneParity(
-    [atlas],
-    [
-      "packages/react/src/scene/atlas/paintDefaults.ts",
-      "packages/vue/src/scene/atlas/paintDefaults.ts",
-      "packages/polycss/src/render/atlas/plan.ts",
-    ],
-  );
-  assert.deepEqual(failures, []);
 });
 
 test("mesh-modules: unrelated one-lane edits in each lane do not cancel out", () => {
@@ -674,14 +658,14 @@ test("mesh-modules: unrelated one-lane edits in each lane do not cancel out", ()
   const { failures } = checkLaneParity(
     [meshSet],
     [
-      "packages/react/src/scene/mesh/useReceiverShadows.tsx",
+      "packages/react/src/scene/mesh/useMeshGeometry.ts",
       "packages/vue/src/scene/mesh/useMeshEvents.ts",
     ],
   );
   assert.equal(failures.length, 2);
   assert.deepEqual(
     failures.map((failure) => failure.pair).sort(),
-    ["useMeshEvents", "useReceiverShadows"],
+    ["useMeshEvents", "useMeshGeometry"],
   );
 });
 
@@ -690,8 +674,8 @@ test("mesh-modules: a correctly mirrored pair passes", () => {
   const { failures, waived } = checkLaneParity(
     [meshSet],
     [
-      "packages/react/src/scene/mesh/useReceiverShadows.tsx",
-      "packages/vue/src/scene/mesh/useReceiverShadows.ts",
+      "packages/react/src/scene/mesh/useMeshGeometry.ts",
+      "packages/vue/src/scene/mesh/useMeshGeometry.ts",
     ],
   );
   assert.deepEqual(failures, []);
@@ -699,19 +683,19 @@ test("mesh-modules: a correctly mirrored pair passes", () => {
 });
 
 test("mesh-modules: a one-lane edit fails even once both lanes are touched", () => {
-  // useMeshAtlas is mirrored properly, so both lanes are already "touched";
-  // the useStableDom straggler must still be caught.
+  // useMeshEvents is mirrored properly, so both lanes are already "touched";
+  // the useMeshGeometry straggler must still be caught.
   const meshSet = SYNC_SETS.find((entry) => entry.name === "mesh-modules");
   const { failures } = checkLaneParity(
     [meshSet],
     [
-      "packages/react/src/scene/mesh/useMeshAtlas.ts",
-      "packages/vue/src/scene/mesh/useMeshAtlas.ts",
-      "packages/react/src/scene/mesh/useStableDom.ts",
+      "packages/react/src/scene/mesh/useMeshEvents.ts",
+      "packages/vue/src/scene/mesh/useMeshEvents.ts",
+      "packages/react/src/scene/mesh/useMeshGeometry.ts",
     ],
   );
   assert.equal(failures.length, 1);
-  assert.equal(failures[0].pair, "useStableDom");
+  assert.equal(failures[0].pair, "useMeshGeometry");
   assert.deepEqual(failures[0].changed, ["react"]);
   assert.deepEqual(failures[0].unchanged, ["vue"]);
 });
@@ -1079,26 +1063,6 @@ test("end to end: a correctly mirrored addition passes", () => {
   cleanup(root);
 });
 
-test("atlas-pipeline coreDelegations satisfies polycss when core solidTrianglePlan changes with react+vue without flagging pure core edits", () => {
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
-  const mirrored = checkLaneParity(
-    [atlas],
-    [
-      "packages/core/src/atlas/solidTrianglePlan.ts",
-      "packages/react/src/scene/atlas/solidTriangleStyle.ts",
-      "packages/vue/src/scene/atlas/solidTriangleStyle.ts",
-    ],
-  );
-  assert.deepEqual(mirrored.failures, []);
-
-  // Pure core edits affect all consumers equally and must not trigger a false divergence.
-  const coreOnly = checkLaneParity(
-    [atlas],
-    ["packages/core/src/atlas/solidTrianglePlan.ts"],
-  );
-  assert.deepEqual(coreOnly.failures, []);
-});
-
 test("the committed sync sets are structurally valid against this repo", () => {
   const repoRoot = resolve(import.meta.dirname, "..", "..");
   assert.deepEqual(checkSetDeclarations(repoRoot, SYNC_SETS), []);
@@ -1265,55 +1229,50 @@ test("cross-lane groups enforce 1:many correspondence in both directions", () =>
   assert.deepEqual(mirrored.failures, []);
 });
 
-test("atlas-pipeline maps every member into exactly one cross-lane group", () => {
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+test("controls set maps every member into exactly one cross-lane group", () => {
+  const controls = SYNC_SETS.find((entry) => entry.name === "controls");
   const seen = new Map();
-  for (const group of atlas.crossLaneGroups) {
+  for (const group of controls.crossLaneGroups) {
     const lanes = new Set();
     for (const file of group.files) {
       assert.ok(!seen.has(file), `${file} is in two groups`);
       seen.set(file, group.name);
-      assert.ok(atlas.files.includes(file), `${file} is not a set member`);
+      assert.ok(controls.files.includes(file), `${file} is not a set member`);
       lanes.add(resolveLane(file));
     }
-    assert.deepEqual([...lanes].sort(), ["polycss", "react", "vue"], group.name);
+    assert.deepEqual([...lanes].sort(), ["react", "vue"], group.name);
   }
   assert.deepEqual(
-    atlas.files.filter((file) => !seen.has(file)),
+    controls.files.filter((file) => !seen.has(file)),
     [],
-    "every atlas member must be grouped",
+    "every controls member must be grouped",
   );
 });
 
-test("atlas-pipeline: a vanilla-only change is not excused by an unrelated framework pair", () => {
-  // The exact bypass a fourth review round demonstrated: editing vanilla
-  // strategy.ts alone passed as long as SOME other vanilla-lane file moved —
-  // here the correctly-paired React+Vue rasterisation edit supplies it. With
-  // the mapping declared, both halves fail on their own group.
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+test("cross-lane groups: a one-lane edit in one group is not excused by a mirrored edit in another group", () => {
+  const controls = SYNC_SETS.find((entry) => entry.name === "controls");
   const { failures } = checkLaneParity(
-    [atlas],
+    [controls],
     [
-      "packages/polycss/src/render/atlas/strategy.ts",
-      "packages/react/src/scene/atlas/buildAtlasPages.ts",
-      "packages/vue/src/scene/atlas/buildAtlasPages.ts",
+      "packages/react/src/controls/TransformControls.tsx",
+      "packages/react/src/controls/PolyOrbitControls.tsx",
+      "packages/vue/src/controls/PolyOrbitControls.ts",
     ],
   );
   assert.deepEqual(
-    failures.map((failure) => failure.pair).sort(),
-    ["capability-detection-and-plan-filtering", "rasterisation"],
+    failures.map((failure) => failure.pair),
+    ["transform-controls"],
   );
-  for (const failure of failures) assert.equal(failure.group, true);
+  assert.equal(failures[0].group, true);
 });
 
-test("atlas-pipeline: the same vanilla change mirrored into its real counterparts passes", () => {
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+test("cross-lane groups: mirroring the edit into its counterpart passes", () => {
+  const controls = SYNC_SETS.find((entry) => entry.name === "controls");
   const { failures } = checkLaneParity(
-    [atlas],
+    [controls],
     [
-      "packages/polycss/src/render/atlas/strategy.ts",
-      "packages/react/src/scene/atlas/detection.ts",
-      "packages/vue/src/scene/atlas/detection.ts",
+      "packages/react/src/controls/PolyFirstPersonControls.tsx",
+      "packages/vue/src/controls/PolyFirstPersonControls.ts",
     ],
   );
   assert.deepEqual(failures, []);
@@ -1374,20 +1333,41 @@ test("a waiver matches the lanes of the diverging GROUP, not of the whole set", 
 });
 
 test("coreDelegations: pure packages/core edit never initiates a false renderer divergence", () => {
-  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+  const delegatedSet = {
+    name: "delegated",
+    hint: "mirror it",
+    crossLaneGroups: [
+      {
+        name: "triangle",
+        coreDelegations: {
+          polycss: ["packages/core/src/atlas/solidTrianglePlan.ts"],
+        },
+        files: [
+          "packages/polycss/src/render/atlas/solidTrianglePlan.ts",
+          "packages/react/src/scene/triangle.tsx",
+          "packages/vue/src/scene/triangle.ts",
+        ],
+      },
+    ],
+    files: [
+      "packages/polycss/src/render/atlas/solidTrianglePlan.ts",
+      "packages/react/src/scene/triangle.tsx",
+      "packages/vue/src/scene/triangle.ts",
+    ],
+  };
   // Editing ONLY the shared core helper must not flag polycss changed vs react/vue unchanged.
   const pureCore = checkLaneParity(
-    [atlas],
+    [delegatedSet],
     ["packages/core/src/atlas/solidTrianglePlan.ts"],
   );
   assert.deepEqual(pureCore.failures, []);
 
   // Editing react + vue + core helper satisfies polycss via coreDelegations.
   const mirroredWithCore = checkLaneParity(
-    [atlas],
+    [delegatedSet],
     [
-      "packages/react/src/scene/atlas/stableTriangleDom.ts",
-      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
+      "packages/react/src/scene/triangle.tsx",
+      "packages/vue/src/scene/triangle.ts",
       "packages/core/src/atlas/solidTrianglePlan.ts",
     ],
   );
@@ -1395,10 +1375,10 @@ test("coreDelegations: pure packages/core edit never initiates a false renderer 
 
   // Editing react + vue WITHOUT touching polycss or the delegated core helper still fails.
   const missingPolycss = checkLaneParity(
-    [atlas],
+    [delegatedSet],
     [
-      "packages/react/src/scene/atlas/stableTriangleDom.ts",
-      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
+      "packages/react/src/scene/triangle.tsx",
+      "packages/vue/src/scene/triangle.ts",
     ],
   );
   assert.equal(missingPolycss.failures.length, 1);

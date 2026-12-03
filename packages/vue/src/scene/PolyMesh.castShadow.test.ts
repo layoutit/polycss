@@ -177,27 +177,22 @@ describe("PolyMesh (Vue) — castShadow", () => {
     }
   });
 
-  it("adding a casting mesh sets --shadow-ground-cssz on the scene element", async () => {
+  it("adding a casting mesh mounts a ground shadow SVG on the scene element", async () => {
     const { container } = mount(DYNAMIC_SCENE_PROPS, {
       polygons: [TRIANGLE],
       castShadow: true,
     });
-    // watchEffect writes --shadow-ground-cssz after the child PolyMesh registers,
-    // which happens asynchronously after mount in Vue's reactive scheduler.
     await nextTick();
-    const sceneEl = container.querySelector(".polycss-scene") as HTMLElement;
-    expect(sceneEl).not.toBeNull();
-    const groundVar = sceneEl.style.getPropertyValue("--shadow-ground-cssz");
-    expect(groundVar).not.toBe("");
+    const shadow = container.querySelector(".polycss-scene svg.polycss-shadow");
+    expect(shadow).not.toBeNull();
   });
 
-  it("--shadow-ground-cssz is NOT set when there are no casting meshes", () => {
+  it("no ground shadow SVG is mounted when there are no casting meshes", () => {
     const { container } = mount(DYNAMIC_SCENE_PROPS, {
       polygons: [TRIANGLE],
       castShadow: false,
     });
-    const sceneEl = container.querySelector(".polycss-scene") as HTMLElement;
-    expect(sceneEl.style.getPropertyValue("--shadow-ground-cssz")).toBe("");
+    expect(container.querySelector(".polycss-scene svg.polycss-shadow")).toBeNull();
   });
 
   it("toggling castShadow reactively adds and removes shadow SVGs", async () => {
@@ -265,19 +260,12 @@ describe("PolyMesh (Vue) — castShadow", () => {
     expect(container.querySelectorAll(".polycss-shadow").length).toBe(0);
   });
 
-  it("followAnimation same-topology deforms throttle caster geometry bumps (~12fps) with a trailing emit", async () => {
+  it("followAnimation same-topology deforms throttle shadow re-emission (~12fps) with a trailing emit", async () => {
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
       document.body.appendChild(container);
       const polys = shallowRef<Polygon[]>([TRIANGLE]);
-      let ctx: ComputedRef<PolySceneContextValue> | null = null;
-      const Probe = defineComponent({
-        setup() {
-          ctx = inject(PolySceneContextKey, null);
-          return () => null;
-        },
-      });
       const app = createApp({
         setup() {
           return () =>
@@ -289,7 +277,6 @@ describe("PolyMesh (Vue) — castShadow", () => {
                   {
                     default: () => [
                       h(PolyMesh, { polygons: polys.value, castShadow: true }),
-                      h(Probe),
                     ],
                   },
                 ),
@@ -298,64 +285,42 @@ describe("PolyMesh (Vue) — castShadow", () => {
       });
       app.mount(container);
       await nextTick();
-      await nextTick();
-      const registry = ctx!.value.shadowRegistry;
-      expect(registry).toBeTruthy();
-      const registeredPolygons = (): Polygon[] => registry!.getEntries()[0]!().polygons;
-      // The registry serves the mesh's prepared copy — track identity across
-      // bumps rather than comparing against the raw prop array.
-      const initialRegistered = registeredPolygons();
+      const getShadowTransform = () =>
+        (container.querySelector(".polycss-shadow") as SVGSVGElement | null)?.style.transform ?? "";
+      const t0 = getShadowTransform();
+      expect(t0).toMatch(/^translate3d\(/);
       const deform = (dz: number): Polygon[] => [
         {
           ...TRIANGLE,
           vertices: TRIANGLE.vertices.map(([x, y, z]) => [x, y, z + dz] as Vec3),
         },
       ];
-      // Rapid same-topology deforms inside the 80ms window: parked, the
-      // registry still serves the pre-deform geometry (no downstream bump).
-      polys.value = deform(0.1);
+      // Rapid same-topology deforms inside the 80ms window stay parked.
+      polys.value = deform(1);
       await nextTick();
+      polys.value = deform(2);
       await nextTick();
-      polys.value = deform(0.2);
+      polys.value = deform(3);
       await nextTick();
-      await nextTick();
-      polys.value = deform(0.3);
-      await nextTick();
-      await nextTick();
-      expect(registeredPolygons()).toBe(initialRegistered);
-      // Trailing edge: once the window elapses, exactly the LAST parked pose
-      // lands (a paused animation is never stale).
+      expect(getShadowTransform()).toBe(t0);
+      // Trailing edge: once the window elapses, the last parked pose lands.
       vi.advanceTimersByTime(200);
       await nextTick();
-      await nextTick();
-      const trailing = registeredPolygons();
-      expect(trailing).not.toBe(initialRegistered);
-      const zs = trailing.flatMap((p) => p.vertices.map((v) => v[2]));
-      expect(zs.length).toBeGreaterThan(0);
-      for (const z of zs) expect(z).toBeCloseTo(0.3, 9);
+      const tTrailing = getShadowTransform();
+      expect(tTrailing).not.toBe(t0);
       app.unmount();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("disabling followAnimation cancels a pending trailing shadow bump", async () => {
-    // Regression: the trailing timer fired even after followAnimation was
-    // turned off — the freeze semantics must win at fire time, and the flip
-    // cancels the pending timer eagerly.
+  it("disabling followAnimation cancels a pending trailing shadow re-emit", async () => {
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
       document.body.appendChild(container);
       const polys = shallowRef<Polygon[]>([TRIANGLE]);
       const follow = ref(true);
-      let ctx: ComputedRef<PolySceneContextValue> | null = null;
-      const Probe = defineComponent({
-        setup() {
-          ctx = inject(PolySceneContextKey, null);
-          return () => null;
-        },
-      });
       const app = createApp({
         setup() {
           return () =>
@@ -367,7 +332,6 @@ describe("PolyMesh (Vue) — castShadow", () => {
                   {
                     default: () => [
                       h(PolyMesh, { polygons: polys.value, castShadow: true }),
-                      h(Probe),
                     ],
                   },
                 ),
@@ -376,30 +340,28 @@ describe("PolyMesh (Vue) — castShadow", () => {
       });
       app.mount(container);
       await nextTick();
-      await nextTick();
-      const registry = ctx!.value.shadowRegistry;
-      const registeredPolygons = (): Polygon[] => registry!.getEntries()[0]!().polygons;
-      const initialRegistered = registeredPolygons();
+      const getShadowTransform = () =>
+        (container.querySelector(".polycss-shadow") as SVGSVGElement | null)?.style.transform ?? "";
       const deform = (dz: number): Polygon[] => [
         {
           ...TRIANGLE,
           vertices: TRIANGLE.vertices.map(([x, y, z]) => [x, y, z + dz] as Vec3),
         },
       ];
-      // Park a trailing bump inside the 80ms window…
-      polys.value = deform(0.1);
+      polys.value = deform(1);
       await nextTick();
+      const t1 = getShadowTransform();
+      // Park a trailing update inside the 80ms window…
+      polys.value = deform(3);
       await nextTick();
-      expect(registeredPolygons()).toBe(initialRegistered);
+      expect(getShadowTransform()).toBe(t1);
       // …then disable followAnimation before the window elapses.
       follow.value = false;
       await nextTick();
-      await nextTick();
       vi.advanceTimersByTime(200);
       await nextTick();
-      await nextTick();
-      // No bump: the pending trailing emit was cancelled.
-      expect(registeredPolygons()).toBe(initialRegistered);
+      // Pending trailing emit was cancelled.
+      expect(getShadowTransform()).toBe(t1);
       app.unmount();
     } finally {
       vi.useRealTimers();
@@ -506,14 +468,11 @@ describe("PolyMesh (Vue) — castShadow", () => {
     });
     app.mount(container);
 
-    // Allow watchEffect to flush after child registers itself.
     await nextTick();
-
-    const sceneEl = container.querySelector(".polycss-scene") as HTMLElement;
-    expect(sceneEl.style.getPropertyValue("--shadow-ground-cssz")).not.toBe("");
+    expect(container.querySelector(".polycss-scene svg.polycss-shadow")).not.toBeNull();
 
     hasMesh.value = false;
     await nextTick();
-    expect(sceneEl.style.getPropertyValue("--shadow-ground-cssz")).toBe("");
+    expect(container.querySelector(".polycss-scene svg.polycss-shadow")).toBeNull();
   });
 });

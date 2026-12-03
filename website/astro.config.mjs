@@ -16,6 +16,10 @@ export default defineConfig({
       dedupe: ['react', 'react-dom'],
       alias: [
         {
+          find: /^@layoutit\/polycss\/runtime$/,
+          replacement: repoPath('../packages/polycss/src/runtime.ts'),
+        },
+        {
           find: /^@layoutit\/polycss\/elements$/,
           replacement: repoPath('../packages/polycss/src/elements/index.ts'),
         },

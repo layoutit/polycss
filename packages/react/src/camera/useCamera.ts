@@ -2,9 +2,15 @@ import { useRef, useCallback, useEffect, useMemo } from "react";
 import {
   buildPolyCameraSceneTransform,
   capturePolyCameraSnapshot,
-  createIsometricCamera,
 } from "@layoutit/polycss-core";
 import type { CameraState, CameraHandle, PolyCameraProjection, Vec3 } from "@layoutit/polycss-core";
+import {
+  createPolyOrthographicCamera,
+  createPolyPerspectiveCamera,
+  type PolyOrthographicCameraHandle,
+  type PolyPerspectiveCameraHandle,
+  type PolySceneHandle,
+} from "@layoutit/polycss/runtime";
 import { createSceneStore, type SceneStore } from "../store/sceneStore";
 
 export interface UseCameraOptions {
@@ -20,19 +26,12 @@ export interface UseCameraOptions {
 export interface UseCameraResult {
   store: SceneStore;
   cameraRef: React.MutableRefObject<CameraHandle>;
+  runtimeCameraRef: React.MutableRefObject<
+    PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle
+  >;
+  runtimeSceneRef: React.MutableRefObject<PolySceneHandle | null>;
   sceneElRef: React.MutableRefObject<HTMLElement | null>;
-  /**
-   * Attach to the camera root element. Layered components like
-   * <PolyOrbitControls> need the underlying ref to wire non-passive wheel /
-   * pointer listeners (React's synthetic onWheel is passive in modern
-   * versions and can't preventDefault).
-   */
   cameraElRef: React.MutableRefObject<HTMLDivElement | null>;
-  /**
-   * Apply the current camera state (from cameraRef.current.state) directly
-   * to sceneEl.style.transform — bypasses React. Exposed so layered
-   * components like <PolyOrbitControls> can call it after mutating state.
-   */
   applyTransformDirect: () => void;
 }
 
@@ -55,25 +54,124 @@ function writeCameraSnapshotAttrs(
 }
 
 export function usePolyCamera(options: UseCameraOptions): UseCameraResult {
-  const handleRef = useRef<CameraHandle | null>(null);
+  const projectionRef = useRef<PolyCameraProjection>(options.projection ?? "orthographic");
+  projectionRef.current = options.projection ?? "orthographic";
+  const perspectiveStyleRef = useRef<string>(
+    options.perspectiveStyle ?? (options.projection === "perspective" ? "32000px" : "none"),
+  );
+  perspectiveStyleRef.current =
+    options.perspectiveStyle ?? (options.projection === "perspective" ? "32000px" : "none");
+
+  const handleRef = useRef<PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle | null>(null);
   if (!handleRef.current) {
-    handleRef.current = createIsometricCamera({
+    const baseOpts = {
       zoom: options.zoom,
       target: options.target,
       rotX: options.rotX,
       rotY: options.rotY,
       distance: options.distance,
-    });
+    };
+    const inner =
+      options.projection === "perspective"
+        ? createPolyPerspectiveCamera({
+            ...baseOpts,
+            perspective: parseFloat(perspectiveStyleRef.current) || 32000,
+          })
+        : createPolyOrthographicCamera(baseOpts);
+    // Wrap with live projection/perspectiveStyle getters so prop updates to
+    // `perspective` flow into createPolyScene's `applyCamera()`.
+    handleRef.current = {
+      get state() { return inner.state; },
+      update(next: Partial<CameraState>) { inner.update(next); },
+      getStyle(input) { return inner.getStyle(input); },
+      subscribe(listener) { return inner.subscribe(listener); },
+      get type() { return projectionRef.current as "perspective" & "orthographic"; },
+      get perspectiveStyle() { return perspectiveStyleRef.current as string & "none"; },
+    } as PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
   }
 
   const sceneElRef = useRef<HTMLElement | null>(null);
   const cameraElRef = useRef<HTMLDivElement | null>(null);
+  const runtimeSceneRef = useRef<PolySceneHandle | null>(null);
 
-  // Create store once; camera props and controls sync into this store.
   const store = useMemo(
     () => createSceneStore(handleRef.current!.state),
-    []
+    [],
   );
+
+  // Sync camera handle mutations (from runtime controls or direct handle.update)
+  // back into the reactive store, AND sync direct store.setState({ cameraState })
+  // mutations back into the camera handle + runtime scene (for receiver shadow
+  // camera-boundary crossings and external store drivers).
+  useEffect(() => {
+    const handle = handleRef.current!;
+    let syncing = false;
+    const unsubHandle = handle.subscribe(() => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        store.updateCameraFromRef(handle);
+      } finally {
+        syncing = false;
+      }
+    });
+    const unsubStore = store.subscribe(() => {
+      if (syncing) return;
+      const next = store.getState().cameraState;
+      const cur = handle.state;
+      const changed =
+        next.rotX !== cur.rotX ||
+        next.rotY !== cur.rotY ||
+        next.zoom !== cur.zoom ||
+        next.distance !== cur.distance ||
+        next.target[0] !== cur.target[0] ||
+        next.target[1] !== cur.target[1] ||
+        next.target[2] !== cur.target[2];
+      if (!changed) return;
+      syncing = true;
+      try {
+        handle.update(next);
+        runtimeSceneRef.current?.applyCamera();
+      } finally {
+        syncing = false;
+      }
+    });
+    return () => {
+      unsubHandle();
+      unsubStore();
+    };
+  }, [store]);
+
+  // Apply camera transform directly to scene element (bypasses React).
+  // Delegates to the mounted runtime scene when present so voxel culling and
+  // receiver-shadow camera crossings stay in sync; falls back to direct DOM
+  // transform for standalone camera tests without a <PolyScene>.
+  const applyTransformDirect = useCallback(() => {
+    const handle = handleRef.current!;
+    const runtimeScene = runtimeSceneRef.current;
+    if (runtimeScene) {
+      runtimeScene.applyCamera();
+      writeCameraSnapshotAttrs(
+        cameraElRef.current,
+        handle,
+        projectionRef.current,
+        perspectiveStyleRef.current,
+      );
+      return;
+    }
+    const el = sceneElRef.current;
+    if (el) {
+      el.style.transform = buildPolyCameraSceneTransform(handle.state, {
+        autoCenterOffset: store.getState().autoCenterOffset,
+      });
+    }
+    writeCameraSnapshotAttrs(
+      cameraElRef.current,
+      handle,
+      projectionRef.current,
+      perspectiveStyleRef.current,
+    );
+  }, [store]);
 
   // Sync prop changes to camera handle
   useEffect(() => {
@@ -86,19 +184,18 @@ export function usePolyCamera(options: UseCameraOptions): UseCameraResult {
     if (options.distance !== undefined) next.distance = options.distance;
     if (Object.keys(next).length > 0) {
       handle.update(next);
-      // Apply transform directly to DOM — fold in autoCenterOffset so the
-      // camera continues to orbit the bbox center even during prop-driven moves.
-      const el = sceneElRef.current;
-      if (el) {
-        el.style.transform = buildPolyCameraSceneTransform(handle.state, {
-          autoCenterOffset: store.getState().autoCenterOffset,
-        });
-      }
+      applyTransformDirect();
       store.updateCameraFromRef(handle);
-      store.notifyAll(); // props changed — always notify
+      store.notifyAll();
+    } else {
+      writeCameraSnapshotAttrs(
+        cameraElRef.current,
+        handle,
+        projectionRef.current,
+        perspectiveStyleRef.current,
+      );
     }
-    writeCameraSnapshotAttrs(cameraElRef.current, handle, options.projection, options.perspectiveStyle);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     options.zoom,
     options.target,
@@ -108,24 +205,16 @@ export function usePolyCamera(options: UseCameraOptions): UseCameraResult {
     options.projection,
     options.perspectiveStyle,
     store,
+    applyTransformDirect,
   ]);
-
-  // Apply camera transform directly to scene element (bypasses React).
-  // Reads autoCenterOffset from the store so orbit/pan always pivots around
-  // target + autoCenterOffset — the same point PolyScene writes to the scene transform.
-  const applyTransformDirect = useCallback(() => {
-    const el = sceneElRef.current;
-    if (!el) return;
-    const handle = handleRef.current!;
-    el.style.transform = buildPolyCameraSceneTransform(handle.state, {
-      autoCenterOffset: store.getState().autoCenterOffset,
-    });
-    writeCameraSnapshotAttrs(cameraElRef.current, handle, options.projection, options.perspectiveStyle);
-  }, [store, options.projection, options.perspectiveStyle]);
 
   return {
     store,
     cameraRef: handleRef as React.MutableRefObject<CameraHandle>,
+    runtimeCameraRef: handleRef as React.MutableRefObject<
+      PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle
+    >,
+    runtimeSceneRef,
     sceneElRef,
     cameraElRef,
     applyTransformDirect,

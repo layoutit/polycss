@@ -111,6 +111,13 @@ export interface PolySceneOptions {
    */
   autoCenter?: boolean;
   /**
+   * When `true`, casters emit a compound ground-plane SVG shadow whenever no
+   * `receiveShadow: true` mesh exists in the scene. As soon as any receiver
+   * mesh is added, the fallback hides and receivers own all shadow rendering.
+   * Default: `false` (vanilla Three.js parity requires an explicit receiver).
+   */
+  groundShadowFallback?: boolean;
+  /**
    * Shadow appearance for meshes with `castShadow: true`. Both lighting
    * modes use the same CPU-projected SVG path; dynamic-mode shadows are
    * directional-only. Defaults: `{ color: "#000000", opacity: 0.25,
@@ -272,7 +279,7 @@ export interface PolyMeshTransform {
    * (user transform wrappers, nested child meshes, framework synthetic events)
    * and is not removed from the DOM on `remove()`/`dispose()`.
    */
-  wrapper?: HTMLDivElement;
+  wrapper?: HTMLElement;
   /** Recenter this mesh's polygons around its own bbox center before rendering. */
   autoCenter?: boolean;
   /** Per-mesh override of scene `textureLighting`. */

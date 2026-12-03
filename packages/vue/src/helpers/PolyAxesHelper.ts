@@ -38,6 +38,6 @@ export const PolyAxesHelper = defineComponent({
         zColor: props.zColor,
       }),
     );
-    return () => h(PolyMesh, { polygons: polygons.value, merge: false });
+    return () => h(PolyMesh, { polygons: polygons.value, merge: false, excludeFromAutoCenter: true });
   },
 });

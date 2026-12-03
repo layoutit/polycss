@@ -1,11 +1,17 @@
-import { ref, shallowRef, watch } from "vue";
-import type { Ref } from "vue";
+import { onScopeDispose, ref, shallowRef, watch } from "vue";
+import type { Ref, ShallowRef } from "vue";
 import {
   buildPolyCameraSceneTransform,
   capturePolyCameraSnapshot,
-  createIsometricCamera,
 } from "@layoutit/polycss-core";
 import type { CameraState, CameraHandle, PolyCameraProjection, Vec3 } from "@layoutit/polycss-core";
+import {
+  createPolyOrthographicCamera,
+  createPolyPerspectiveCamera,
+  type PolyOrthographicCameraHandle,
+  type PolyPerspectiveCameraHandle,
+  type PolySceneHandle,
+} from "@layoutit/polycss/runtime";
 import { createSceneStore, type SceneStore } from "../store";
 
 export interface UseCameraOptions {
@@ -21,25 +27,13 @@ export interface UseCameraOptions {
 export interface UseCameraResult {
   store: SceneStore;
   cameraRef: Ref<CameraHandle>;
+  runtimeCameraRef: ShallowRef<
+    PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle
+  >;
+  runtimeSceneRef: ShallowRef<PolySceneHandle | null>;
   sceneElRef: Ref<HTMLElement | null>;
-  /**
-   * Bind to the camera root element. Layered components like
-   * <PolyOrbitControls> need the underlying ref to wire non-passive wheel /
-   * pointer listeners (Vue's @wheel is passive by default in modern
-   * versions and can't preventDefault).
-   */
   cameraElRef: Ref<HTMLDivElement | null>;
-  /**
-   * Bbox-center of all centerable meshes in world coords. Written by
-   * <PolyScene> when autoCenter is enabled. Read by applyTransformDirect
-   * to fold the offset into the scene transform without a DOM wrapper.
-   */
   autoCenterOffset: Ref<Vec3>;
-  /**
-   * Apply the current camera state (from cameraRef.value.state) directly
-   * to sceneEl.style.transform. Exposed so layered components like
-   * <PolyOrbitControls> can call it after mutating cameraRef.value.
-   */
   applyTransformDirect: () => void;
 }
 
@@ -62,21 +56,109 @@ function writeCameraSnapshotAttrs(
 }
 
 export function usePolyCamera(options: Ref<UseCameraOptions>): UseCameraResult {
-  const handle = createIsometricCamera({
+  const baseOpts = {
     zoom: options.value.zoom,
     target: options.value.target,
     rotX: options.value.rotX,
     rotY: options.value.rotY,
     distance: options.value.distance,
-  });
+  };
+  const inner =
+    options.value.projection === "perspective"
+      ? createPolyPerspectiveCamera({
+          ...baseOpts,
+          perspective: parseFloat(options.value.perspectiveStyle ?? "32000px") || 32000,
+        })
+      : createPolyOrthographicCamera(baseOpts);
+
+  const handle: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle = {
+    get state() { return inner.state; },
+    update(next: Partial<CameraState>) { inner.update(next); },
+    getStyle(input) { return inner.getStyle(input); },
+    subscribe(listener) { return inner.subscribe(listener); },
+    get type() {
+      return (options.value.projection ?? "orthographic") as "perspective" & "orthographic";
+    },
+    get perspectiveStyle() {
+      return (
+        options.value.perspectiveStyle ??
+        (options.value.projection === "perspective" ? "32000px" : "none")
+      ) as string & "none";
+    },
+  } as PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
 
   const cameraRef = shallowRef<CameraHandle>(handle);
+  const runtimeCameraRef = shallowRef<
+    PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle
+  >(handle);
+  const runtimeSceneRef = shallowRef<PolySceneHandle | null>(null);
   const sceneElRef = ref<HTMLElement | null>(null);
   const cameraElRef = ref<HTMLDivElement | null>(null);
   const autoCenterOffset = ref<Vec3>([0, 0, 0]);
   const store = createSceneStore(handle.state);
 
-  // Sync prop changes to camera handle — only update when values actually change
+  let syncing = false;
+  const unsubHandle = handle.subscribe(() => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      store.updateCameraFromRef(handle);
+    } finally {
+      syncing = false;
+    }
+  });
+  const unsubStore = store.subscribe(() => {
+    if (syncing) return;
+    const next = store.getState().cameraState;
+    const cur = handle.state;
+    const changed =
+      next.rotX !== cur.rotX ||
+      next.rotY !== cur.rotY ||
+      next.zoom !== cur.zoom ||
+      next.distance !== cur.distance ||
+      next.target[0] !== cur.target[0] ||
+      next.target[1] !== cur.target[1] ||
+      next.target[2] !== cur.target[2];
+    if (!changed) return;
+    syncing = true;
+    try {
+      handle.update(next);
+      runtimeSceneRef.value?.applyCamera();
+    } finally {
+      syncing = false;
+    }
+  });
+  onScopeDispose(() => {
+    unsubHandle();
+    unsubStore();
+  });
+
+  function applyTransformDirect(): void {
+    const runtimeScene = runtimeSceneRef.value;
+    if (runtimeScene) {
+      runtimeScene.applyCamera();
+      writeCameraSnapshotAttrs(
+        cameraElRef.value,
+        handle,
+        options.value.projection,
+        options.value.perspectiveStyle,
+      );
+      return;
+    }
+    const el = sceneElRef.value;
+    if (el) {
+      el.style.transform = buildPolyCameraSceneTransform(handle.state, {
+        autoCenterOffset: autoCenterOffset.value,
+      });
+    }
+    writeCameraSnapshotAttrs(
+      cameraElRef.value,
+      handle,
+      options.value.projection,
+      options.value.perspectiveStyle,
+    );
+  }
+
   watch(
     () => ({
       zoom: options.value.zoom,
@@ -106,41 +188,26 @@ export function usePolyCamera(options: Ref<UseCameraOptions>): UseCameraResult {
         options.value.projection,
         options.value.perspectiveStyle,
       );
-    }
+    },
   );
 
   watch(
     cameraElRef,
-    (el) => writeCameraSnapshotAttrs(
-      el,
-      handle,
-      options.value.projection,
-      options.value.perspectiveStyle,
-    ),
+    (el) =>
+      writeCameraSnapshotAttrs(
+        el,
+        handle,
+        options.value.projection,
+        options.value.perspectiveStyle,
+      ),
     { flush: "post" },
   );
-
-  // Apply camera transform directly to scene element (bypasses Vue reactivity).
-  // Folds autoCenterOffset (bbox-center of centerable meshes) into the
-  // innermost translate3d alongside `target`, matching vanilla buildSceneTransform.
-  // Kept separate from `target` so user pan survives mesh add/remove.
-  function applyTransformDirect(): void {
-    const el = sceneElRef.value;
-    if (!el) return;
-    el.style.transform = buildPolyCameraSceneTransform(handle.state, {
-      autoCenterOffset: autoCenterOffset.value,
-    });
-    writeCameraSnapshotAttrs(
-      cameraElRef.value,
-      handle,
-      options.value.projection,
-      options.value.perspectiveStyle,
-    );
-  }
 
   return {
     store,
     cameraRef,
+    runtimeCameraRef,
+    runtimeSceneRef,
     sceneElRef,
     cameraElRef,
     autoCenterOffset,

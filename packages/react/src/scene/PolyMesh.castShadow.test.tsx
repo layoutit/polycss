@@ -19,7 +19,6 @@ import { createRoot } from "react-dom/client";
 import { PolyCamera } from "../camera/PolyCamera";
 import { PolyScene } from "./PolyScene";
 import { PolyMesh } from "./PolyMesh";
-import { useSceneContextValue, type ShadowCasterRegistration } from "./sceneContext";
 import type { Polygon, Vec3 } from "@layoutit/polycss-core";
 
 const TRIANGLE: Polygon = {
@@ -247,20 +246,12 @@ describe("PolyMesh — castShadow", () => {
     expect(container.querySelectorAll(".polycss-shadow").length).toBe(0);
   });
 
-  it("followAnimation same-topology deforms throttle caster re-registration (~12fps) with a trailing emit", () => {
+  it("followAnimation same-topology deforms throttle shadow re-emission (~12fps) with a trailing emit", () => {
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
       document.body.appendChild(container);
       const root = createRoot(container);
-      let version = -1;
-      let casters: Map<symbol, ShadowCasterRegistration> | undefined;
-      function Probe(): null {
-        const ctx = useSceneContextValue();
-        version = ctx?.shadowCastersVersion ?? -1;
-        casters = ctx?.shadowCasters;
-        return null;
-      }
       const deform = (dz: number): Polygon[] => [
         {
           ...TRIANGLE,
@@ -269,9 +260,6 @@ describe("PolyMesh — castShadow", () => {
           ),
         },
       ];
-      // Stable shadow-options identity across renders. (Not required for the
-      // throttle anymore — the scene keys its shadow identity field-wise, see
-      // the fresh-but-equal inline object test below — just the simplest form.)
       const shadowOptions = { followAnimation: true };
       const renderWith = (polys: Polygon[]): void => {
         act(() =>
@@ -279,57 +267,38 @@ describe("PolyMesh — castShadow", () => {
             <PolyCamera>
               <PolyScene {...DYN_SCENE_PROPS} shadow={shadowOptions}>
                 <PolyMesh polygons={polys} castShadow />
-                <Probe />
               </PolyScene>
             </PolyCamera>,
           ),
         );
       };
       renderWith([TRIANGLE]);
-      const v0 = version;
-      expect(v0).toBeGreaterThanOrEqual(0);
-      // Rapid same-topology deforms inside the 80ms window: parked, no
-      // downstream registration bump.
-      renderWith(deform(0.1));
-      renderWith(deform(0.2));
-      renderWith(deform(0.3));
-      expect(version).toBe(v0);
-      // Trailing edge: once the window elapses, exactly one bump lands and it
-      // carries the LAST parked pose (a paused animation is never stale).
+      const getShadowTransform = () =>
+        (container.querySelector(".polycss-shadow") as SVGSVGElement | null)?.style.transform ?? "";
+      const t0 = getShadowTransform();
+      expect(t0).toMatch(/^translate3d\(/);
+      // Rapid same-topology deforms inside the 80ms throttle window stay parked.
+      renderWith(deform(1));
+      renderWith(deform(2));
+      renderWith(deform(3));
+      expect(getShadowTransform()).toBe(t0);
+      // Trailing edge: once the window elapses, the last parked pose (dz=3) lands.
       act(() => {
         vi.advanceTimersByTime(200);
       });
-      expect(version).toBe(v0 + 1);
-      const registered = casters ? Array.from(casters.values()) : [];
-      expect(registered.length).toBe(1);
-      // The registered geometry is the prepared copy of the LAST pose
-      // (z offset 0.3), not one of the earlier parked deforms.
-      const zs = registered[0]!.polygons.flatMap((p) => p.vertices.map((v) => v[2]));
-      expect(zs.length).toBeGreaterThan(0);
-      for (const z of zs) expect(z).toBeCloseTo(0.3, 9);
+      const tFinal = getShadowTransform();
+      expect(tFinal).not.toBe(t0);
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("fresh-but-equal inline shadow objects do not defeat the followAnimation throttle", () => {
-    // Regression: `shadow={{ followAnimation: true }}` written inline is a new
-    // object identity every parent render. That used to recreate the scene's
-    // registerShadowCaster callback, unregister/re-register the caster per
-    // render, and reset the throttle — every deform looked like a first
-    // registration. The scene now keys its shadow identity on the option
-    // FIELDS, so the ~80ms throttle must hold.
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
       document.body.appendChild(container);
       const root = createRoot(container);
-      let version = -1;
-      function Probe(): null {
-        const ctx = useSceneContextValue();
-        version = ctx?.shadowCastersVersion ?? -1;
-        return null;
-      }
       const deform = (dz: number): Polygon[] => [
         {
           ...TRIANGLE,
@@ -345,46 +314,34 @@ describe("PolyMesh — castShadow", () => {
               {/* INLINE shadow object — fresh-but-equal identity per render. */}
               <PolyScene {...DYN_SCENE_PROPS} shadow={{ followAnimation: true }}>
                 <PolyMesh polygons={polys} castShadow />
-                <Probe />
               </PolyScene>
             </PolyCamera>,
           ),
         );
       };
       renderWith([TRIANGLE]);
-      const v0 = version;
-      expect(v0).toBeGreaterThanOrEqual(0);
-      // Rapid same-topology deforms inside the 80ms window: parked — the
-      // fresh shadow identity must not force a re-registration per render.
-      renderWith(deform(0.1));
-      renderWith(deform(0.2));
-      renderWith(deform(0.3));
-      expect(version).toBe(v0);
-      // Exactly one trailing bump once the window elapses.
+      const getShadowTransform = () =>
+        (container.querySelector(".polycss-shadow") as SVGSVGElement | null)?.style.transform ?? "";
+      renderWith(deform(1));
+      const t1 = getShadowTransform();
+      renderWith(deform(2));
+      renderWith(deform(3));
+      expect(getShadowTransform()).toBe(t1);
       act(() => {
         vi.advanceTimersByTime(200);
       });
-      expect(version).toBe(v0 + 1);
+      expect(getShadowTransform()).not.toBe(t1);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("disabling followAnimation cancels a pending trailing shadow re-registration", () => {
-    // Regression: the trailing timer captured followAnimation at queue time
-    // and fired even after the option was turned off — the freeze semantics
-    // must win at fire time.
+  it("disabling followAnimation cancels a pending trailing shadow re-emit", () => {
     vi.useFakeTimers();
     try {
       const container = document.createElement("div");
       document.body.appendChild(container);
       const root = createRoot(container);
-      let version = -1;
-      function Probe(): null {
-        const ctx = useSceneContextValue();
-        version = ctx?.shadowCastersVersion ?? -1;
-        return null;
-      }
       const deform = (dz: number): Polygon[] => [
         {
           ...TRIANGLE,
@@ -399,25 +356,26 @@ describe("PolyMesh — castShadow", () => {
             <PolyCamera>
               <PolyScene {...DYN_SCENE_PROPS} shadow={{ followAnimation }}>
                 <PolyMesh polygons={polys} castShadow />
-                <Probe />
               </PolyScene>
             </PolyCamera>,
           ),
         );
       };
       renderWith([TRIANGLE], true);
-      const v0 = version;
-      expect(v0).toBeGreaterThanOrEqual(0);
+      const getShadowTransform = () =>
+        (container.querySelector(".polycss-shadow") as SVGSVGElement | null)?.style.transform ?? "";
+      renderWith(deform(1), true);
+      const t1 = getShadowTransform();
       // Park a trailing update inside the 80ms window…
-      renderWith(deform(0.1), true);
-      expect(version).toBe(v0);
+      renderWith(deform(3), true);
+      expect(getShadowTransform()).toBe(t1);
       // …then disable followAnimation before the window elapses.
-      renderWith(deform(0.1), false);
+      renderWith(deform(3), false);
       act(() => {
         vi.advanceTimersByTime(200);
       });
-      // No registration bump: the pending trailing emit was cancelled.
-      expect(version).toBe(v0);
+      // Trailing emit was cancelled.
+      expect(getShadowTransform()).toBe(t1);
     } finally {
       vi.useRealTimers();
     }

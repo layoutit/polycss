@@ -168,7 +168,7 @@ describe("PolyScene — polygon rendering", () => {
     const poly = container.querySelector("b");
     const style = poly?.getAttribute("style") ?? "";
     expect(poly?.tagName.toLowerCase()).toBe("b");
-    expect(style).toContain("transform: matrix3d(");
+    expect(style).toMatch(/transform:\s*matrix3d\(/);
     expect(style).not.toContain("width");
     expect(style).not.toContain("height");
     expect(style).not.toContain("border-shape");

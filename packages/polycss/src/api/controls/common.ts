@@ -55,10 +55,9 @@ export interface PolyControlsChangeEvent {
   camera: PolyControlsCamera;
 }
 
-export interface PolyControlsInteractionEvent {
-  type: "start" | "end";
-  camera: PolyControlsCamera;
-}
+export type PolyControlsInteractionEvent =
+  | { type: "start"; camera: PolyControlsCamera }
+  | { type: "end"; camera: PolyControlsCamera };
 
 export type PolyControlsEvent = PolyControlsChangeEvent | PolyControlsInteractionEvent;
 export type PolyControlsListener<E extends PolyControlsEvent = PolyControlsEvent> = (event: E) => void;

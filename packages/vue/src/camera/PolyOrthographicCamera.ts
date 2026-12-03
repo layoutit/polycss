@@ -46,13 +46,24 @@ export const PolyOrthographicCamera = defineComponent({
     const {
       store,
       cameraRef,
+      runtimeCameraRef,
+      runtimeSceneRef,
       sceneElRef,
       cameraElRef,
       autoCenterOffset,
       applyTransformDirect,
     } = usePolyCamera(cameraOptions);
 
-    provide(PolyCameraContextKey, { store, cameraRef, sceneElRef, cameraElRef, autoCenterOffset, applyTransformDirect });
+    provide(PolyCameraContextKey, {
+      store,
+      cameraRef,
+      runtimeCameraRef,
+      runtimeSceneRef,
+      sceneElRef,
+      cameraElRef,
+      autoCenterOffset,
+      applyTransformDirect,
+    });
 
     return () => {
       return h(

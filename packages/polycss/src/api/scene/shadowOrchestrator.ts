@@ -9,8 +9,13 @@
  */
 import type { CameraCullRotation, Polygon, ReceiverFacePlane, Vec3 } from "@layoutit/polycss-core";
 import {
+  ensureCcw2D,
   findOverlappingPolygonDuplicates,
+  parseHexColor,
+  projectCssVertexToGround,
   receiverShadowCameraSignature,
+  rotateVec3,
+  worldCssForMesh,
   POLY_DEFAULT_SHADOW_LIFT,
 } from "@layoutit/polycss-core";
 import {
@@ -18,7 +23,7 @@ import {
   worldDirectionToCss,
   worldPositionToCss,
 } from "./transforms";
-import { hideGroundShadow } from "./shadowSvg";
+import { ensureGroundShadow, hideGroundShadow, syncShadowPaths } from "./shadowSvg";
 import { emitReceiverShadows } from "./receiverShadow";
 import { clearAllSceneShadows } from "./shadowCache";
 import type { SceneContext } from "./sceneContext";
@@ -332,15 +337,24 @@ export function emitSceneShadows(
   }
 
 
+  let hasReceiver = false;
+  for (const m of meshes) {
+    if (!m.disposed && m.receiveShadow) {
+      hasReceiver = true;
+      break;
+    }
+  }
+
   // Three.js parity: shadows render only on explicit `receiveShadow:true`
-  // meshes. A caster with no receiver in the scene draws no shadow —
-  // matching Three.js's `mesh.castShadow` contract. The legacy virtual
-  // ground-shadow path (camera-agnostic projection onto an implicit
-  // plane at scene.minZ) used to provide a convenience fallback for
-  // scenes that forgot to add a floor receiver; we dropped it for
-  // Three.js parity. Any per-mesh ground shadow SVG that the legacy
-  // path may have mounted is hidden every tick.
-  hideGroundShadow(ctx.shadowSvgState);
+  // meshes by default. Framework bindings (React/Vue) opt into
+  // `groundShadowFallback: true` so `<PolyMesh castShadow>` still projects a
+  // compound ground-plane shadow when no receiver exists, and drops it as soon
+  // as any receiver is mounted.
+  if (!hasReceiver && currentOptions.groundShadowFallback) {
+    emitGroundShadowFallback(ctx, casters, dedupByCaster, lightDir, shadowOpacity, runDirectionalShadow);
+  } else {
+    hideGroundShadow(ctx.shadowSvgState);
+  }
   for (const receiver of meshes) {
     if (receiver.disposed || !receiver.receiveShadow) continue;
     const dedup = dedupByReceiver.get(receiver) ?? new Set();
@@ -360,6 +374,108 @@ export function emitSceneShadows(
   // Recomputed AFTER the emit: this pass may have prepared face planes that
   // were absent (and stood in as `?`) when the key was checked above.
   ctx.lastEmittedShadowCameraKey = receiverCameraSignature(ctx, signatureLights);
+}
+
+function emitGroundShadowFallback(
+  ctx: SceneContext,
+  casters: MeshEntry[],
+  dedupByCaster: Map<MeshEntry, ReadonlySet<number>>,
+  lightDir: Vec3,
+  shadowOpacity: number,
+  runDirectionalShadow: boolean,
+): void {
+  const groundCssZ = ctx.shadowSvgState.currentGroundCssZ;
+  if (!runDirectionalShadow || groundCssZ === null) {
+    hideGroundShadow(ctx.shadowSvgState);
+    return;
+  }
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let fpMinX = Infinity, fpMinY = Infinity, fpMaxX = -Infinity, fpMaxY = -Infinity;
+  const casterLoops: Array<{ entry: MeshEntry; loops: Array<Array<[number, number]>> }> = [];
+
+  for (const caster of casters) {
+    const dedup = dedupByCaster.get(caster);
+    const pos = caster.handle.transform.position ?? ([0, 0, 0] as Vec3);
+    const rot = caster.handle.transform.rotation;
+    const hasRot = Boolean(rot && (rot[0] || rot[1] || rot[2]));
+    const toCss = worldCssForMesh(caster.handle.transform.scale);
+    const loops: Array<Array<[number, number]>> = [];
+    for (let i = 0; i < caster.polygons.length; i++) {
+      if (dedup?.has(i)) continue;
+      const poly = caster.polygons[i];
+      if (!poly || poly.vertices.length < 3) continue;
+      const projected: Array<[number, number]> = [];
+      for (const v of poly.vertices) {
+        const rv = hasRot ? rotateVec3(v, rot![0], rot![1], rot![2]) : v;
+        const cssVertex = toCss(rv, pos);
+        if (cssVertex[0] < fpMinX) fpMinX = cssVertex[0];
+        if (cssVertex[1] < fpMinY) fpMinY = cssVertex[1];
+        if (cssVertex[0] > fpMaxX) fpMaxX = cssVertex[0];
+        if (cssVertex[1] > fpMaxY) fpMaxY = cssVertex[1];
+        const p = projectCssVertexToGround(cssVertex, lightDir, groundCssZ);
+        projected.push(p);
+        if (p[0] < minX) minX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] > maxY) maxY = p[1];
+      }
+      loops.push(projected);
+    }
+    if (loops.length > 0) casterLoops.push({ entry: caster, loops });
+  }
+
+  if (casterLoops.length === 0) {
+    hideGroundShadow(ctx.shadowSvgState);
+    return;
+  }
+
+  const maxExtend = ctx.options.current.shadow?.maxExtend ?? 2000;
+  const bx0 = Math.max(minX, fpMinX - maxExtend);
+  const by0 = Math.max(minY, fpMinY - maxExtend);
+  const bx1 = Math.min(maxX, fpMaxX + maxExtend);
+  const by1 = Math.min(maxY, fpMaxY + maxExtend);
+  const width = bx1 - bx0;
+  const height = by1 - by0;
+  if (!(width > 0) || !(height > 0)) {
+    hideGroundShadow(ctx.shadowSvgState);
+    return;
+  }
+
+  const { svg } = ensureGroundShadow(
+    ctx.shadowSvgState,
+    ctx.doc,
+    ctx.sceneEl,
+    !!ctx.options.current.debugShadowAttrs,
+  );
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.style.transform = `translate3d(${bx0.toFixed(3)}px,${by0.toFixed(3)}px,${groundCssZ.toFixed(3)}px)`;
+
+  const shadowColor = ctx.options.current.shadow?.color ?? "#000000";
+  const parsed = parseHexColor(shadowColor)?.rgb ?? [0, 0, 0];
+  const fillStr = `rgb(${parsed[0]},${parsed[1]},${parsed[2]})`;
+  const opacityStr = shadowOpacity.toFixed(4);
+
+  const paths = syncShadowPaths(svg, ctx.doc, casterLoops.length, true);
+  for (let cIdx = 0; cIdx < casterLoops.length; cIdx++) {
+    const { loops } = casterLoops[cIdx]!;
+    let d = "";
+    for (const verts of loops) {
+      const ccw = ensureCcw2D(verts);
+      d += `M${(ccw[0]![0] - bx0).toFixed(3)},${(ccw[0]![1] - by0).toFixed(3)}`;
+      for (let j = 1; j < ccw.length; j++) {
+        d += `L${(ccw[j]![0] - bx0).toFixed(3)},${(ccw[j]![1] - by0).toFixed(3)}`;
+      }
+      d += "Z";
+    }
+    const path = paths[cIdx]!;
+    path.setAttribute("d", d);
+    path.setAttribute("fill", fillStr);
+    path.setAttribute("stroke", fillStr);
+    path.setAttribute("opacity", opacityStr);
+  }
 }
 
 // Recomputes the shadow ground plane from the minimum world-Z across all

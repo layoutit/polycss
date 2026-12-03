@@ -551,15 +551,18 @@ export function createPolyScene(
   function add(parseResult: ParseResult, transformIn: PolyMeshTransform = {}): PolyMeshHandle {
     const mountDoc = sceneEl.ownerDocument ?? document;
     const adoptedWrapper = !!transformIn.wrapper;
+    const isSceneRootWrapper = transformIn.wrapper === sceneEl;
     const wrapper = transformIn.wrapper ?? mountDoc.createElement("div");
     if (adoptedWrapper) {
-      wrapper.classList.add("polycss-mesh");
+      if (!isSceneRootWrapper) wrapper.classList.add("polycss-mesh");
     } else {
       wrapper.className = "polycss-mesh";
     }
-    if (transformIn.id) wrapper.setAttribute("data-poly-mesh-id", transformIn.id);
     const autoMeshId = `polycss-mesh-${ctx.meshAutoCounter.next++}`;
-    wrapper.setAttribute("data-poly-mesh-index", autoMeshId);
+    if (!isSceneRootWrapper) {
+      if (transformIn.id) wrapper.setAttribute("data-poly-mesh-id", transformIn.id);
+      wrapper.setAttribute("data-poly-mesh-index", autoMeshId);
+    }
 
     let transform: PolyMeshTransform = { ...transformIn };
     let mergeOnUpdate = transformIn.merge !== false;
@@ -567,7 +570,7 @@ export function createPolyScene(
     let autoCenterOnUpdate = !!transformIn.autoCenter;
     let polygonUpdateVersion = 0;
     const css = buildMeshTransform(transform);
-    if (css) wrapper.style.transform = css;
+    if (!isSceneRootWrapper && css) wrapper.style.transform = css;
 
     const preparePolygons = (polygons: Polygon[], merge: boolean): Polygon[] => {
       const centered = autoCenterOnUpdate ? recenterPolygons(polygons) : polygons;
@@ -588,6 +591,7 @@ export function createPolyScene(
     // but it no longer drives transform-origin.
     let bboxCenterCssCache: Vec3 | null = null;
     function reapplyWrapperTransform(): void {
+      if (isSceneRootWrapper) return;
       const css = buildMeshTransform(transform);
       wrapper.style.transform = css ?? "";
     }
@@ -1055,8 +1059,10 @@ export function createPolyScene(
           }
         }
         transform = { ...transform, ...t };
-        const css2 = buildMeshTransform(transform);
-        wrapper.style.transform = css2 ?? "";
+        if (!isSceneRootWrapper) {
+          const css2 = buildMeshTransform(transform);
+          wrapper.style.transform = css2 ?? "";
+        }
         applyMeshLightVarOverride(ctx, entry, transform.rotation);
         if (renderOverrideChanged) {
           if (entry.atomicAtlas && (entry.rendered.length > 0 || entry.voxelRenderer)) {
@@ -1123,7 +1129,12 @@ export function createPolyScene(
         meshes.delete(entry);
         meshByElement.delete(wrapper);
         recomputeAutoCenter();
+        const prevGround = ctx.shadowSvgState.currentGroundCssZ;
         recomputeShadowGround(ctx);
+        if ((entry.castShadow || entry.receiveShadow) && ctx.shadowSvgState.currentGroundCssZ === prevGround) {
+          invalidateShadowLightCache(ctx);
+          emitSceneShadows(ctx);
+        }
       },
       rebakeAtlas() {
         // Advance the baked rotation to match the current live rotation.
@@ -1152,20 +1163,12 @@ export function createPolyScene(
 
     entry.handle = handle;
     entryRef = entry;
-    meshByElement.set(wrapper, entry);
+    if (!isSceneRootWrapper) meshByElement.set(wrapper, entry);
     meshes.add(entry);
     renderEntry(entry);
     applyMeshLightVarOverride(ctx, entry, transform.rotation);
     recomputeAutoCenter();
     recomputeShadowGround(ctx);
-    // New receiver: the scene-level shadow set must rebuild so existing
-    // casters get faces to project onto. recomputeShadowGround only
-    // does this when the global ground changes; force a rebuild for the
-    // receiver-only case.
-    if (entry.receiveShadow) {
-      invalidateShadowLightCache(ctx);
-      emitSceneShadows(ctx);
-    }
     return handle;
   }
 
@@ -1256,8 +1259,15 @@ export function createPolyScene(
       (prevAmbColor ?? "#ffffff") !== (nextAmbLight?.color ?? "#ffffff")
     );
     const nextShadow = currentOptions.shadow;
+    if (prevShadow?.followAnimation && !nextShadow?.followAnimation && ctx.animationShadowTrailingTimer !== null) {
+      clearTimeout(ctx.animationShadowTrailingTimer);
+      ctx.animationShadowTrailingTimer = null;
+    }
     const shadowAppearanceChanged = partial.shadow !== undefined
-      && !shadowOptsEqual(prevShadow, nextShadow);
+      && !shadowOptsEqual(
+        prevShadow ? { ...prevShadow, followAnimation: false } : undefined,
+        nextShadow ? { ...nextShadow, followAnimation: false } : undefined,
+      );
     const shadowReemitNeeded = directionalChanged || shadowAppearanceChanged || pointLightsChanged ||
       (ambientChanged && currentOptions.bakedLightPolicy === "auto");
     if (

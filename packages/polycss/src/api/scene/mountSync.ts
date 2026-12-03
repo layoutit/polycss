@@ -14,7 +14,6 @@ import type { RenderedPoly } from "../../render/textureAtlas";
 import { quantizeNormalKey } from "./transforms";
 import {
   clearMountedRendered,
-  clearShadowLeaves,
   firstPreservedChild,
   mountRenderedFragment,
 } from "./mountLifecycle";
@@ -27,7 +26,6 @@ import {
   restoreInlineDynamicNormalVars,
   syncCameraCullSignature,
 } from "./cameraCull";
-import { emitShadowLeaves } from "./shadowOrchestrator";
 import type { SceneContext } from "./sceneContext";
 import type { MeshEntry } from "./internalTypes";
 
@@ -178,9 +176,8 @@ export function syncMountedRenderedForCameraChange(
   const nextSignature = cameraCullSignature(ctx, entry);
   if (!force && nextSignature === entry.cameraCullSignature) return;
 
-  const changed = patchMountedRenderedForCamera(ctx, entry, CAMERA_BACKFACE_CULL_EPS);
+  patchMountedRenderedForCamera(ctx, entry, CAMERA_BACKFACE_CULL_EPS);
   entry.cameraCullSignature = nextSignature;
-  if (changed) emitShadowLeaves(ctx, entry);
 }
 
 export function remountEntryIfCullSignatureChanged(
@@ -201,7 +198,5 @@ export function remountEntry(ctx: SceneContext, entry: MeshEntry): void {
     entry.cameraCullSignature = "voxel-direct";
     return;
   }
-  clearShadowLeaves(ctx, entry);
   syncMountedRendered(ctx, entry);
-  emitShadowLeaves(ctx, entry);
 }

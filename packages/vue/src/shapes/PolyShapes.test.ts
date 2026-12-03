@@ -51,12 +51,15 @@ describe("PolyBox (Vue)", () => {
   });
 
   it("threads face overrides into boxPolygons", () => {
-    const container = renderShape(h(PolyBox, {
+    const full = renderShape(h(PolyBox, { size: 100, color: "#ff6644" }));
+    const withoutTop = renderShape(h(PolyBox, {
       size: 100,
       color: "#ff6644",
       faces: { top: false },
     }));
-    expect(container.querySelectorAll("i,b,s,u")).toHaveLength(5);
+    // Voxel camera-facing culling mounts 3 faces for a full box and 2 when top is omitted.
+    expect(full.querySelectorAll("i,b,s,u")).toHaveLength(3);
+    expect(withoutTop.querySelectorAll("i,b,s,u")).toHaveLength(2);
   });
 });
 

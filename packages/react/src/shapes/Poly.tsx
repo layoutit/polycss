@@ -1,23 +1,19 @@
-import { memo, useMemo } from "react";
+import { createElement, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import type { CSSProperties } from "react";
-import type { PolyTextureBackend, PolyTextureImageRendering, PolyTextureProjection, Vec2, PolyMaterial } from "@layoutit/polycss-core";
-import { resolvePolyTextureLeafGeometry } from "@layoutit/polycss-core";
-import type { PolyProps } from "./types";
+import type {
+  PolyMaterial,
+  PolyTextureImageRendering,
+  Polygon,
+  Vec2,
+} from "@layoutit/polycss-core";
+import { worldDirectionalLightToCss } from "@layoutit/polycss-core";
 import {
-  computeTextureAtlasPlan,
-  isProjectiveQuadPlan,
-  isSolidTrianglePlan,
-  TextureBorderShapePoly,
-  TextureAtlasPoly,
-  TextureImagePoly,
-  TextureProjectiveSolidPoly,
-  TextureTrianglePoly,
-  useTextureAtlas,
+  computeTextureAtlasPlanPublic,
+  renderPolygonsWithTextureAtlas,
   type TextureAtlasPlan,
-} from "../scene/atlas";
-
-// ── Material / direct render path ────────────────────────────────────────────
+} from "@layoutit/polycss/runtime";
+import type { PolyProps } from "./types";
 
 const DIRECT_TEXTURE_CSS_DECIMALS = 4;
 
@@ -26,11 +22,9 @@ function formatCssLength(value: number, decimals = DIRECT_TEXTURE_CSS_DECIMALS):
   return Number(next) === 0 || Object.is(Number(next), -0) ? "0" : `${next}px`;
 }
 
-/**
- * Detect whether a 4-vertex UV array forms an axis-aligned rectangle.
- * Returns {u0, u1, v0, v1} (with u0 < u1, v0 < v1) when yes, null otherwise.
- */
-function isAxisAlignedRectUVs(uvs: Vec2[]): { u0: number; u1: number; v0: number; v1: number } | null {
+function isAxisAlignedRectUVs(
+  uvs: Vec2[],
+): { u0: number; u1: number; v0: number; v1: number } | null {
   if (uvs.length !== 4) return null;
   const us = [...new Set(uvs.map((uv) => uv[0]))].sort((a, b) => a - b);
   const vs = [...new Set(uvs.map((uv) => uv[1]))].sort((a, b) => a - b);
@@ -44,29 +38,38 @@ function isAxisAlignedRectUVs(uvs: Vec2[]): { u0: number; u1: number; v0: number
   for (const uv of uvs) {
     if (!corners.has(`${uv[0]},${uv[1]}`)) return null;
   }
-  return { u0: us[0], u1: us[1], v0: vs[0], v1: vs[1] };
+  return { u0: us[0]!, u1: us[1]!, v0: vs[0]!, v1: vs[1]! };
 }
 
-/**
- * Direct material render — emits an <i> with background-image pointing
- * directly at the shared material texture, no canvas rasterization.
- *
- * Background-position/size math:
- *   OBJ convention: v=0 at bottom, v=1 at top. The source image Y-axis
- *   points DOWN (top=0, bottom=1), so in source-pixel space the visual
- *   top of the UV slice is at y = (1 - vMax) * sourceH.
- *
- *   Scale: the <i> primitive is 1px, so normalize the source dimensions by
- *   the polygon's local texture box:
- *     sourceW = 1 / du
- *     sourceH = 1 / dv
- *
- *   Offset: background-position specifies where the source top-left lands
- *   relative to the <i> top-left. We need the UV slice's top-left
- *   (u0, 1-vMax in source Y) to land at the <i> origin (0,0):
- *     offsetX = u0 / du
- *     offsetY = (1 - vMax) / dv
- */
+function cssPropToCamel(prop: string): string {
+  if (prop.startsWith("--")) return prop;
+  if (prop.startsWith("-webkit-")) {
+    return "Webkit" + prop.slice(8).replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+  }
+  return prop.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+}
+
+function readElementStyle(el: HTMLElement): CSSProperties {
+  const out: Record<string, string> = {};
+  const style = el.style;
+  for (let i = 0; i < style.length; i += 1) {
+    const prop = style[i]!;
+    const val = style.getPropertyValue(prop);
+    if (val) out[cssPropToCamel(prop)] = val;
+  }
+  return out as CSSProperties;
+}
+
+function readElementDataAttrs(el: HTMLElement): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const attr of Array.from(el.attributes)) {
+    if (attr.name.startsWith("data-")) {
+      out[attr.name] = attr.value;
+    }
+  }
+  return out;
+}
+
 function MaterialDirectPoly({
   plan,
   material,
@@ -135,17 +138,8 @@ function MaterialDirectPoly({
 }
 
 /**
- * Poly — renders one polygon as a render-strategy DOM leaf.
- *
- * Public API: `{ vertices, color?, texture?, uvs?, data? }` plus DOM
- * passthrough props. Solid faces use the cheapest supported solid strategy;
- * textured faces use the atlas path. `<Poly>` never emits SVG in the normal
- * render path.
- *
- * Wrapped in React.memo so parent re-renders (e.g. camera rotation updating
- * rotY state) do not re-render stable polygon children. The shallow-equality
- * check is sound here because polygon data (vertices, color, texture) is
- * typically created once at parse time and passed by reference.
+ * Poly — renders one polygon as a render-strategy DOM leaf via
+ * `@layoutit/polycss/runtime`.
  */
 function PolyInner({
   vertices,
@@ -199,30 +193,20 @@ function PolyInner({
   const textureBackend = textureBackendProp ?? context?.textureBackend;
   const textureProjection = textureProjectionProp ?? context?.textureProjection;
   const polygonColor = baseColorProp ?? color;
-
-  // material.texture takes precedence over inline texture.
   const effectiveTexture = material?.texture ?? texture;
 
-  const atlasPlan = useMemo(
-    () => computeTextureAtlasPlan(
-      {
-        vertices,
-        color: polygonColor,
-        texture: effectiveTexture,
-        textureImageSource,
-        texturePresentation,
-        uvs,
-        data,
-        doubleSided,
-        material,
-      },
-      0,
-      {
-        tileSize,
-        layerElevation,
-        directionalLight: context?.directionalLight,
-      },
-    ),
+  const polygon = useMemo<Polygon>(
+    () => ({
+      vertices,
+      color: polygonColor,
+      texture: effectiveTexture,
+      textureImageSource,
+      texturePresentation,
+      uvs,
+      data,
+      doubleSided,
+      material,
+    }),
     [
       vertices,
       polygonColor,
@@ -233,31 +217,72 @@ function PolyInner({
       data,
       doubleSided,
       material,
-      tileSize,
-      layerElevation,
-      context?.directionalLight,
     ],
   );
 
-  // Detect material direct-render path: material + 4-vertex axis-aligned rect UVs.
   const materialUvRect = useMemo(
     () => (material && uvs ? isAxisAlignedRectUVs(uvs) : null),
     [material, uvs],
   );
 
-  const atlasPlans = useMemo(
-    () => (materialUvRect ? [] : [atlasPlan]),
-    [materialUvRect, atlasPlan],
+  const materialPlan = useMemo(
+    () =>
+      materialUvRect
+        ? computeTextureAtlasPlanPublic(polygon, 0, {
+            tileSize,
+            layerElevation,
+            directionalLight: context?.directionalLight,
+          })
+        : null,
+    [materialUvRect, polygon, tileSize, layerElevation, context?.directionalLight],
   );
-  const textureAtlas = useTextureAtlas(
-    atlasPlans,
+
+  const renderedResult = useMemo(() => {
+    if (materialUvRect) return null;
+    return renderPolygonsWithTextureAtlas([polygon], {
+      tileSize,
+      layerElevation,
+      directionalLight:
+        textureLighting === "dynamic"
+          ? undefined
+          : worldDirectionalLightToCss(context?.directionalLight),
+      textureLighting,
+      textureQuality,
+      textureLeafSizing,
+      textureImageRendering,
+      textureBackend,
+      textureProjection,
+    });
+  }, [
+    materialUvRect,
+    polygon,
+    tileSize,
+    layerElevation,
+    context?.directionalLight,
     textureLighting,
     textureQuality,
     textureLeafSizing,
-    textureBackend,
     textureImageRendering,
+    textureBackend,
     textureProjection,
-  );
+  ]);
+
+  const [, setAtlasTick] = useState(0);
+  useEffect(() => {
+    if (!renderedResult) return;
+    let alive = true;
+    const leaf = renderedResult.rendered[0]?.element;
+    // Only atlas <s> leaves mutate their background asynchronously after pagesReady.
+    if (leaf && leaf.tagName.toLowerCase() === "s") {
+      renderedResult.pagesReady?.then(() => {
+        if (alive) setAtlasTick((t) => t + 1);
+      });
+    }
+    return () => {
+      alive = false;
+      renderedResult.dispose();
+    };
+  }, [renderedResult]);
 
   const domEventHandlers: React.DOMAttributes<Element> = {
     onClick: onClick as React.MouseEventHandler<Element> | undefined,
@@ -310,13 +335,25 @@ function PolyInner({
   }
   const wrapperTransform = transformParts.length > 0 ? transformParts.join(" ") : undefined;
 
+  const leafDomRef = useRef<HTMLElement | null>(null);
+  const rawBorderShape = renderedResult?.rendered[0]?.element.style.getPropertyValue("border-shape") || "";
+  const rawLeafCssText = renderedResult?.rendered[0]?.element.getAttribute("style") || "";
+  useLayoutEffect(() => {
+    const el = leafDomRef.current;
+    if (!el || !rawBorderShape) return;
+    // Preserve exact engine cssText order (transform; border-shape; color)
+    // and ensure non-standard `border-shape` survives React/happy-dom style syncing.
+    el.setAttribute("style", rawLeafCssText);
+    if (pointerEventsProp === "none") el.style.pointerEvents = "none";
+    if (styleProp) Object.assign(el.style, styleProp);
+  }, [rawBorderShape, rawLeafCssText, pointerEventsProp, styleProp]);
+
   let front: React.ReactNode = null;
 
-  if (materialUvRect && material && atlasPlan) {
-    // Direct path: shared material texture, no atlas rasterization.
+  if (materialUvRect && material && materialPlan) {
     front = (
       <MaterialDirectPoly
-        plan={atlasPlan}
+        plan={materialPlan}
         material={material}
         uvRect={materialUvRect}
         className={className}
@@ -327,81 +364,29 @@ function PolyInner({
         imageRendering={textureImageRendering}
       />
     );
-  } else {
-    const atlasEntry = textureAtlas.entries[0];
-    if (atlasEntry) {
-      front = (
-        <TextureAtlasPoly
-          entry={atlasEntry}
-          page={textureAtlas.pages[atlasEntry.pageIndex]}
-          textureLighting={textureLighting}
-          textureImageRendering={textureImageRendering}
-          className={className}
-          style={styleProp}
-          domAttrs={domAttrs}
-          domEventHandlers={domEventHandlers}
-          pointerEvents={pointerEventsProp ?? "auto"}
-        />
-      );
-    } else {
-      const imageGeometry = atlasPlan
-        ? resolvePolyTextureLeafGeometry(atlasPlan, {
-            imageRendering: textureImageRendering,
-            backend: textureBackend,
-            projection: textureProjection,
-          })
-        : null;
-      if (atlasPlan && imageGeometry) {
-        front = (
-          <TextureImagePoly
-            plan={atlasPlan}
-            geometry={imageGeometry}
-            className={className}
-            style={styleProp}
-            domAttrs={domAttrs}
-            domEventHandlers={domEventHandlers}
-            pointerEvents={pointerEventsProp ?? "auto"}
-          />
-        );
-      }
-    }
-    if (!front && atlasPlan && !atlasPlan.texture) {
-      front = isSolidTrianglePlan(atlasPlan) ? (
-        <TextureTrianglePoly
-          entry={atlasPlan}
-          textureLighting={textureLighting}
-          className={className}
-          style={styleProp}
-          domAttrs={domAttrs}
-          domEventHandlers={domEventHandlers}
-          pointerEvents={pointerEventsProp ?? "auto"}
-        />
-      ) : isProjectiveQuadPlan(atlasPlan) ? (
-        <TextureProjectiveSolidPoly
-          entry={atlasPlan}
-          textureLighting={textureLighting}
-          className={className}
-          style={styleProp}
-          domAttrs={domAttrs}
-          domEventHandlers={domEventHandlers}
-          pointerEvents={pointerEventsProp ?? "auto"}
-        />
-      ) : (
-        <TextureBorderShapePoly
-          entry={atlasPlan}
-          textureLighting={textureLighting}
-          className={className}
-          style={styleProp}
-          domAttrs={domAttrs}
-          domEventHandlers={domEventHandlers}
-          pointerEvents={pointerEventsProp ?? "auto"}
-        />
-      );
-    }
+  } else if (renderedResult?.rendered[0]) {
+    const leafEl = renderedResult.rendered[0].element;
+    const tag = leafEl.tagName.toLowerCase();
+    const leafClass = leafEl.className.trim();
+    const combinedClassName = [leafClass, className?.trim()].filter(Boolean).join(" ") || undefined;
+    const leafStyle = readElementStyle(leafEl);
+    const mergedStyle: CSSProperties = {
+      ...leafStyle,
+      pointerEvents: pointerEventsProp === "none" ? "none" : leafStyle.pointerEvents,
+      ...styleProp,
+    };
+    const leafDataAttrs = readElementDataAttrs(leafEl);
+    front = createElement(tag, {
+      ref: leafDomRef,
+      className: combinedClassName,
+      style: mergedStyle,
+      ...leafDataAttrs,
+      ...domEventHandlers,
+      ...domAttrs,
+    });
   }
 
   if (!front) return null;
-
   if (!wrapperTransform) return front;
 
   return (

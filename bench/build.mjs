@@ -47,6 +47,7 @@ const ALIASES = {
   "@layoutit/polycss-core":       resolve(packagesRoot, "core/src/index.ts"),
   "@layoutit/polycss-core/three": resolve(packagesRoot, "core/src/three/index.ts"),
   "@layoutit/polycss":            resolve(packagesRoot, "polycss/src/index.ts"),
+  "@layoutit/polycss/runtime":    resolve(packagesRoot, "polycss/src/runtime.ts"),
   "@layoutit/polycss/elements":   resolve(packagesRoot, "polycss/src/elements/index.ts"),
   "@layoutit/polycss/three":      resolve(packagesRoot, "polycss/src/three.ts"),
   "@layoutit/polycss-react":      resolve(packagesRoot, "react/src/index.ts"),

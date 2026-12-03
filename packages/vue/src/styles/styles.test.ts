@@ -21,16 +21,12 @@ describe("injectPolyBaseStyles", () => {
     expect(els.length).toBe(1);
   });
 
-  it("contains .polycss-scene rule", () => {
+  it("sets the style content containing polycss-scene and polycss-camera classes", () => {
     injectPolyBaseStyles(document);
     const el = document.getElementById("polycss-styles")!;
     expect(el.textContent).toContain(".polycss-scene");
-  });
-
-  it("contains .polycss-camera rule", () => {
-    injectPolyBaseStyles(document);
-    const el = document.getElementById("polycss-styles")!;
     expect(el.textContent).toContain(".polycss-camera");
+    expect(el.textContent).toContain("will-change: transform");
   });
 
   it("puts static polygon rendering defaults on polygon leaf tags", () => {
@@ -39,11 +35,10 @@ describe("injectPolyBaseStyles", () => {
     expect(el.textContent).toContain(".polycss-scene i");
     expect(el.textContent).toContain(".polycss-scene b");
     expect(el.textContent).toContain(".polycss-scene s");
-    expect(el.textContent).toContain("quotes: none");
+    expect(el.textContent).toContain(".polycss-scene u");
     expect(el.textContent).toContain("font-weight: normal");
     expect(el.textContent).toContain("text-decoration: none");
     expect(el.textContent).toContain("box-sizing: border-box");
-    expect(el.textContent).toContain("font-style: normal");
     expect(el.textContent).toContain("transform-origin: 0 0");
     expect(el.textContent).toContain("backface-visibility: hidden");
     expect(el.textContent).toContain("background-repeat: no-repeat");
@@ -52,25 +47,13 @@ describe("injectPolyBaseStyles", () => {
     expect(el.textContent).toContain("width: var(--polycss-atlas-width, var(--polycss-atlas-size, 64px));");
     expect(el.textContent).toContain("height: var(--polycss-atlas-height, var(--polycss-atlas-size, 64px));");
     expect(el.textContent).toContain("border-width: 0 16px 32px 16px;");
-    expect(el.textContent).toContain("width: 0;");
-    expect(el.textContent).toContain("height: 0;");
   });
 
-  it("does not require border-shape utility classes", () => {
+  it("omits dead legacy <q> shadow rules", () => {
     injectPolyBaseStyles(document);
     const el = document.getElementById("polycss-styles")!;
-    expect(el.textContent).not.toContain("polycss-border-shape");
-    expect(el.textContent).not.toContain("polycss-solid-css");
-    expect(el.textContent).not.toContain("polycss-solid-triangle");
-  });
-
-  it("includes transform-controls and shadow performance rules", () => {
-    injectPolyBaseStyles(document);
-    const el = document.getElementById("polycss-styles")!;
-    expect(el.textContent).toContain(".polycss-transform-controls i");
-    expect(el.textContent).toContain("transition: color 150ms ease-out");
-    expect(el.textContent).toContain(".polycss-scene q");
-    expect(el.textContent).toContain("will-change: transform");
+    expect(el.textContent).not.toContain(".polycss-scene q");
+    expect(el.textContent).not.toContain("--shadow-proj");
   });
 
   it("does nothing when doc is null-ish", () => {

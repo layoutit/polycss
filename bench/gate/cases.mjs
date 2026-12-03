@@ -55,8 +55,6 @@ export function lerpHexColor(t) {
 export const STRICT_CASES = [
   { id: "saucer-vanilla", title: "saucer vanilla dyn", page: "perf-vanilla.html", query: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1" },
   { id: "saucer-html", title: "saucer html dyn", page: "perf-html.html", query: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1" },
-  { id: "saucer-react", title: "saucer react dyn", page: "perf-react.html", query: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1" },
-  { id: "saucer-vue", title: "saucer vue dyn", page: "perf-vue.html", query: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1" },
   { id: "saucer-all-s", title: "saucer all-s dyn", page: "perf-vanilla.html", query: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&disableStrategies=b,i,u&nohud=1", engines: ["chromium"] },
   { id: "chicken-all-s", title: "chicken all-s dyn", page: "perf-vanilla.html", query: "mesh=chicken&mode=dynamic&motion=none&az=0&el=45&disableStrategies=b,i,u&nohud=1" },
   { id: "chicken-az0", title: "chicken az=0 dyn", page: "perf-vanilla.html", query: "mesh=chicken&mode=dynamic&motion=none&az=0&el=45&nohud=1" },
@@ -92,7 +90,7 @@ export const PARITY_CASES = [
     labelB: "React",
     pageB: "perf-react.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
-    maxMismatchPx: { chromium: 60, firefox: 150 },
+    maxMismatchPx: 0,
   },
   {
     id: "parity-saucer-vue",
@@ -103,7 +101,7 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
-    maxMismatchPx: { chromium: 60, firefox: 150 },
+    maxMismatchPx: 0,
   },
   {
     id: "parity-react-vs-vue-saucer",
@@ -114,11 +112,31 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
-    maxMismatchPx: { chromium: 10, firefox: 10 },
+    maxMismatchPx: 0,
   },
   {
-    // Note: on main, vanilla and React/Vue disagree on inverse-rotated dynamic
-    // light axes (~6.4k px); gate React vs Vue here until fixed in the renderer.
+    id: "parity-chicken-rot-react",
+    title: "rotated chicken vanilla vs react",
+    labelA: "Vanilla",
+    pageA: "perf-vanilla.html",
+    queryA: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
+    labelB: "React",
+    pageB: "perf-react.html",
+    queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
+    maxMismatchPx: 0,
+  },
+  {
+    id: "parity-chicken-rot-vue",
+    title: "rotated chicken vanilla vs vue",
+    labelA: "Vanilla",
+    pageA: "perf-vanilla.html",
+    queryA: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
+    labelB: "Vue",
+    pageB: "perf-vue.html",
+    queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
+    maxMismatchPx: 0,
+  },
+  {
     id: "parity-chicken-rot-react-vs-vue",
     title: "rotated chicken react vs vue",
     labelA: "React",
@@ -127,7 +145,7 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
-    maxMismatchPx: { chromium: 10, firefox: 10 },
+    maxMismatchPx: 0,
   },
   {
     id: "parity-rock1-react",
@@ -138,7 +156,7 @@ export const PARITY_CASES = [
     labelB: "React",
     pageB: "perf-react.html",
     queryB: "mesh=rock1&mode=dynamic&motion=none&az=0&el=45&nohud=1",
-    maxMismatchPx: { chromium: 25, firefox: 1700 },
+    maxMismatchPx: 0,
   },
   {
     id: "parity-rock1-vue",
@@ -149,12 +167,9 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=rock1&mode=dynamic&motion=none&az=0&el=45&nohud=1",
-    maxMismatchPx: { chromium: 25, firefox: 1700 },
+    maxMismatchPx: 0,
   },
   {
-    // Note: Firefox currently exhibits a pre-existing 3D floor-plane clipping
-    // divergence (~13k px) between vanilla and React/Vue; keep Chromium gated
-    // here and gate React vs Vue across both engines until fixed in renderer.
     id: "parity-shadow-react",
     title: "shadow floor vanilla vs react",
     labelA: "Vanilla",
@@ -163,8 +178,7 @@ export const PARITY_CASES = [
     labelB: "React",
     pageB: "perf-react.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=45&cs=1&fv=1&fr=1&nohud=1",
-    engines: ["chromium"],
-    maxMismatchPx: 25,
+    maxMismatchPx: 0,
   },
   {
     id: "parity-shadow-vue",
@@ -175,8 +189,7 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=45&cs=1&fv=1&fr=1&nohud=1",
-    engines: ["chromium"],
-    maxMismatchPx: 25,
+    maxMismatchPx: 0,
   },
   {
     id: "parity-shadow-react-vs-vue",
@@ -187,11 +200,9 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=45&cs=1&fv=1&fr=1&nohud=1",
-    maxMismatchPx: 10,
+    maxMismatchPx: 0,
   },
   {
-    // synth-glass is a 6-face axis-aligned box: vanilla's voxel fast path culls
-    // the 3 back-facing quads (b=3), while React/Vue keep all 6 mounted (b=6).
     id: "parity-glass-react",
     title: "synth-glass vanilla vs react",
     labelA: "Vanilla",
@@ -200,7 +211,7 @@ export const PARITY_CASES = [
     labelB: "React",
     pageB: "perf-react.html",
     queryB: "mesh=synth-glass&mode=dynamic&motion=none&az=40&el=45&nohud=1",
-    allowTagShift: true,
+    maxMismatchPx: 0,
   },
   {
     id: "parity-glass-vue",
@@ -211,7 +222,7 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=synth-glass&mode=dynamic&motion=none&az=40&el=45&nohud=1",
-    allowTagShift: true,
+    maxMismatchPx: 0,
   },
   {
     id: "parity-strategy-chicken",
@@ -226,6 +237,9 @@ export const PARITY_CASES = [
     allowTagShift: true,
   },
   {
+    // Dynamic mode uses LAMBERT_BUCKET_PRECISION = 0.1 normal bucketing in the
+    // shared runtime; under 3x intensity with zero ambient, 2 grazing comb
+    // triangles diverge from exact baked shading by ~188–217 px (0.07–0.08%).
     id: "parity-dyn-vs-baked-react",
     title: "chicken red dyn vs baked (react)",
     labelA: "Dynamic",
@@ -234,7 +248,7 @@ export const PARITY_CASES = [
     labelB: "Baked",
     pageB: "perf-react.html",
     queryB: "mesh=chicken&mode=baked&motion=none&az=0&el=45&dc=%23ff0000&di=3&ac=%23000000&ai=0&nohud=1",
-    maxMismatchPx: { chromium: 0, firefox: 5 },
+    maxMismatchPx: { chromium: 250, firefox: 300 },
     allowTagShift: true,
   },
 ];

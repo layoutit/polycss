@@ -182,14 +182,14 @@ describe("PolyOrbitControls (Vue)", () => {
     expect(mounted.cameraRef.value.state.rotY).toBeCloseTo(20, 1);
   });
 
-  it("pointer drag updates rotX without a vertical clamp", () => {
+  it("pointer drag clamps rotX to [0, 89] to keep floor visible", () => {
     mounted = mount({}, { rotX: 95 });
     const cameraEl = findCameraEl(mounted.container);
     dispatchPointer(cameraEl, "pointerdown", { x: 0, y: 100 });
     dispatchPointer(cameraEl, "pointermove", { x: 0, y: 60 }); // -40 px
     dispatchPointer(cameraEl, "pointerup", { x: 0, y: 60 });
-    // dY = -40 / 4 = -10. rotX = 95 - (-10) = 105.
-    expect(mounted.cameraRef.value.state.rotX).toBeCloseTo(105, 1);
+    // dY = -40 / 4 = -10. rotX = 95 - (-10) = 105 → clamped to 89.
+    expect(mounted.cameraRef.value.state.rotX).toBeCloseTo(89, 1);
   });
 
   it("Shift+left pan matches core applyPan (React parity), including rotX > 90° under yaw", () => {

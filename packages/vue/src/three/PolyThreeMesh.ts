@@ -1,30 +1,28 @@
 import { computed, defineComponent, h, shallowRef } from "vue";
 import type { CSSProperties, PropType } from "vue";
-import {
-  computeSceneBbox,
-} from "@layoutit/polycss-core";
 import type {
   LoadMeshOptions,
   MeshResolution,
   ParseResult,
   Polygon,
+  PolySeamBleed,
   PolyTextureBackend,
   PolyTextureImageRendering,
   PolyTextureLeafSizing,
   PolyTextureLightingMode,
   PolyTextureProjection,
-  Vec3,
 } from "@layoutit/polycss-core";
 import {
   Object3D,
   transformPolygonsToPoly,
 } from "@layoutit/polycss-core/three";
 import type { Vector3Tuple } from "@layoutit/polycss-core/three";
+import type { TextureQuality } from "@layoutit/polycss/runtime";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshProps } from "../scene/PolyMesh";
 import { usePolyMesh } from "../scene/useMesh";
 import type { PolyEventHandler } from "../scene/events";
-import type { TextureQuality, PolySeamBleed } from "../scene/atlas";
+import { recenterPolygons } from "../scene/mesh/useMeshGeometry";
 
 export interface PolyThreeMeshProps extends Omit<
   PolyMeshProps,
@@ -52,30 +50,6 @@ function applyObjectProps(
   if (typeof props.scale === "number") object.scale.set(props.scale, props.scale, props.scale);
   else if (props.scale) object.scale.set(props.scale[0], props.scale[1], props.scale[2]);
   return object;
-}
-
-function recenterPolygons(polygons: Polygon[]): Polygon[] {
-  if (polygons.length === 0) return polygons;
-  const bbox = computeSceneBbox(polygons);
-  const center: Vec3 = [
-    (bbox.min[0] + bbox.max[0]) / 2,
-    (bbox.min[1] + bbox.max[1]) / 2,
-    (bbox.min[2] + bbox.max[2]) / 2,
-  ];
-  if (center[0] === 0 && center[1] === 0 && center[2] === 0) return polygons;
-  const shift = (v: Vec3): Vec3 => [v[0] - center[0], v[1] - center[1], v[2] - center[2]];
-  return polygons.map((polygon) => ({
-    ...polygon,
-    vertices: polygon.vertices.map(shift),
-    ...(polygon.textureTriangles?.length
-      ? {
-          textureTriangles: polygon.textureTriangles.map((triangle) => ({
-            ...triangle,
-            vertices: triangle.vertices.map(shift) as typeof triangle.vertices,
-          })),
-        }
-      : null),
-  }));
 }
 
 export const PolyThreeMesh = defineComponent({

@@ -1,28 +1,25 @@
 /**
- * PolyMesh — load a mesh URL (or accept a polygons array) and render its
- * polygons inside a `.polycss-mesh` wrapper that carries the mesh-wide
- * position/scale/rotation transform.
+ * PolyMesh — thin Adopt-DOM React binding over `@layoutit/polycss/runtime`.
  *
- * Uses nested DOM (preserve-3d) so the wrapper transform composes with each
- * atlas polygon's vertex matrix3d via CSS without JS doing the matrix math.
- *
- * Render-prop semantics:
- *   - `children(polygon, index)` is called once per parsed polygon.
- *   - Returned elements render INSIDE the .polycss-mesh wrapper, so they
- *     inherit the mesh transform automatically. Don't re-apply position
- *     or you'll double-transform.
- *   - Non-function children are static wrapper children, matching Vue's
- *     default slot behavior.
- *
- * The implementation is decomposed into concept-scoped hooks under
- * `./mesh/` (geometry, lighting, atlas, stable-DOM handle, events,
- * receiver/ground shadows, voxel fast path); this file owns the prop
- * surface, hook composition, and the final render assembly.
+ * Mounts its own `<div className="polycss-mesh">` wrapper (preserving JSX
+ * nesting, synthetic pointer events, static children, and nested `<PolyMesh>`
+ * trees) and delegates leaf emission, atlas rasterization, voxel fast-path,
+ * lighting, shadows, and stable-topology animation to the shared runtime.
  */
-import { forwardRef, useContext } from "react";
+import {
+  forwardRef,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type {
   MeshResolution,
+  ParseResult,
+  PolySeamBleed,
   Polygon,
   PolyTextureBackend,
   PolyTextureImageRendering,
@@ -30,132 +27,81 @@ import type {
   PolyTextureLightingMode,
   PolyTextureProjection,
 } from "@layoutit/polycss-core";
+import { buildPolyMeshTransform } from "@layoutit/polycss-core";
 import {
-  buildPolyMeshTransform,
-  cornerShapeGeometryForPlan,
-  resolvePolyTextureLeafGeometry,
-} from "@layoutit/polycss-core";
-import type { TransformProps } from "../shapes/types";
-import { type UseMeshOptions } from "./useMesh";
-import {
-  isProjectiveQuadPlan,
-  isSolidTrianglePlan,
+  renderPolygonsWithTextureAtlas,
+  type PolyMeshHandle as RuntimeMeshHandle,
+  type PolySceneHandle,
   type TextureQuality,
-  type PolySeamBleed,
-  TextureBorderShapePoly,
-  TextureAtlasPoly,
-  TextureCornerShapeSolidPoly,
-  TextureImagePoly,
-  TextureProjectiveSolidPoly,
-  TextureTrianglePoly,
-} from "./atlas";
-import { createPortal } from "react-dom";
+} from "@layoutit/polycss/runtime";
+import type { TransformProps } from "../shapes/types";
+import type { UseMeshOptions } from "./useMesh";
 import { useSceneContextValue } from "./sceneContext";
 import { PolyCameraContext } from "../camera/context";
-import type { InteractionProps, PolyMeshHandle } from "./events";
-import { useMeshGeometry } from "./mesh/useMeshGeometry";
-import { useMeshLighting } from "./mesh/useMeshLighting";
-import { useMeshAtlas } from "./mesh/useMeshAtlas";
-import { useStableDom } from "./mesh/useStableDom";
+import {
+  registerMeshElement,
+  unregisterMeshElement,
+  type InteractionProps,
+  type PolyMeshHandle,
+} from "./events";
+import { recenterPolygons, useMeshGeometry } from "./mesh/useMeshGeometry";
 import { useMeshEvents } from "./mesh/useMeshEvents";
-import { useReceiverShadows } from "./mesh/useReceiverShadows";
-import { useGroundShadow } from "./mesh/useGroundShadow";
-import { useVoxelFastPath } from "./mesh/useVoxelFastPath";
 
 export interface PolyMeshProps extends TransformProps, InteractionProps {
-  /** Stable identifier — exposed on the mesh handle and reflected as
-   *  `data-poly-mesh-id` on the wrapper div. Use for selection lookups. */
+  /** Stable identifier — exposed on the mesh handle and reflected as `data-poly-mesh-id`. */
   id?: string;
   /** URL to .obj / .glb / .gltf. Mutually exclusive with `polygons`. */
   src?: string;
-  /**
-   * Companion `.mtl` URL for OBJ models. When set, materials defined in
-   * the mtl (Kd colors, map_Kd textures) are applied to the loaded mesh.
-   * Ignored for GLB/GLTF (they carry materials inline).
-   */
+  /** Companion `.mtl` URL for OBJ models. */
   mtl?: string;
   /** Pre-parsed polygons. Mutually exclusive with `src`. */
   polygons?: Polygon[];
-  /** Optional `parseResult.voxelSource` companion for `.vox` meshes. When
-   *  set alongside `polygons`, the direct voxel renderer fast path activates
-   *  — emitting one `<b>` per visible voxel quad inside `.polycss-voxel-face`
-   *  wrappers (matches vanilla's `scene.add(parseResult)` behaviour).
-   *  Callers fetching via core's `loadMesh()` pass `parseResult.voxelSource`
-   *  here so the fast path engages; callers fetching via PolyMesh's `src`
-   *  prop get the same data wired through `useMesh` automatically. */
-  voxelSource?: import("@layoutit/polycss-core").ParseResult["voxelSource"];
+  /** Optional `parseResult.voxelSource` companion for `.vox` meshes. */
+  voxelSource?: ParseResult["voxelSource"];
   /** Translate so mesh's bbox center is at local origin before applying `position`. */
   autoCenter?: boolean;
-  /** Textured polygon lighting mode. Defaults to "baked". */
+  excludeFromAutoCenter?: boolean;
+  /** Textured polygon lighting mode override. */
   textureLighting?: PolyTextureLightingMode;
-  /** Atlas bitmap budget and CSS sprite size. `"auto"` (default) uses a
-   *  device-appropriate memory budget (~4 MB mobile / ~16 MB desktop) and
-   *  desktop/mobile sprite sizing. Numeric values 0.1..1 force an explicit
-   *  raster scale and the 64px sprite. */
+  /** Atlas bitmap budget and CSS sprite size override. */
   textureQuality?: TextureQuality;
-  /** Atlas leaf CSS primitive sizing. Defaults to scene context, then canonical. */
+  /** Atlas leaf CSS primitive sizing override. */
   textureLeafSizing?: PolyTextureLeafSizing;
-  /** Default image filtering for atlas and direct image texture leaves. */
+  /** Default image filtering override. */
   textureImageRendering?: PolyTextureImageRendering;
-  /** Default texture backend request. Defaults to scene context, then "auto". */
+  /** Default texture backend override. */
   textureBackend?: PolyTextureBackend;
-  /** Default texture projection request. Defaults to scene context, then "affine". */
+  /** Default texture projection override. */
   textureProjection?: PolyTextureProjection;
-  /** Solid seam overscan in CSS px (no upper clamp; each edge is still fitted to the polygon plan). `"auto"`/omitted = the 1.5px default; `0` disables every bleed; sub-1.5 values also shrink per-strategy primitive bleeds proportionally. */
+  /** Solid seam overscan in CSS px override. */
   seamBleed?: PolySeamBleed;
-  /**
-   * Hold the whole previous frame (geometry + texture) until the next atlas is
-   * decoded, then swap atomically — so a geometry edit never shows geometry
-   * before its texture. Best when edits arrive as discrete commits (no
-   * continuous drag). Defaults to false (bitmap streams in over live geometry).
-   */
+  /** Hold previous frame until next atlas decodes, then swap atomically. */
   atomicAtlas?: boolean;
-  /** Fires when the displayed atlas frame swaps to a ready one (atomic mode). */
+  /** Fires when an atomic frame swap lands in the DOM. */
   onFrameReady?: () => void;
   /** Per-polygon override render, or static children mounted inside the mesh wrapper. */
   children?: ((polygon: Polygon, index: number) => ReactNode) | ReactNode;
   /** Loading slot — rendered while `src` is being fetched/parsed. */
   fallback?: ReactNode;
-  /** Error slot — rendered if parse fails. Receives the Error. */
+  /** Error slot — rendered if parse fails. */
   errorFallback?: (error: Error) => ReactNode;
   /** Parser options forwarded to parseObj/parseGltf. */
   parseOptions?: UseMeshOptions;
-  /** Mesh optimization intent. Defaults to "lossy"; set "lossless" to keep
-   *  authored surface fidelity. Top-level prop wins over `parseOptions.meshResolution`
-   *  when both are present. */
+  /** Mesh optimization intent. Defaults to "lossy". */
   meshResolution?: MeshResolution;
-  /**
-   * When `true`, emits a per-mesh SVG shadow path in both lighting modes.
-   * Each casting polygon projects onto the scene ground plane along the
-   * directional light; overlapping outlines are merged into one silhouette.
-   * Defaults to `false`.
-   */
+  /** Emit cast shadow onto receivers (or scene ground fallback when no receiver exists). */
   castShadow?: boolean;
-  /**
-   * When `true`, this mesh acts as a shadow receiver. The scene's caster
-   * meshes (those with `castShadow=true`) project per-coplanar-face SVG
-   * shadows onto each visible surface of this mesh, matching Three.js's
-   * `mesh.receiveShadow` semantics. Disables the ground-shadow fallback
-   * for caster meshes — receivers handle shadow display. Defaults to `false`.
-   */
+  /** Act as a shadow receiver surface. */
   receiveShadow?: boolean;
-  /**
-   * Per-mesh parametric-shadow detail, overriding the scene's
-   * `shadow.definition` for this mesh's cast/self shadow. Only used when the
-   * scene's `shadow.parametric` is true. Unset → inherit the scene definition.
-   */
+  /** Per-mesh parametric-shadow detail override. */
   shadowDefinition?: number;
-  /**
-   * Apply mesh optimization (coplanar merge + interior cull) before
-   * rendering. Defaults to `true` — matches vanilla `scene.add`'s default.
-   * Set `false` for helper meshes (axes, light markers) whose geometry
-   * shouldn't be merged, or when the imperative `updatePolygon` API needs
-   * polygon refs to survive across updates.
-   */
+  /** Apply coplanar merge + interior cull before rendering. Defaults to `true`. */
   merge?: boolean;
   className?: string;
   style?: CSSProperties;
 }
+
+const RESOLVED_PROMISE = Promise.resolve();
 
 export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyMesh(
   {
@@ -165,6 +111,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
     polygons: polygonsProp,
     voxelSource: voxelSourceProp,
     autoCenter,
+    excludeFromAutoCenter,
     textureLighting,
     textureQuality,
     textureLeafSizing,
@@ -216,69 +163,127 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
 
   const hasRenderProp = typeof children === "function";
   const renderPolygon = hasRenderProp
-    ? children as (polygon: Polygon, index: number) => ReactNode
+    ? (children as (polygon: Polygon, index: number) => ReactNode)
     : null;
-  const staticChildren: ReactNode = hasRenderProp ? null : children as ReactNode;
-  const hasStaticChildren = staticChildren !== null && staticChildren !== undefined && staticChildren !== false;
+  const staticChildren: ReactNode = hasRenderProp ? null : (children as ReactNode);
+  const hasStaticChildren =
+    staticChildren !== null && staticChildren !== undefined && staticChildren !== false;
 
   const transform = buildPolyMeshTransform({ position, scale, rotation });
-
   const cameraCtx = useContext(PolyCameraContext);
   const sceneCtx = useSceneContextValue();
+  const runtimeScene = sceneCtx?.runtimeScene ?? null;
 
-  const lighting = useMeshLighting({
-    sceneCtx,
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const runtimeMeshRef = useRef<RuntimeMeshHandle | null>(null);
+  const standaloneOwnedRef = useRef<Set<Node>>(new Set());
+  const standaloneReadyRef = useRef<Promise<void>>(RESOLVED_PROMISE);
+
+  const propsRef = useRef({
+    id,
+    position,
+    scale,
+    rotation,
+    autoCenter,
+    excludeFromAutoCenter,
+    renderPolygon,
+    meshResolution,
+    castShadow,
+    receiveShadow,
+    shadowDefinition,
     textureLighting,
+    textureQuality,
     textureLeafSizing,
     textureImageRendering,
     textureBackend,
     textureProjection,
     seamBleed,
-    position,
-    rotation,
-  });
-  const {
-    effectiveTextureLighting,
-    effectiveStrategies,
-    disabledStrategies,
-    effectiveTextureImageRendering,
-    effectiveTextureBackend,
-    effectiveTextureProjection,
-    dynamicLightOverride,
-  } = lighting;
-
-  const directVoxelEnabled = Boolean(
-    externalVoxelSource &&
-    localPolygons === null &&
-    !renderPolygon &&
-    !hasStaticChildren &&
-    effectiveTextureLighting === "baked" &&
-    !castShadow,
-  );
-
-  const { atlasPlans, textureAtlas, whenTexturesReady, solidPaintDefaults, defaultPaintVars } = useMeshAtlas({
-    renderPolygon,
-    directVoxelEnabled,
-    polygons,
-    lighting,
-    textureQuality,
     atomicAtlas,
     onFrameReady,
   });
-
-  const { wrapperRef, handle } = useStableDom({
+  propsRef.current = {
     id,
-    forwardedRef,
     position,
     scale,
     rotation,
     autoCenter,
-    polygons,
+    excludeFromAutoCenter,
     renderPolygon,
-    setLocalPolygons,
-    lighting,
-    whenTexturesReady,
-  });
+    meshResolution,
+    castShadow,
+    receiveShadow,
+    shadowDefinition,
+    textureLighting,
+    textureQuality,
+    textureLeafSizing,
+    textureImageRendering,
+    textureBackend,
+    textureProjection,
+    seamBleed,
+    atomicAtlas,
+    onFrameReady,
+  };
+  const polygonsRef = useRef(polygons);
+  polygonsRef.current = polygons;
+
+  const isLoadingSlot = Boolean(src && fetched.loading && fetched.polygons.length === 0);
+  const isErrorSlot = Boolean(src && !isLoadingSlot && fetched.error && fetched.polygons.length === 0);
+
+  const handle = useMemo<PolyMeshHandle>(
+    () => ({
+      get element() { return wrapperRef.current; },
+      id,
+      getPosition: () => propsRef.current.position,
+      getRotation: () => propsRef.current.rotation,
+      getScale: () => propsRef.current.scale,
+      getPolygons: () => polygonsRef.current,
+      setPolygons(nextPolygons: Polygon[]) {
+        const nextRendered = propsRef.current.autoCenter
+          ? recenterPolygons(nextPolygons)
+          : nextPolygons;
+        polygonsRef.current = nextRendered;
+        const rm = runtimeMeshRef.current;
+        if (rm && !propsRef.current.renderPolygon) {
+          rm.setPolygons(nextRendered, {
+            merge: false,
+            stableDom: true,
+            recomputeAutoCenter: false,
+          });
+          return;
+        }
+        setLocalPolygons([...nextPolygons]);
+      },
+      rebakeAtlas() {
+        runtimeMeshRef.current?.rebakeAtlas();
+      },
+      whenTexturesReady() {
+        return runtimeMeshRef.current?.whenTexturesReady() ?? standaloneReadyRef.current;
+      },
+      updatePolygon(target: Polygon | number, partial: Partial<Polygon>) {
+        const current = polygonsRef.current;
+        const idx = typeof target === "number" ? target : current.indexOf(target);
+        if (idx < 0 || idx >= current.length) return;
+        Object.assign(current[idx]!, partial);
+        const rm = runtimeMeshRef.current;
+        if (rm && !propsRef.current.renderPolygon) {
+          rm.updatePolygon(idx, partial);
+          return;
+        }
+        setLocalPolygons([...current]);
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [id],
+  );
+
+  useImperativeHandle(forwardedRef, () => handle, [handle]);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    registerMeshElement(el, handle);
+    return () => unregisterMeshElement(el);
+  }, [handle]);
 
   const { wrapperHandlers } = useMeshEvents({
     cameraCtx,
@@ -297,194 +302,272 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
     onPointerCancel,
   });
 
-  const { receiverShadowSvgs } = useReceiverShadows({
-    castShadow,
-    receiveShadow,
-    shadowDefinition,
-    polygons,
+  // Pass voxelSource only when direct voxel rendering is eligible (matching
+  // previous React/vanilla gate: no render-prop, no static children, no local edits).
+  const activeVoxelSource =
+    externalVoxelSource && localPolygons === null && !renderPolygon && !hasStaticChildren
+      ? externalVoxelSource
+      : undefined;
+
+  // Mount & adopt wrapper into the parent `<PolyScene>` runtime instance.
+  // Uses `runtimeSceneSlot` so child meshes attach synchronously during commit 1
+  // as soon as `<PolyScene>` creates its runtime scene (before any passive useEffect).
+  const runtimeSceneSlot = sceneCtx?.runtimeSceneSlot ?? null;
+  useLayoutEffect(() => {
+    const el = wrapperRef.current;
+    const teardown = () => {
+      const existing = runtimeMeshRef.current;
+      if (existing) {
+        runtimeMeshRef.current = null;
+        if (didInitTransformRef.current === existing) didInitTransformRef.current = null;
+        if (prevTransformMeshRef.current === existing) prevTransformMeshRef.current = null;
+        mountedPolygonsRef.current = null;
+        existing.remove();
+        existing.dispose();
+      }
+    };
+
+    if (!runtimeSceneSlot || !el || renderPolygon || isLoadingSlot || isErrorSlot) {
+      teardown();
+      return;
+    }
+
+    const mountInto = (scene: PolySceneHandle | null) => {
+      teardown();
+      if (!scene) return;
+      const p = propsRef.current;
+      const mesh = scene.add(
+        {
+          polygons: polygonsRef.current,
+          voxelSource: activeVoxelSource,
+          objectUrls: [],
+          warnings: [],
+          dispose: () => {},
+        },
+        {
+          wrapper: el,
+          id: p.id,
+          position: p.position,
+          scale: p.scale,
+          rotation: p.rotation,
+          merge: false,
+          meshResolution: p.meshResolution,
+          autoCenter: false,
+          excludeFromAutoCenter: p.excludeFromAutoCenter,
+          castShadow: p.castShadow,
+          receiveShadow: p.receiveShadow,
+          shadowDefinition: p.shadowDefinition,
+          textureLighting: p.textureLighting,
+          textureQuality: p.textureQuality,
+          textureLeafSizing: p.textureLeafSizing,
+          textureImageRendering: p.textureImageRendering,
+          textureBackend: p.textureBackend,
+          textureProjection: p.textureProjection,
+          seamBleed: p.seamBleed,
+          atomicAtlas: p.atomicAtlas,
+          onFrameReady: p.onFrameReady,
+        },
+      );
+      runtimeMeshRef.current = mesh;
+      mountedPolygonsRef.current = polygonsRef.current;
+      didInitTransformRef.current = mesh;
+      prevTransformMeshRef.current = mesh;
+    };
+
+    if (runtimeSceneSlot.current) {
+      mountInto(runtimeSceneSlot.current);
+    }
+    const unsub = runtimeSceneSlot.subscribe(mountInto);
+
+    return () => {
+      unsub();
+      teardown();
+    };
+    // Re-create the runtime entry only when scene slot, render mode, or
+    // voxelSource identity changes; geometry & transform updates flow via
+    // setPolygons / setTransform below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runtimeSceneSlot, renderPolygon !== null, isLoadingSlot, isErrorSlot, activeVoxelSource]);
+
+  // Sync polygon array updates without tearing down the mesh entry.
+  const mountedPolygonsRef = useRef<Polygon[] | null>(null);
+  useLayoutEffect(() => {
+    const mesh = runtimeMeshRef.current;
+    if (!mesh) {
+      mountedPolygonsRef.current = null;
+      return;
+    }
+    if (mountedPolygonsRef.current === polygons) return;
+    const sameCount =
+      mountedPolygonsRef.current !== null &&
+      mountedPolygonsRef.current.length === polygons.length;
+    mountedPolygonsRef.current = polygons;
+    mesh.setPolygons(polygons, {
+      merge: false,
+      stableDom: sameCount && !atomicAtlas,
+      recomputeAutoCenter: false,
+    });
+  }, [polygons, atomicAtlas, runtimeSceneSlot, activeVoxelSource, renderPolygon !== null, isLoadingSlot, isErrorSlot]);
+
+  // Sync transform, shadow, and per-mesh render override prop updates.
+  const didInitTransformRef = useRef<RuntimeMeshHandle | null>(null);
+  const prevTransformMeshRef = useRef<RuntimeMeshHandle | null>(null);
+  useLayoutEffect(() => {
+    const mesh = runtimeMeshRef.current;
+    if (!mesh) {
+      prevTransformMeshRef.current = null;
+      return;
+    }
+    if (prevTransformMeshRef.current !== mesh) {
+      prevTransformMeshRef.current = mesh;
+      return;
+    }
+    mesh.setTransform({
+      id,
+      position,
+      scale,
+      rotation,
+      castShadow,
+      receiveShadow,
+      shadowDefinition,
+      textureLighting,
+      textureQuality,
+      textureLeafSizing,
+      textureImageRendering,
+      textureBackend,
+      textureProjection,
+      seamBleed,
+      atomicAtlas,
+      onFrameReady,
+    });
+  }, [
+    runtimeSceneSlot,
+    id,
     position,
     scale,
     rotation,
-    atlasPlans,
-    effectiveTextureLighting,
-    sceneCtx,
-    cameraCtx,
-  });
-
-  // Portal receiver shadow SVGs OUT of `.polycss-mesh` into `.polycss-scene`.
-  // The SVG `matrix3d(...)` already includes this mesh's `position` (baked
-  // into world space by `prepareReceiverFacePlanes`), so leaving them inside
-  // the mesh wrapper would double-count `translate3d(position)`. Vanilla
-  // mounts these at scene-root for the same reason.
-  const portalSceneEl = sceneCtx?.sceneEl ?? null;
-  const portaledReceiverShadowSvgs = portalSceneEl && receiverShadowSvgs
-    ? createPortal(receiverShadowSvgs, portalSceneEl)
-    : null;
-
-  const shadowSvgNode = useGroundShadow({
     castShadow,
-    renderPolygon,
-    polygons,
-    atlasPlans,
-    position,
-    sceneCtx,
-  });
+    receiveShadow,
+    shadowDefinition,
+    textureLighting,
+    textureQuality,
+    textureLeafSizing,
+    textureImageRendering,
+    textureBackend,
+    textureProjection,
+    seamBleed,
+    atomicAtlas,
+    onFrameReady,
+  ]);
 
-  useVoxelFastPath({
-    directVoxelEnabled,
+  // Standalone fallback when `<PolyMesh>` is rendered outside `<PolyScene>`
+  // (e.g. isolated unit tests). Uses the same `@layoutit/polycss/runtime`
+  // `renderPolygonsWithTextureAtlas` so zero atlas code is duplicated.
+  useLayoutEffect(() => {
+    const el = wrapperRef.current;
+    if (sceneCtx || runtimeScene || !el || renderPolygon || isLoadingSlot || isErrorSlot) {
+      for (const node of standaloneOwnedRef.current) {
+        if (node.parentNode === el) el?.removeChild(node);
+      }
+      standaloneOwnedRef.current.clear();
+      return;
+    }
+    const effectiveLighting = textureLighting ?? "baked";
+    const result = renderPolygonsWithTextureAtlas(polygons, {
+      doc: el.ownerDocument ?? document,
+      textureLighting: effectiveLighting,
+      textureQuality,
+      textureLeafSizing,
+      textureImageRendering,
+      textureBackend,
+      textureProjection,
+    });
+    standaloneReadyRef.current = result.pagesReady ?? RESOLVED_PROMISE;
+    const firstStatic = Array.from(el.childNodes).find((n) => !standaloneOwnedRef.current.has(n)) ?? null;
+    const frag = (el.ownerDocument ?? document).createDocumentFragment();
+    for (const item of result.rendered) {
+      standaloneOwnedRef.current.add(item.element);
+      frag.appendChild(item.element);
+    }
+    el.insertBefore(frag, firstStatic);
+    return () => {
+      for (const node of standaloneOwnedRef.current) {
+        if (node.parentNode === el) el.removeChild(node);
+      }
+      standaloneOwnedRef.current.clear();
+      result.dispose();
+    };
+  }, [
+    runtimeScene,
+    renderPolygon,
+    isLoadingSlot,
+    isErrorSlot,
     polygons,
-    lighting,
-    cameraCtx,
-    rotation,
-    wrapperRef,
-  });
+    textureLighting,
+    textureQuality,
+    textureLeafSizing,
+    textureImageRendering,
+    textureBackend,
+    textureProjection,
+    seamBleed,
+    sceneCtx,
+  ]);
 
   const wrapperStyle: CSSProperties = {
     transform,
-    ...dynamicLightOverride,
     ...style,
-    ...defaultPaintVars,
   };
 
-  const renderedPolygons = renderPolygon
+  if (isLoadingSlot) {
+    return (
+      <div
+        ref={wrapperRef}
+        data-poly-mesh-id={id}
+        className={`polycss-mesh polycss-mesh-loading${className ? ` ${className}` : ""}`}
+        style={wrapperStyle}
+        {...wrapperHandlers}
+      >
+        {fallback ?? null}
+      </div>
+    );
+  }
+
+  if (isErrorSlot && fetched.error) {
+    return (
+      <div
+        ref={wrapperRef}
+        data-poly-mesh-id={id}
+        className={`polycss-mesh polycss-mesh-error${className ? ` ${className}` : ""}`}
+        style={wrapperStyle}
+        {...wrapperHandlers}
+      >
+        {errorFallback ? errorFallback(fetched.error) : null}
+      </div>
+    );
+  }
+
+  const renderedPropChildren = renderPolygon
     ? polygons.map((p, i) => (
-        // Render-prop: caller controls how each polygon renders. We still
-        // wrap in a fragment with key so React reconciliation works.
         <RenderPropPolygon key={i} polygon={p} index={i}>
           {renderPolygon}
         </RenderPropPolygon>
       ))
-    : textureAtlas.entries.map((entry, index) => {
-        if (entry) {
-          return (
-            <TextureAtlasPoly
-              key={entry.index}
-              entry={entry}
-              page={textureAtlas.pages[entry.pageIndex]}
-              textureLighting={effectiveTextureLighting}
-              textureImageRendering={effectiveTextureImageRendering}
-              solidPaintDefaults={solidPaintDefaults}
-            />
-          );
-        }
-
-        const plan = textureAtlas.plans[index];
-        const imageGeometry = plan
-          ? resolvePolyTextureLeafGeometry(plan, {
-              imageRendering: effectiveTextureImageRendering,
-              backend: effectiveTextureBackend,
-              projection: effectiveTextureProjection,
-            })
-          : null;
-        if (plan && imageGeometry) {
-          return (
-            <TextureImagePoly
-              key={plan.index}
-              plan={plan}
-              geometry={imageGeometry}
-            />
-          );
-        }
-        if (!plan || plan.texture) return null;
-        if (isProjectiveQuadPlan(plan)) {
-          return (
-            <TextureProjectiveSolidPoly
-              key={plan.index}
-              entry={plan}
-              textureLighting={effectiveTextureLighting}
-              solidPaintDefaults={solidPaintDefaults}
-            />
-          );
-        }
-        if (isSolidTrianglePlan(plan)) {
-          return (
-            <TextureTrianglePoly
-              key={plan.index}
-              entry={plan}
-              textureLighting={effectiveTextureLighting}
-              solidPaintDefaults={solidPaintDefaults}
-              doc={sceneCtx?.sceneEl?.ownerDocument}
-              strategies={effectiveStrategies}
-            />
-          );
-        }
-        // CornerShape solid (corner-*-shape: bevel <u>) — mirrors vanilla
-        // createCornerShapeSolidElement. Catches multi-vertex non-rect non-
-        // triangle polys whose plan has a valid cornerShape geometry.
-        // Without this branch, those polys fall through to atlas bitmap and
-        // drift from vanilla in dynamic mode.
-        const cornerGeo = !disabledStrategies?.has("i") ? cornerShapeGeometryForPlan(plan) : null;
-        if (cornerGeo) {
-          return (
-            <TextureCornerShapeSolidPoly
-              key={plan.index}
-              entry={plan}
-              geometry={cornerGeo}
-              textureLighting={effectiveTextureLighting}
-              solidPaintDefaults={solidPaintDefaults}
-            />
-          );
-        }
-        return (
-          <TextureBorderShapePoly
-            key={plan.index}
-            entry={plan}
-            textureLighting={effectiveTextureLighting}
-            solidPaintDefaults={solidPaintDefaults}
-            disabledStrategies={disabledStrategies}
-          />
-        );
-      });
-
-  // Loading + error slots only apply when we're fetching from `src`.
-  if (src) {
-    if (fetched.loading && fetched.polygons.length === 0) {
-      return (
-        <div
-          ref={wrapperRef}
-          data-poly-mesh-id={id}
-          className={`polycss-mesh polycss-mesh-loading${className ? ` ${className}` : ""}`}
-          style={wrapperStyle}
-          {...wrapperHandlers}
-        >
-          {fallback ?? null}
-        </div>
-      );
-    }
-    if (fetched.error && fetched.polygons.length === 0) {
-      return (
-        <div
-          ref={wrapperRef}
-          data-poly-mesh-id={id}
-          className={`polycss-mesh polycss-mesh-error${className ? ` ${className}` : ""}`}
-          style={wrapperStyle}
-          {...wrapperHandlers}
-        >
-          {errorFallback ? errorFallback(fetched.error) : null}
-        </div>
-      );
-    }
-  }
+    : null;
 
   return (
     <div
       ref={wrapperRef}
       data-poly-mesh-id={id}
-      className={`polycss-mesh${directVoxelEnabled ? " polycss-voxel-mesh" : ""}${className ? ` ${className}` : ""}`}
+      className={`polycss-mesh${className ? ` ${className}` : ""}`}
       style={wrapperStyle}
       {...wrapperHandlers}
     >
-      {shadowSvgNode}
-      {portaledReceiverShadowSvgs}
-      {renderedPolygons}
+      {renderedPropChildren}
       {staticChildren}
     </div>
   );
 });
 
-// Helper component so the render-prop call sits inside React's tree (vs. an
-// inline call in the parent's render) — keeps key handling consistent and
-// makes profiler output more readable.
 function RenderPropPolygon({
   polygon,
   index,

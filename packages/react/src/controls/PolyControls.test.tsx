@@ -149,7 +149,7 @@ describe("PolyOrbitControls", () => {
     expect(sceneEl.style.transform).toContain("rotate(20deg)");
   });
 
-  it("left-drag updates rotX without a vertical clamp", () => {
+  it("left-drag clamps rotX to [0, 89] to keep floor visible", () => {
     root = createRoot(container);
     act(() => root.render(orbitTree({}, { rotX: 95 })));
     const cameraEl = findCameraEl(container);
@@ -157,7 +157,7 @@ describe("PolyOrbitControls", () => {
     dispatchPointer(cameraEl, "pointermove", { x: 100, y: 60 });
     dispatchPointer(cameraEl, "pointerup", { x: 100, y: 60 });
     const sceneEl = findSceneEl(container);
-    expect(sceneEl.style.transform).toContain("rotateX(105deg)");
+    expect(sceneEl.style.transform).toContain("rotateX(89deg)");
   });
 
   // ── Wheel zoom ──────────────────────────────────────────────────────────

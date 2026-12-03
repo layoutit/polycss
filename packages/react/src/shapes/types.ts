@@ -18,7 +18,7 @@ import type {
   FocusEventHandler,
   KeyboardEventHandler,
 } from "react";
-import type { TextureQuality } from "../scene/atlas";
+import type { TextureQuality } from "@layoutit/polycss/runtime";
 
 // ── TransformProps ──────────────────────────────────────────────────────────
 

@@ -1,10 +1,19 @@
 import { createContext, useContext } from "react";
 import type { CameraHandle } from "@layoutit/polycss-core";
+import type {
+  PolyOrthographicCameraHandle,
+  PolyPerspectiveCameraHandle,
+  PolySceneHandle,
+} from "@layoutit/polycss/runtime";
 import type { SceneStore } from "../store/sceneStore";
 
 export interface PolyCameraContextValue {
   store: SceneStore;
   cameraRef: React.MutableRefObject<CameraHandle>;
+  runtimeCameraRef?: React.MutableRefObject<
+    PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle
+  >;
+  runtimeSceneRef?: React.MutableRefObject<PolySceneHandle | null>;
   sceneElRef: React.MutableRefObject<HTMLElement | null>;
   /**
    * The host element the camera attaches to (parent of sceneEl). Exposed

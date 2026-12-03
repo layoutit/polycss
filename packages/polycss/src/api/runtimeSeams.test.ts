@@ -317,6 +317,60 @@ describe("createPolyScene adopt-DOM seams", () => {
 
     scene.destroy();
   });
+
+  it("emits opt-in groundShadowFallback only when no receiver exists and hides it once a receiver mounts", () => {
+    const hostOff = makeHost();
+    const sceneOff = makeScene(hostOff, {
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
+    });
+    sceneOff.add(makeParseResult([makeQuad(0, 0, 2)]), { castShadow: true });
+    expect(sceneOff.sceneElement.querySelector("svg.polycss-shadow")).toBeNull();
+    sceneOff.destroy();
+
+    const hostOn = makeHost();
+    const sceneOn = makeScene(hostOn, {
+      groundShadowFallback: true,
+      debugShadowAttrs: true,
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
+    });
+    sceneOn.add(makeParseResult([makeQuad(0, 0, 2)]), { castShadow: true });
+    const getVisibleGround = () => {
+      const el = sceneOn.sceneElement.querySelector(
+        'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+      ) as SVGSVGElement | null;
+      return el && el.style.display !== "none" ? el : null;
+    };
+    expect(getVisibleGround()).not.toBeNull();
+
+    const receiver = sceneOn.add(makeParseResult([makeQuad(0, 0, 0, "#cccccc")]), {
+      receiveShadow: true,
+    });
+    expect(getVisibleGround()).toBeNull();
+
+    receiver.remove();
+    receiver.dispose();
+    expect(getVisibleGround()).not.toBeNull();
+    sceneOn.destroy();
+  });
+
+  it("supports adopting sceneEl directly as wrapper without clobbering scene transform or class", () => {
+    const host = makeHost();
+    const scene = makeScene(host, { autoCenter: false });
+    const beforeTransform = scene.sceneElement.style.transform;
+    const direct = scene.add(makeParseResult([makeQuad(0, 0, 0, "#44aa88")]), {
+      wrapper: scene.sceneElement,
+      excludeFromAutoCenter: true,
+    });
+    expect(scene.sceneElement.classList.contains("polycss-mesh")).toBe(false);
+    expect(scene.sceneElement.style.transform).toBe(beforeTransform);
+    expect(scene.sceneElement.querySelectorAll("b,i,s,u").length).toBe(1);
+
+    direct.remove();
+    direct.dispose();
+    expect(scene.sceneElement.querySelectorAll("b,i,s,u").length).toBe(0);
+    expect(scene.sceneElement.parentNode).toBe(scene.cameraEl);
+    scene.destroy();
+  });
 });
 
 describe("controls, select, and transform-controls guards", () => {
