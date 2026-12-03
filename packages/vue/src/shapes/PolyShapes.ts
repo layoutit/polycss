@@ -211,95 +211,48 @@ export const PolyOctahedron = defineComponent({
   },
 });
 
+function defineSizeColorShape(
+  name: string,
+  generator: (opts: { size?: number; color?: string }) => ReturnType<typeof tetrahedronPolygons>,
+) {
+  return defineComponent({
+    name,
+    props: {
+      size: { type: Number, default: undefined },
+      color: { type: String, default: undefined },
+      // Common mesh props
+      position: { type: Array as unknown as PropType<Vec3>, default: undefined },
+      scale: { type: [Number, Array] as unknown as PropType<number | Vec3>, default: undefined },
+      rotation: { type: Array as unknown as PropType<Vec3>, default: undefined },
+      autoCenter: { type: Boolean, default: false },
+      id: { type: String, default: undefined },
+    },
+    setup(props) {
+      const polygons = computed(() => generator({ size: props.size, color: props.color }));
+      return () =>
+        h(PolyMesh, {
+          polygons: polygons.value,
+          position: props.position,
+          scale: props.scale,
+          rotation: props.rotation,
+          autoCenter: props.autoCenter,
+          id: props.id,
+        });
+    },
+  });
+}
+
 export interface PolyTetrahedronProps extends ShapeMeshProps, TetrahedronPolygonsOptions {}
 
-export const PolyTetrahedron = defineComponent({
-  name: "PolyTetrahedron",
-  props: {
-    size: { type: Number, default: undefined },
-    color: { type: String, default: undefined },
-    // Common mesh props
-    position: { type: Array as unknown as PropType<Vec3>, default: undefined },
-    scale: { type: [Number, Array] as unknown as PropType<number | Vec3>, default: undefined },
-    rotation: { type: Array as unknown as PropType<Vec3>, default: undefined },
-    autoCenter: { type: Boolean, default: false },
-    id: { type: String, default: undefined },
-  },
-  setup(props) {
-    const polygons = computed(() =>
-      tetrahedronPolygons({ size: props.size, color: props.color }),
-    );
-    return () =>
-      h(PolyMesh, {
-        polygons: polygons.value,
-        position: props.position,
-        scale: props.scale,
-        rotation: props.rotation,
-        autoCenter: props.autoCenter,
-        id: props.id,
-      });
-  },
-});
+export const PolyTetrahedron = defineSizeColorShape("PolyTetrahedron", tetrahedronPolygons);
 
 export interface PolyIcosahedronProps extends ShapeMeshProps, IcosahedronPolygonsOptions {}
 
-export const PolyIcosahedron = defineComponent({
-  name: "PolyIcosahedron",
-  props: {
-    size: { type: Number, default: undefined },
-    color: { type: String, default: undefined },
-    // Common mesh props
-    position: { type: Array as unknown as PropType<Vec3>, default: undefined },
-    scale: { type: [Number, Array] as unknown as PropType<number | Vec3>, default: undefined },
-    rotation: { type: Array as unknown as PropType<Vec3>, default: undefined },
-    autoCenter: { type: Boolean, default: false },
-    id: { type: String, default: undefined },
-  },
-  setup(props) {
-    const polygons = computed(() =>
-      icosahedronPolygons({ size: props.size, color: props.color }),
-    );
-    return () =>
-      h(PolyMesh, {
-        polygons: polygons.value,
-        position: props.position,
-        scale: props.scale,
-        rotation: props.rotation,
-        autoCenter: props.autoCenter,
-        id: props.id,
-      });
-  },
-});
+export const PolyIcosahedron = defineSizeColorShape("PolyIcosahedron", icosahedronPolygons);
 
 export interface PolyDodecahedronProps extends ShapeMeshProps, DodecahedronPolygonsOptions {}
 
-export const PolyDodecahedron = defineComponent({
-  name: "PolyDodecahedron",
-  props: {
-    size: { type: Number, default: undefined },
-    color: { type: String, default: undefined },
-    // Common mesh props
-    position: { type: Array as unknown as PropType<Vec3>, default: undefined },
-    scale: { type: [Number, Array] as unknown as PropType<number | Vec3>, default: undefined },
-    rotation: { type: Array as unknown as PropType<Vec3>, default: undefined },
-    autoCenter: { type: Boolean, default: false },
-    id: { type: String, default: undefined },
-  },
-  setup(props) {
-    const polygons = computed(() =>
-      dodecahedronPolygons({ size: props.size, color: props.color }),
-    );
-    return () =>
-      h(PolyMesh, {
-        polygons: polygons.value,
-        position: props.position,
-        scale: props.scale,
-        rotation: props.rotation,
-        autoCenter: props.autoCenter,
-        id: props.id,
-      });
-  },
-});
+export const PolyDodecahedron = defineSizeColorShape("PolyDodecahedron", dodecahedronPolygons);
 
 export interface PolySphereProps extends ShapeMeshProps, SpherePolygonsOptions {}
 

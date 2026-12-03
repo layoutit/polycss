@@ -13,6 +13,7 @@ import {
   parsePureColor,
   PROJECTIVE_QUAD_BLEED,
   resolveProjectiveQuadGuards,
+  rgbToHex,
   rotateVec3,
   rotateVec3InWrapperCssFrame,
   shadePolygon,
@@ -366,12 +367,6 @@ function canonicalBrushColor(input: string | undefined): string {
     return `rgba(${clampChannel(rgb.r)}, ${clampChannel(rgb.g)}, ${clampChannel(rgb.b)}, ${alpha})`;
   }
   return rgbToHex(rgb);
-}
-
-function rgbToHex({ r, g, b }: RGB): string {
-  const f = (n: number) =>
-    Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, "0");
-  return `#${f(r)}${f(g)}${f(b)}`;
 }
 
 function clampChannel(value: number): number {

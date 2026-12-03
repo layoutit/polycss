@@ -624,4 +624,51 @@ describe("<PolyTransformControls>", () => {
     });
   });
 
+  it("causes 0 gizmo DOM childList mutations across intra-quadrant camera orbit updates", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const meshRef = createRef<PolyMeshHandle>();
+
+    const renderWithCamera = (mode: "translate" | "rotate", rotX: number, rotY: number) => {
+      act(() =>
+        root.render(
+          <PolyCamera rotX={rotX} rotY={rotY}>
+            <PolyScene>
+              <PolyMesh ref={meshRef} polygons={[TRIANGLE]} />
+              <PolyTransformControls object={meshRef} mode={mode} />
+            </PolyScene>
+          </PolyCamera>,
+        ),
+      );
+    };
+
+    renderWithCamera("translate", 60, 40);
+    const wrapper = container.querySelector("[data-poly-transform-controls]") as HTMLElement;
+    expect(wrapper).not.toBeNull();
+    let mutations = 0;
+    const observer = new MutationObserver((records) => {
+      mutations += records.length;
+    });
+    observer.observe(wrapper, { childList: true, subtree: true });
+
+    for (let step = 1; step <= 5; step++) {
+      renderWithCamera("translate", 60 + step, 40 + step);
+    }
+    mutations += observer.takeRecords().length;
+    expect(mutations).toBe(0);
+
+    observer.disconnect();
+    renderWithCamera("rotate", 20, 30);
+    mutations = 0;
+    observer.observe(wrapper, { childList: true, subtree: true });
+    for (let step = 1; step <= 5; step++) {
+      renderWithCamera("rotate", 20 + step * 5, 30 + step * 5);
+    }
+    mutations += observer.takeRecords().length;
+    expect(mutations).toBe(0);
+    observer.disconnect();
+    act(() => root.unmount());
+  });
+
 });

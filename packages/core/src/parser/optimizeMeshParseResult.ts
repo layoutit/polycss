@@ -1,4 +1,10 @@
-import { parsePureColor } from "../color/color";
+import {
+  colorDistance,
+  hsvFromColor,
+  hueDistance,
+  normalizeSolidColorKey as colorKey,
+  parsePureColor,
+} from "../color/color";
 import { optimizeParseMeshPolygons } from "../merge/optimizePolygons";
 import type { SimplifyTriangleMeshPolygonsOptions } from "../merge/simplifyTriangleMesh";
 import type { MeshResolution, Polygon } from "../types";
@@ -7,12 +13,6 @@ import type { ParseResult } from "./types";
 interface RgbColor {
   rgb: [number, number, number];
   alpha: number;
-}
-
-interface HsvColor {
-  hue: number;
-  saturation: number;
-  value: number;
 }
 
 export interface OptimizeMeshParseResultOptions {
@@ -46,14 +46,6 @@ function hasTexturePaint(polygon: Polygon): boolean {
   );
 }
 
-function colorKey(color: string): string {
-  const parsed = parsePureColor(color);
-  if (!parsed || parsed.alpha < 1) return color.trim().toLowerCase();
-  return `#${parsed.rgb
-    .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0"))
-    .join("")}`;
-}
-
 function parseRgbColor(color: string): RgbColor | null {
   const parsed = parsePureColor(color);
   if (!parsed) return null;
@@ -65,40 +57,6 @@ function parseRgbColor(color: string): RgbColor | null {
     ],
     alpha: parsed.alpha,
   };
-}
-
-function colorDistance(a: RgbColor, b: RgbColor): number {
-  return Math.hypot(
-    a.rgb[0] - b.rgb[0],
-    a.rgb[1] - b.rgb[1],
-    a.rgb[2] - b.rgb[2],
-  );
-}
-
-function hsvFromColor(color: RgbColor): HsvColor {
-  const r = color.rgb[0] / 255;
-  const g = color.rgb[1] / 255;
-  const b = color.rgb[2] / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const delta = max - min;
-  let hue = 0;
-  if (delta !== 0) {
-    if (max === r) hue = 60 * (((g - b) / delta) % 6);
-    else if (max === g) hue = 60 * ((b - r) / delta + 2);
-    else hue = 60 * ((r - g) / delta + 4);
-  }
-  if (hue < 0) hue += 360;
-  return {
-    hue,
-    saturation: max === 0 ? 0 : delta / max,
-    value: max,
-  };
-}
-
-function hueDistance(a: number, b: number): number {
-  const delta = Math.abs(a - b) % 360;
-  return delta > 180 ? 360 - delta : delta;
 }
 
 function compatibleColors(a: RgbColor, b: RgbColor): boolean {

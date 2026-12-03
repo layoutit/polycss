@@ -1,7 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { PerspectiveCamera } from "@layoutit/polycss-core/three";
+import {
+  PerspectiveCamera,
+  applyThreePerspectiveCameraProps as applyCameraProps,
+} from "@layoutit/polycss-core/three";
 import type { Vector3Tuple } from "@layoutit/polycss-core/three";
+import { observeViewportHeight } from "@layoutit/polycss/runtime";
 import { PolyCameraContext } from "../camera/context";
 import { usePolyCamera } from "../camera/useCamera";
 
@@ -21,21 +25,6 @@ export interface PolyThreePerspectiveCameraProps {
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
-}
-
-function applyCameraProps(
-  camera: PerspectiveCamera,
-  props: Pick<PolyThreePerspectiveCameraProps, "fov" | "aspect" | "near" | "far" | "zoom" | "position" | "lookAt" | "up">,
-): PerspectiveCamera {
-  if (props.fov !== undefined) camera.fov = props.fov;
-  if (props.aspect !== undefined) camera.aspect = props.aspect;
-  if (props.near !== undefined) camera.near = props.near;
-  if (props.far !== undefined) camera.far = props.far;
-  if (props.zoom !== undefined) camera.zoom = props.zoom;
-  if (props.position !== undefined) camera.position.set(props.position[0], props.position[1], props.position[2]);
-  if (props.up !== undefined) camera.up.set(props.up[0], props.up[1], props.up[2]);
-  if (props.lookAt !== undefined) camera.lookAt(props.lookAt[0], props.lookAt[1], props.lookAt[2]);
-  return camera;
 }
 
 function PolyThreePerspectiveCameraInner({
@@ -100,15 +89,7 @@ function PolyThreePerspectiveCameraInner({
     if (viewportHeight !== undefined) return;
     const el = cameraElRef.current;
     if (!el) return;
-    const measure = () => {
-      const next = el.getBoundingClientRect().height || el.clientHeight || 420;
-      setMeasuredHeight(next);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return observeViewportHeight(el, setMeasuredHeight);
   }, [cameraElRef, viewportHeight]);
 
   const contextValue = useMemo(

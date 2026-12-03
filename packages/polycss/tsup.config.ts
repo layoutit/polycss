@@ -7,9 +7,7 @@ export default createLibraryConfig({
     elements: "src/elements/index.ts",
     three: "src/three.ts",
   },
-  // esbuild drops `export * from "@layoutit/polycss-core"` when splitting: true
-  // with an external package, stripping all core re-exports from dist/index.js.
-  splitting: false,
+  splitting: true,
   tsconfig: "tsconfig.build.json",
   external: ["@layoutit/polycss-core", "@layoutit/polycss-core/three"],
 });

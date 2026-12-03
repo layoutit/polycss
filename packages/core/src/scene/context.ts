@@ -112,6 +112,32 @@ export function buildSceneContext(args: SceneContextBuildArgs): SceneContextBuil
 }
 
 /**
+ * Re-center polygons around their bounding-box midpoint in mesh-local space,
+ * shifting both polygon vertices and any `textureTriangles` vertices.
+ */
+export function recenterPolygons(polygons: Polygon[]): Polygon[] {
+  if (polygons.length === 0) return polygons;
+  const bbox = computeSceneBbox(polygons);
+  const cx = (bbox.min[0] + bbox.max[0]) / 2;
+  const cy = (bbox.min[1] + bbox.max[1]) / 2;
+  const cz = (bbox.min[2] + bbox.max[2]) / 2;
+  if (cx === 0 && cy === 0 && cz === 0) return polygons;
+  const shift = (v: Vec3): Vec3 => [v[0] - cx, v[1] - cy, v[2] - cz];
+  return polygons.map((p) => ({
+    ...p,
+    vertices: p.vertices.map(shift),
+    ...(p.textureTriangles?.length
+      ? {
+          textureTriangles: p.textureTriangles.map((triangle) => ({
+            ...triangle,
+            vertices: triangle.vertices.map(shift) as [Vec3, Vec3, Vec3],
+          })),
+        }
+      : null),
+  }));
+}
+
+/**
  * Re-export `normalizePolygons` for callers that import scene/context as
  * the canonical scene-pipeline entry point.
  */

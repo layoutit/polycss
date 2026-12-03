@@ -70,20 +70,29 @@ function fail(code: string, path: string, message: string): never {
   throw new PolyMorphContractError(code, path, message);
 }
 
+export function assertExactRecord(
+  value: unknown,
+  path: string,
+  keys: readonly string[],
+  onFail: (code: string, path: string, message: string) => never,
+): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    onFail("invalid-type", path, "expected an object");
+  }
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
+    onFail("invalid-keys", path, `expected exactly ${expected.join(", ")}`);
+  }
+  return value as Record<string, unknown>;
+}
+
 function record(
   value: unknown,
   path: string,
   keys: readonly string[],
 ): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    fail("invalid-type", path, "expected an object");
-  }
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    fail("invalid-keys", path, `expected exactly ${expected.join(", ")}`);
-  }
-  return value as Record<string, unknown>;
+  return assertExactRecord(value, path, keys, fail);
 }
 
 function array(value: unknown, path: string): readonly unknown[] {

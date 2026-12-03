@@ -11,6 +11,7 @@
  * consistent supplied-normal signal are oriented to those normals before
  * polygons are emitted.
  */
+import { crossVec as cross } from "../math/vec3";
 import type { Polygon, Vec3 } from "../types";
 import type { ParseResult, ParseStlColor, ParseStlSolid } from "./types";
 
@@ -380,13 +381,6 @@ function sub(a: Vec3, b: Vec3): Vec3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 }
 
-function cross(a: Vec3, b: Vec3): Vec3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
 
 function dot(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

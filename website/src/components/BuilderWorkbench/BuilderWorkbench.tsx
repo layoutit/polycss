@@ -5,6 +5,7 @@ import type {
   PolyTransformControlsObjectChangeEvent,
 } from "@layoutit/polycss-react";
 import { directionalFromOptions, ambientFromOptions } from "../GalleryWorkbench/helpers/lighting";
+import { fileListToArray } from "../GalleryWorkbench/hooks/useDroppedFiles";
 import { labelFromFile } from "../GalleryWorkbench/presets";
 import type { DroppedModelSource, PresetModel } from "../GalleryWorkbench/types";
 import type { SceneOptionsState } from "../types";
@@ -48,16 +49,6 @@ function clampBuilderCameraUpdate(partial: Partial<SceneOptionsState>): Partial<
     next.target = [next.target[0], next.target[1], Math.max(0, next.target[2])];
   }
   return next;
-}
-
-function fileListToArray(fileList: FileList | null): File[] {
-  const files: File[] = [];
-  if (!fileList) return files;
-  for (let i = 0; i < fileList.length; i += 1) {
-    const file = fileList.item(i);
-    if (file) files.push(file);
-  }
-  return files;
 }
 
 function fileExtension(name: string): string {

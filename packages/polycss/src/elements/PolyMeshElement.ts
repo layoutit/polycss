@@ -10,10 +10,11 @@
  * `auto-center` is currently honored by recentering vertices in-place before
  * registering; this matches `<PolyMesh autoCenter>` semantics.
  */
-import type { MeshResolution, ObjParseOptions, ParseResult, Polygon, Vec3 } from "@layoutit/polycss-core";
-import { computeSceneBbox, loadMesh } from "@layoutit/polycss-core";
+import type { MeshResolution, ObjParseOptions, ParseResult, Vec3 } from "@layoutit/polycss-core";
+import { loadMesh, recenterPolygons as recenter } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
 import type { PolySceneElement } from "./PolySceneElement";
+import { parseVec3 } from "./parseAttr";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -36,15 +37,6 @@ const OBSERVED_ATTRS = [
   "include-objects",
   "exclude-objects",
 ] as const;
-
-function parseVec3(value: string | null): Vec3 | undefined {
-  if (!value) return undefined;
-  const parts = value.split(",").map((p) => parseFloat(p.trim()));
-  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) {
-    return undefined;
-  }
-  return [parts[0], parts[1], parts[2]];
-}
 
 function parseScale(value: string | null): number | Vec3 | undefined {
   if (!value) return undefined;
@@ -83,28 +75,6 @@ function findScene(el: HTMLElement): PolySceneElement | null {
     | (PolySceneElement & { getScene?: () => unknown })
     | null;
   return found ?? null;
-}
-
-function recenter(polygons: Polygon[]): Polygon[] {
-  if (polygons.length === 0) return polygons;
-  const bbox = computeSceneBbox(polygons);
-  const cx = (bbox.min[0] + bbox.max[0]) / 2;
-  const cy = (bbox.min[1] + bbox.max[1]) / 2;
-  const cz = (bbox.min[2] + bbox.max[2]) / 2;
-  if (cx === 0 && cy === 0 && cz === 0) return polygons;
-  const shift = (v: Vec3): Vec3 => [v[0] - cx, v[1] - cy, v[2] - cz];
-  return polygons.map((p) => ({
-    ...p,
-    vertices: p.vertices.map(shift),
-    ...(p.textureTriangles?.length
-      ? {
-          textureTriangles: p.textureTriangles.map((triangle) => ({
-            ...triangle,
-            vertices: triangle.vertices.map(shift) as [Vec3, Vec3, Vec3],
-          })),
-        }
-      : null),
-  }));
 }
 
 export class PolyMeshElement extends ELEMENT_BASE {

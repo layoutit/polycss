@@ -1,7 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type {
-  CameraHandle,
   Polygon,
   PolyAmbientLight,
   PolyDirectionalLight,
@@ -16,11 +15,10 @@ import type {
 } from "@layoutit/polycss-core";
 import { DEFAULT_SEAM_BLEED } from "@layoutit/polycss-core";
 import {
+  adaptFallbackCamera,
   createPolyScene,
   injectPolyBaseStyles,
   type PolyMeshHandle as RuntimeMeshHandle,
-  type PolyOrthographicCameraHandle,
-  type PolyPerspectiveCameraHandle,
   type PolySceneHandle,
   type PolyShadowOptions,
   type TextureQuality,
@@ -60,19 +58,6 @@ export interface PolySceneProps {
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
-}
-
-function adaptFallbackCamera(
-  camera: CameraHandle,
-): PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle {
-  return {
-    get state() { return camera.state; },
-    update(next) { camera.update(next); },
-    getStyle(input) { return camera.getStyle(input); },
-    subscribe() { return () => {}; },
-    type: "orthographic",
-    perspectiveStyle: "none",
-  };
 }
 
 function PolySceneInner({

@@ -1,4 +1,5 @@
 import { parsePureColor } from "@layoutit/polycss-react";
+import { setInlineStyleProperty } from "@layoutit/polycss/runtime";
 import type { MatrixPrecision, BorderShapePrecision } from "../types";
 import { getInlineStyleDeclaration } from "./cssValues";
 
@@ -168,16 +169,7 @@ export function roundTriangleBorderWidth(value: string, decimals: number): strin
   return tokens.map((token) => roundTriangleBorderWidthToken(token, decimals)).join(" ");
 }
 
-export function setInlineStyleDeclaration(face: HTMLElement, property: string, value: string): void {
-  const current = face.getAttribute("style") ?? "";
-  const declaration = `${property}:${value}`;
-  const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(^|;)\\s*${escaped}\\s*:[^;]*`, "i");
-  const next = pattern.test(current)
-    ? current.replace(pattern, (_match, prefix: string) => `${prefix}${declaration}`)
-    : `${current}${current.trim() && !current.trim().endsWith(";") ? ";" : ""}${declaration}`;
-  if (next !== current) face.setAttribute("style", next);
-}
+export const setInlineStyleDeclaration = setInlineStyleProperty;
 
 export function applyDebugTriangleBrushPrecision(root: HTMLElement | null): void {
   if (!root) return;

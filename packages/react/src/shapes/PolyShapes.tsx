@@ -114,49 +114,34 @@ export function PolyOctahedron({
   return <PolyMesh polygons={polygons} {...meshProps} />;
 }
 
-export interface PolyTetrahedronProps extends ShapeMeshProps, TetrahedronPolygonsOptions {}
-
-export function PolyTetrahedron({
-  size,
-  color,
-  ...meshProps
-}: PolyTetrahedronProps) {
+function renderSizeColorShape(
+  generator: (opts: { size?: number; color?: string }) => ReturnType<typeof tetrahedronPolygons>,
+  { size, color, ...meshProps }: ShapeMeshProps & { size?: number; color?: string },
+) {
   const polygons = useMemo(
-    () => tetrahedronPolygons({ size, color }),
+    () => generator({ size, color }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [size, color],
+    [generator, size, color],
   );
   return <PolyMesh polygons={polygons} {...meshProps} />;
+}
+
+export interface PolyTetrahedronProps extends ShapeMeshProps, TetrahedronPolygonsOptions {}
+
+export function PolyTetrahedron(props: PolyTetrahedronProps) {
+  return renderSizeColorShape(tetrahedronPolygons, props);
 }
 
 export interface PolyIcosahedronProps extends ShapeMeshProps, IcosahedronPolygonsOptions {}
 
-export function PolyIcosahedron({
-  size,
-  color,
-  ...meshProps
-}: PolyIcosahedronProps) {
-  const polygons = useMemo(
-    () => icosahedronPolygons({ size, color }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [size, color],
-  );
-  return <PolyMesh polygons={polygons} {...meshProps} />;
+export function PolyIcosahedron(props: PolyIcosahedronProps) {
+  return renderSizeColorShape(icosahedronPolygons, props);
 }
 
 export interface PolyDodecahedronProps extends ShapeMeshProps, DodecahedronPolygonsOptions {}
 
-export function PolyDodecahedron({
-  size,
-  color,
-  ...meshProps
-}: PolyDodecahedronProps) {
-  const polygons = useMemo(
-    () => dodecahedronPolygons({ size, color }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [size, color],
-  );
-  return <PolyMesh polygons={polygons} {...meshProps} />;
+export function PolyDodecahedron(props: PolyDodecahedronProps) {
+  return renderSizeColorShape(dodecahedronPolygons, props);
 }
 
 export interface PolySphereProps extends ShapeMeshProps, SpherePolygonsOptions {}

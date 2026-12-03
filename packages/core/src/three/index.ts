@@ -382,6 +382,62 @@ function perspectiveFromFov(fov: number, viewportHeight: number, zoom = 1): numb
   return (viewportHeight * zoom) / (2 * Math.tan((fov * DEG) / 2));
 }
 
+export interface ThreeOrthographicCameraPropPatch {
+  left?: number;
+  right?: number;
+  top?: number;
+  bottom?: number;
+  near?: number;
+  far?: number;
+  zoom?: number;
+  position?: Vector3Tuple;
+  lookAt?: Vector3Tuple;
+  up?: Vector3Tuple;
+}
+
+export function applyThreeOrthographicCameraProps(
+  camera: OrthographicCamera,
+  props: ThreeOrthographicCameraPropPatch,
+): OrthographicCamera {
+  if (props.left !== undefined) camera.left = props.left;
+  if (props.right !== undefined) camera.right = props.right;
+  if (props.top !== undefined) camera.top = props.top;
+  if (props.bottom !== undefined) camera.bottom = props.bottom;
+  if (props.near !== undefined) camera.near = props.near;
+  if (props.far !== undefined) camera.far = props.far;
+  if (props.zoom !== undefined) camera.zoom = props.zoom;
+  if (props.position !== undefined) camera.position.set(props.position[0], props.position[1], props.position[2]);
+  if (props.up !== undefined) camera.up.set(props.up[0], props.up[1], props.up[2]);
+  if (props.lookAt !== undefined) camera.lookAt(props.lookAt[0], props.lookAt[1], props.lookAt[2]);
+  return camera;
+}
+
+export interface ThreePerspectiveCameraPropPatch {
+  fov?: number;
+  aspect?: number;
+  near?: number;
+  far?: number;
+  zoom?: number;
+  position?: Vector3Tuple;
+  lookAt?: Vector3Tuple;
+  up?: Vector3Tuple;
+}
+
+export function applyThreePerspectiveCameraProps(
+  camera: PerspectiveCamera,
+  props: ThreePerspectiveCameraPropPatch,
+): PerspectiveCamera {
+  if (props.fov !== undefined) camera.fov = props.fov;
+  if (props.aspect !== undefined) camera.aspect = props.aspect;
+  if (props.near !== undefined) camera.near = props.near;
+  if (props.far !== undefined) camera.far = props.far;
+  if (props.zoom !== undefined) camera.zoom = props.zoom;
+  if (props.position !== undefined) camera.position.set(props.position[0], props.position[1], props.position[2]);
+  if (props.up !== undefined) camera.up.set(props.up[0], props.up[1], props.up[2]);
+  if (props.lookAt !== undefined) camera.lookAt(props.lookAt[0], props.lookAt[1], props.lookAt[2]);
+  return camera;
+}
+
 function asVector3(v: Vector3 | Vector3Tuple): Vector3 {
   return v instanceof Vector3 ? v.clone() : new Vector3(v[0], v[1], v[2]);
 }

@@ -1,4 +1,6 @@
-import { parsePureColor, type Polygon, type Vec3 } from "@layoutit/polycss-react";
+import { signedArea2D as loopArea2D } from "@layoutit/polycss";
+import { type Polygon, type Vec3 } from "@layoutit/polycss-react";
+import { solidColorToHex } from "../GalleryWorkbench/helpers/debugPrecision";
 
 type AxisIndex = 0 | 1 | 2;
 type Point2 = [number, number];
@@ -70,15 +72,6 @@ const INTERVAL_SUPPORT_RADIUS_ROWS = 2;
 const MIN_INTERVAL_ROWS = 4;
 const MAX_COMPONENTS_PER_SLICE = 1;
 const EPS = 1e-6;
-
-function solidColorToHex(value: string): string | null {
-  const parsed = parsePureColor(value);
-  if (!parsed || parsed.alpha < 1) return null;
-  const hex = parsed.rgb
-    .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0"))
-    .join("");
-  return `#${hex}`;
-}
 
 function polygonArea(polygon: Pick<Polygon, "vertices">): number {
   const [origin] = polygon.vertices;
@@ -616,16 +609,6 @@ function uniqueNumbers(values: number[], tolerance: number): number[] {
 
 function distance2D(a: Point2, b: Point2): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
-}
-
-function loopArea2D(points: Point2[]): number {
-  let area = 0;
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    area += a[0] * b[1] - a[1] * b[0];
-  }
-  return area / 2;
 }
 
 function totalComponentArea(components: InteriorShellComponent[]): number {

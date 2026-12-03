@@ -14,6 +14,7 @@ import { octahedronPolygons } from "@layoutit/polycss-core";
 import type { ParseResult, Vec3 } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
 import type { PolySceneElement } from "./PolySceneElement";
+import { parseVec3 } from "./parseAttr";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -34,15 +35,6 @@ const DEFAULT_COLOR = "#ffd54a";
 
 function findScene(el: HTMLElement): PolySceneElement | null {
   return (el.closest("poly-scene") as unknown as PolySceneElement | null) ?? null;
-}
-
-function parseVec3(value: string | null): Vec3 | undefined {
-  if (!value) return undefined;
-  const parts = value.split(",").map((p) => parseFloat(p.trim()));
-  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) {
-    return undefined;
-  }
-  return [parts[0], parts[1], parts[2]];
 }
 
 function parseNumber(value: string | null, fallback: number): number {

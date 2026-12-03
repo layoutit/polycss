@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { chromiumArgsWithGpuDefault } from "./chromium-defaults.mjs";
 import { findCachedExecutable, launchBrowser } from "./browser-discovery.mjs";
 import { startStaticServer } from "./http-server.mjs";
+import { quantile } from "./math.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -101,15 +102,6 @@ function startServer() {
 }
 
 // ── stats helpers ──────────────────────────────────────────────────────
-function quantile(sorted, q) {
-  if (sorted.length === 0) return 0;
-  const i = (sorted.length - 1) * q;
-  const lo = Math.floor(i);
-  const hi = Math.ceil(i);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
-}
-
 function summarizeFrameTimes(dts, rawCount) {
   const sample_count_raw = rawCount ?? dts.length;
   if (dts.length === 0) return { fps_p50: 0, fps_p95: 0, frame_time_p50_ms: 0, frame_time_p95_ms: 0, frame_time_p99_ms: 0, sample_count: 0, sample_count_raw, sample_count_filtered: sample_count_raw, is_bimodal: false };

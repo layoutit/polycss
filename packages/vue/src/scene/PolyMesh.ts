@@ -26,7 +26,9 @@ import type {
 } from "@layoutit/polycss-core";
 import { buildPolyMeshTransform } from "@layoutit/polycss-core";
 import {
-  renderPolygonsWithTextureAtlas,
+  clearOwnedDomNodes,
+  renderStandaloneMeshIntoWrapper,
+  restoreVoxelMeshClass,
   type PolyMeshHandle as RuntimeMeshHandle,
   type TextureQuality,
 } from "@layoutit/polycss/runtime";
@@ -198,14 +200,11 @@ export const PolyMesh = defineComponent({
     );
 
     function clearStandalone(): void {
-      const el = wrapperRef.value;
-      for (const node of standaloneOwned) {
-        if (node.parentNode === el) el?.removeChild(node);
-      }
-      standaloneOwned.clear();
       if (standaloneDispose) {
         standaloneDispose();
         standaloneDispose = null;
+      } else {
+        clearOwnedDomNodes(standaloneOwned);
       }
     }
 
@@ -279,26 +278,17 @@ export const PolyMesh = defineComponent({
       // Standalone fallback when mounted outside <PolyScene>.
       teardownRuntimeMesh();
       clearStandalone();
-      const effectiveLighting = props.textureLighting ?? "baked";
-      const result = renderPolygonsWithTextureAtlas(polygons.value, {
+      const mounted = renderStandaloneMeshIntoWrapper(el, standaloneOwned, polygons.value, {
         doc: el.ownerDocument ?? document,
-        textureLighting: effectiveLighting,
+        textureLighting: props.textureLighting ?? "baked",
         textureQuality: props.textureQuality,
         textureLeafSizing: props.textureLeafSizing,
         textureImageRendering: props.textureImageRendering,
         textureBackend: props.textureBackend,
         textureProjection: props.textureProjection,
       });
-      standaloneDispose = result.dispose;
-      standaloneReady = result.pagesReady ?? RESOLVED_PROMISE;
-      const firstStatic =
-        Array.from(el.childNodes).find((n) => !standaloneOwned.has(n)) ?? null;
-      const frag = (el.ownerDocument ?? document).createDocumentFragment();
-      for (const item of result.rendered) {
-        standaloneOwned.add(item.element);
-        frag.appendChild(item.element);
-      }
-      el.insertBefore(frag, firstStatic);
+      standaloneDispose = mounted.dispose;
+      standaloneReady = mounted.ready;
     }
 
     onMounted(() => {
@@ -337,16 +327,7 @@ export const PolyMesh = defineComponent({
     // on an adopted direct-voxel wrapper (voxelRenderer attaches it imperatively).
     watch(
       [() => props.class, () => attrs.class],
-      () => {
-        const el = wrapperRef.value;
-        if (!el) return;
-        for (let i = 0; i < el.children.length; i += 1) {
-          if (el.children[i]?.classList.contains("polycss-voxel-face")) {
-            el.classList.add("polycss-voxel-mesh");
-            break;
-          }
-        }
-      },
+      () => restoreVoxelMeshClass(wrapperRef.value),
       { flush: "post" },
     );
 

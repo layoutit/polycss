@@ -13,6 +13,7 @@ import {
   PolyTransformControls,
   useCameraContext,
 } from "@layoutit/polycss-react";
+import { swallowNextClick } from "@layoutit/polycss/runtime";
 import type {
   PolyAmbientLight,
   PolyDirectionalLight,
@@ -248,14 +249,7 @@ function BuilderSelectedMeshInteractionControls({
     const cameraEl = cameraElRef.current;
     if (!cameraEl) return;
 
-    const armClickSwallow = (): void => {
-      const swallow = (event: Event): void => {
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-      };
-      window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-    };
+    const armClickSwallow = swallowNextClick;
 
     const projectAt = (clientX: number, clientY: number, planeWorldZ: number): [number, number] | null => {
       const opts = stateRef.current.sceneOptions;

@@ -277,6 +277,23 @@ export interface VanillaSceneProps {
   onSceneDomChange?: () => void;
 }
 
+function fpvOptionsFromSceneOptions(options: SceneOptionsState) {
+  return {
+    enabled: options.interactive,
+    lookEnabled: options.fpvLook,
+    moveEnabled: options.fpvMove,
+    jumpEnabled: options.fpvJump,
+    crouchEnabled: options.fpvCrouch,
+    moveSpeed: options.fpvMoveSpeed,
+    jumpVelocity: options.fpvJumpVelocity,
+    gravity: options.fpvGravity,
+    eyeHeight: options.fpvEyeHeight,
+    crouchHeight: options.fpvCrouchHeight,
+    lookSensitivity: options.fpvLookSensitivity,
+    invertY: options.fpvInvertY,
+  };
+}
+
 export function VanillaScene({
   polygons,
   interiorShellPolygons,
@@ -961,20 +978,7 @@ export function VanillaScene({
     if (!scene) return;
     const buildControls = (): PolyControlsHandle | PolyFirstPersonControlsHandle => {
       if (options.dragMode === "fpv") {
-        const fpv = createPolyFirstPersonControls(scene, {
-          enabled: options.interactive,
-          lookEnabled: options.fpvLook,
-          moveEnabled: options.fpvMove,
-          jumpEnabled: options.fpvJump,
-          crouchEnabled: options.fpvCrouch,
-          moveSpeed: options.fpvMoveSpeed,
-          jumpVelocity: options.fpvJumpVelocity,
-          gravity: options.fpvGravity,
-          eyeHeight: options.fpvEyeHeight,
-          crouchHeight: options.fpvCrouchHeight,
-          lookSensitivity: options.fpvLookSensitivity,
-          invertY: options.fpvInvertY,
-        });
+        const fpv = createPolyFirstPersonControls(scene, fpvOptionsFromSceneOptions(options));
         // FPV is authoritative over the camera while engaged — don't echo its
         // per-frame writes back into React state; that round-trip fights the
         // rAF tick and jitters mouselook/walk. But once movement SETTLES
@@ -1044,20 +1048,7 @@ export function VanillaScene({
     if (options.dragMode !== "fpv") return;
     const handle = controlsRef.current as PolyFirstPersonControlsHandle | null;
     if (!handle || !("lock" in handle)) return;
-    handle.update({
-      enabled: options.interactive,
-      lookEnabled: options.fpvLook,
-      moveEnabled: options.fpvMove,
-      jumpEnabled: options.fpvJump,
-      crouchEnabled: options.fpvCrouch,
-      moveSpeed: options.fpvMoveSpeed,
-      jumpVelocity: options.fpvJumpVelocity,
-      gravity: options.fpvGravity,
-      eyeHeight: options.fpvEyeHeight,
-      crouchHeight: options.fpvCrouchHeight,
-      lookSensitivity: options.fpvLookSensitivity,
-      invertY: options.fpvInvertY,
-    });
+    handle.update(fpvOptionsFromSceneOptions(options));
   }, [
     options.dragMode,
     options.interactive,

@@ -1,3 +1,6 @@
+import { signedArea2D as signedArea } from "../atlas/solidTriangle";
+import { rotateVec3 as rotateCssVec3 } from "../math/rotation";
+import { boundsOverlap3D as edgeBoundsCouldOverlap, crossVec as cross } from "../math/vec3";
 import type { Polygon, Vec3 } from "../types";
 import type { SeamFacetSplitCandidateReason as SplitReason, SeamFacetSplitOptions as SplitOptions, SeamFacetSplitReport as SplitReport, SeamOverlapCandidate as OverlapCandidate, SeamOverlapCandidateKind as OverlapKind, SeamOverlapDiagnostics as OverlapDiagnostics, SeamOverlapOptions as OverlapOptions } from "./seamRepairTypes";
 export type * from "./seamRepairTypes";
@@ -120,34 +123,6 @@ function dot(a: Vec3, b: Vec3) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-function rotateCssVec3(v: Vec3, rxDeg: number, ryDeg: number, rzDeg: number): Vec3 {
-  const dx = (rxDeg * Math.PI) / 180;
-  const dy = (ryDeg * Math.PI) / 180;
-  const dz = (rzDeg * Math.PI) / 180;
-  let [x, y, z] = v;
-  if (dz !== 0) {
-    const c = Math.cos(dz), s = Math.sin(dz);
-    [x, y] = [x * c - y * s, x * s + y * c];
-  }
-  if (dy !== 0) {
-    const c = Math.cos(dy), s = Math.sin(dy);
-    [x, z] = [x * c + z * s, -x * s + z * c];
-  }
-  if (dx !== 0) {
-    const c = Math.cos(dx), s = Math.sin(dx);
-    [y, z] = [y * c - z * s, y * s + z * c];
-  }
-  return [x, y, z];
-}
-
-function cross(a: Vec3, b: Vec3): Vec3 {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
 function surfaceNormal(points: Vec3[]): Vec3 | null {
   if (points.length < 3) return null;
   const origin = points[0];
@@ -195,16 +170,6 @@ function localBasis(points: Vec3[]): Basis | null {
   });
   const area = signedArea(local);
   return Math.abs(area) > EPS ? { origin, normal, xAxis, yAxis, local, area } : null;
-}
-
-function signedArea(points: Vec2[]) {
-  let area = 0;
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    area += a[0] * b[1] - a[1] * b[0];
-  }
-  return area / 2;
 }
 
 function isWeaklyConvex(points: Vec2[]) {
@@ -612,15 +577,6 @@ function buildNearSeamEdgeAmounts(
       }
     }
   }
-}
-
-function edgeBoundsCouldOverlap(a: Edge, b: Edge, maxGap: number) {
-  return a.minX <= b.maxX + maxGap &&
-    b.minX <= a.maxX + maxGap &&
-    a.minY <= b.maxY + maxGap &&
-    b.minY <= a.maxY + maxGap &&
-    a.minZ <= b.maxZ + maxGap &&
-    b.minZ <= a.maxZ + maxGap;
 }
 
 function cellCoords(point: Vec3, cellSize: number): [number, number, number] {

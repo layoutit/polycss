@@ -33,6 +33,7 @@ export {
   buildSceneContext,
   computeSceneBbox,
   normalizePolygons,
+  recenterPolygons,
 } from "./scene/context";
 export type {
   SceneContext,
@@ -101,6 +102,7 @@ export {
   parseRgbColor,
   clampChannel,
   formatColor,
+  normalizeSolidColorKey,
 } from "./color/color";
 
 // ── Mesh post-processing ──────────────────────────────────────────
@@ -293,7 +295,7 @@ export {
   worldPositionToPolyCss,
 } from "./shadow/receiverFaceGroups";
 export type { ReceiverPlaneGroup } from "./shadow/receiverFaceGroups";
-export { buildPolyMeshTransform } from "./transform/meshTransform";
+export { buildPolyIframeTransform, buildPolyMeshTransform } from "./transform/meshTransform";
 export type { PolyMeshTransformInput } from "./transform/meshTransform";
 export { buildPolySceneTransform } from "./transform/sceneTransform";
 export type { PolySceneTransformInput } from "./transform/sceneTransform";

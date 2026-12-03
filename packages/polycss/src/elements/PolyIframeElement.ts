@@ -20,9 +20,10 @@
  * wrapper div + iframe inside the scene's `.polycss-scene` element so
  * the CSS camera transform applies. On disconnect: removes the wrapper.
  */
-import { BASE_TILE } from "@layoutit/polycss-core";
+import { BASE_TILE, buildPolyIframeTransform } from "@layoutit/polycss-core";
 import type { Vec3 } from "@layoutit/polycss-core";
 import type { PolySceneElement } from "./PolySceneElement";
+import { parseVec3 } from "./parseAttr";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -42,13 +43,6 @@ const OBSERVED_ATTRS = [
   "sandbox",
   "title",
 ] as const;
-
-function parseVec3(value: string | null): Vec3 | undefined {
-  if (!value) return undefined;
-  const parts = value.split(",").map((p) => parseFloat(p.trim()));
-  if (parts.length !== 3 || parts.some((p) => !Number.isFinite(p))) return undefined;
-  return [parts[0], parts[1], parts[2]];
-}
 
 function parseScale(value: string | null): number | Vec3 | undefined {
   if (!value) return undefined;
@@ -73,50 +67,6 @@ function findSceneRoot(el: HTMLElement): HTMLElement | null {
   // createPolyScene mounts `.polycss-scene` two levels deep inside
   // `<poly-scene>` (`<poly-scene> > .polycss-camera > .polycss-scene`).
   return sceneCustomEl.querySelector(".polycss-scene") as HTMLElement | null;
-}
-
-/**
- * Build the wrapper transform string. Mirrors `buildMeshTransform` in
- * `packages/polycss/src/api/scene/transforms.ts` exactly — world→CSS axis
- * swap on position, rotation conjugation (`rotateY(-rx) rotateX(-ry)
- * rotateZ(-rz)` because the swap reflects axes, det=-1), scale at the
- * end. The trailing `translate(-w/2, -h/2)` is the only addition: it
- * centers the iframe content at the wrapper's local origin (otherwise the
- * iframe would extend from (0,0) to (w,h) and rotation would pivot at the
- * iframe's corner).
- */
-export function buildIframeTransform(
-  position: Vec3 | undefined,
-  rotation: Vec3 | undefined,
-  scale: number | Vec3 | undefined,
-  cssWidth: number,
-  cssHeight: number,
-): string {
-  const sx = typeof scale === "number" ? scale : (scale?.[0] ?? 1);
-  const sy = typeof scale === "number" ? scale : (scale?.[1] ?? 1);
-  const sz = typeof scale === "number" ? scale : (scale?.[2] ?? 1);
-  const hasScale = sx !== 1 || sy !== 1 || sz !== 1;
-  const hasRotation = !!rotation && (!!rotation[0] || !!rotation[1] || !!rotation[2]);
-  const cssX = (position?.[1] ?? 0) * BASE_TILE;
-  const cssY = (position?.[0] ?? 0) * BASE_TILE;
-  const cssZ = (position?.[2] ?? 0) * BASE_TILE;
-
-  const parts: string[] = [];
-  parts.push(`translate3d(${cssX}px, ${cssY}px, ${cssZ}px)`);
-  if (hasRotation) {
-    if (rotation![0]) parts.push(`rotateY(${-rotation![0]}deg)`);
-    if (rotation![1]) parts.push(`rotateX(${-rotation![1]}deg)`);
-    if (rotation![2]) parts.push(`rotateZ(${-rotation![2]}deg)`);
-  }
-  if (hasScale) {
-    parts.push(`scale3d(${sx}, ${sy}, ${sz})`);
-  }
-  // 2D translate at the end: rotation/scale operate on the centered
-  // iframe, then the centering offset is applied. Order matters — placing
-  // this before rotation would rotate the offset itself and the iframe
-  // would orbit instead of spinning in place.
-  parts.push(`translate(${-cssWidth / 2}px, ${-cssHeight / 2}px)`);
-  return parts.join(" ");
 }
 
 export class PolyIframeElement extends ELEMENT_BASE {
@@ -210,7 +160,7 @@ export class PolyIframeElement extends ELEMENT_BASE {
     const position = parseVec3(this.getAttribute("position"));
     const rotation = parseVec3(this.getAttribute("rotation"));
     const scale = parseScale(this.getAttribute("scale"));
-    this._wrapper.style.transform = buildIframeTransform(position, rotation, scale, cssW, cssH);
+    this._wrapper.style.transform = buildPolyIframeTransform(position, rotation, scale, cssW, cssH);
   }
 
   private _teardown(): void {

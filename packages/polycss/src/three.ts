@@ -13,13 +13,13 @@ import type {
 import {
   createPolyOrthographicCamera,
   createPolyPerspectiveCamera,
-  createPolyScene,
-} from "./index";
+} from "./api/createPolyCamera";
+import { createPolyScene } from "./api/createPolyScene";
 import type {
   PolyMeshTransform,
   PolySceneHandle,
   PolySceneOptions,
-} from "./index";
+} from "./api/createPolyScene";
 
 export {
   AmbientLight,

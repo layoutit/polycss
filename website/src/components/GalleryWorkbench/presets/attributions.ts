@@ -18,13 +18,6 @@ export const QUATERNIUS_EASY_ENEMIES_ATTRIBUTION: ModelAttribution = {
   sourceUrl: "https://quaternius.itch.io/animated-easy-enemies",
 };
 
-export const KHRONOS_FOX_ATTRIBUTION: ModelAttribution = {
-  creator: "PixelMannen / tomkranis",
-  license: "CC0 1.0 / CC-BY 4.0",
-  sourceUrl: "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox",
-  tris: 576,
-};
-
 export const KHRONOS_AVOCADO_ATTRIBUTION: ModelAttribution = {
   creator: "Microsoft",
   license: "CC0 1.0",
