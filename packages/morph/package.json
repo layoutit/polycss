@@ -3,8 +3,7 @@
   "version": "0.2.11",
   "description": "Prepared retained-model deformation and playback for PolyCSS.",
   "type": "module",
-  "main": "dist/index.cjs",
-  "module": "dist/index.js",
+  "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "keywords": [
     "polycss",
@@ -29,16 +28,15 @@
   "files": [
     "dist"
   ],
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": "./dist/index.js"
     },
     "./prepare": {
       "types": "./dist/prepare.d.ts",
-      "import": "./dist/prepare.js",
-      "require": "./dist/prepare.cjs"
+      "import": "./dist/prepare.js"
     }
   },
   "typesVersions": {

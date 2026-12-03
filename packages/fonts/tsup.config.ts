@@ -1,13 +1,6 @@
-import { defineConfig } from "tsup";
+import { createLibraryConfig } from "../tsup.base.mjs";
 
-export default defineConfig({
+export default createLibraryConfig({
   entry: { index: "src/index.ts" },
-  format: ["esm", "cjs"],
-  dts: true,
   splitting: false,
-  sourcemap: false,
-  clean: true,
-  minify: true,
-  target: "es2020",
-  tsconfig: "tsconfig.json",
 });

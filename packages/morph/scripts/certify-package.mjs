@@ -551,18 +551,14 @@ try {
     .sort();
   if (
     JSON.stringify(runtimeOutputNames)
-    !== JSON.stringify(["index.cjs", "index.js", "prepare.cjs", "prepare.js"])
+    !== JSON.stringify(["index.js", "prepare.js"])
   ) {
     throw new Error(`unexpected runtime chunks: ${runtimeOutputNames.join(", ")}`);
   }
-  const browserOutputs = await Promise.all([
-    readFile(resolve(extractedRoot, "package/dist/index.js"), "utf8"),
-    readFile(resolve(extractedRoot, "package/dist/index.cjs"), "utf8"),
-  ]);
-  const browserForbidden = browserOutputs.flatMap((source, index) =>
-    ["node:", "sharp", "preparePolyMorphModel"]
-      .filter((token) => source.includes(token))
-      .map((token) => ({ output: index === 0 ? "index.js" : "index.cjs", token })));
+  const browserSource = await readFile(resolve(extractedRoot, "package/dist/index.js"), "utf8");
+  const browserForbidden = ["node:", "sharp", "preparePolyMorphModel"]
+    .filter((token) => browserSource.includes(token))
+    .map((token) => ({ output: "index.js", token }));
   if (browserForbidden.length > 0) {
     throw new Error(`browser entry contains Node preparation edges: ${JSON.stringify(browserForbidden)}`);
   }

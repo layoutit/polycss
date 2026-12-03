@@ -3,8 +3,7 @@
   "version": "0.2.11",
   "description": "PolyCSS vanilla / custom-elements + imperative API. Renders OBJ / STL / glTF / GLB mesh polygons as DOM via CSS matrix3d.",
   "type": "module",
-  "main": "dist/index.cjs",
-  "module": "dist/index.js",
+  "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "keywords": ["polycss", "polygon", "mesh", "3d", "css", "matrix3d", "dom", "custom-elements", "vanilla", "rendering"],
   "license": "MIT",
@@ -21,39 +20,20 @@
     "dist"
   ],
   "sideEffects": [
-    "./dist/elements.js",
-    "./dist/elements.cjs"
+    "./dist/elements.js"
   ],
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./elements": {
-      "import": {
-        "types": "./dist/elements.d.ts",
-        "default": "./dist/elements.js"
-      },
-      "require": {
-        "types": "./dist/elements.d.cts",
-        "default": "./dist/elements.cjs"
-      }
+      "types": "./dist/elements.d.ts",
+      "import": "./dist/elements.js"
     },
     "./three": {
-      "import": {
-        "types": "./dist/three.d.ts",
-        "default": "./dist/three.js"
-      },
-      "require": {
-        "types": "./dist/three.d.cts",
-        "default": "./dist/three.cjs"
-      }
+      "types": "./dist/three.d.ts",
+      "import": "./dist/three.js"
     }
   },
   "typesVersions": {
