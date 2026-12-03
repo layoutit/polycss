@@ -230,8 +230,8 @@ export function parseUrlParams() {
     meshId,
     mode: params.get("mode") === "baked" ? "baked" : "dynamic",
     motion: params.get("motion") || "light", // light | rot | none
-    az: parseFloat(params.get("az")) || 50,
-    el: parseFloat(params.get("el")) || 45,
+    az: num("az", 50),
+    el: num("el", 45),
     isSynth: meshId.startsWith("synth-"),
     strategies: disabledStrategies.length > 0 ? { disable: disabledStrategies } : undefined,
     castShadow,

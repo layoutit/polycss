@@ -26,6 +26,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { chromiumArgsWithGpuDefault } from "./chromium-defaults.mjs";
+import { findCachedExecutable } from "./browser-discovery.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -64,7 +65,7 @@ const SAMPLE_MS = optNum("sample", 5000);
 const MESH = optStr("mesh", "saucer");
 const HEADED = hasFlag("headed");
 const TRACE = hasFlag("trace");
-const BROWSER_EXECUTABLE = optStr("browser-executable");
+const BROWSER_EXECUTABLE = optStr("browser-executable") || (await findCachedExecutable("chromium", { headed: HEADED })) || "";
 const SOFTWARE_BACKEND = hasFlag("software-backend");
 const CHROMIUM_ARGS = chromiumArgsWithGpuDefault([
   ...optAll("chromium-arg"),
