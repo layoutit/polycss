@@ -107,6 +107,20 @@ describe("<PolySelect> + usePolySelect (Vue)", () => {
     expect(onChange.mock.calls[1][0]).toEqual([]);
   });
 
+  it("ignores non-Element click targets without throwing", async () => {
+    const onChange = vi.fn();
+    const { container } = mountSelect(
+      { onChange },
+      [h(PolyMesh, { id: "a", polygons: [TRIANGLE] })],
+    );
+    const cameraEl = container.querySelector(".polycss-camera")!;
+    const textNode = document.createTextNode("label");
+    cameraEl.appendChild(textNode);
+    expect(() =>
+      textNode.dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    ).not.toThrow();
+  });
+
   it("multiple=true + shift-click adds to selection", async () => {
     const onChange = vi.fn();
     const { container } = mountSelect(

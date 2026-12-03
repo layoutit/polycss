@@ -1,4 +1,3 @@
-import { transformPointMat4 as transformPoint } from "@layoutit/polycss-core";
 import {
   validatePolyMorphModel,
   type PolyMorphJoint,
@@ -150,6 +149,14 @@ function transformMatrix(
     translation[1],
     translation[2],
     1,
+  ];
+}
+
+function transformPoint(matrix: PolyMorphMat4, point: PolyMorphVec3): MutableVec3 {
+  return [
+    matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
+    matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13],
+    matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14],
   ];
 }
 

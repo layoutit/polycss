@@ -5,7 +5,6 @@ import { validateDocumentInternal } from "./schema.js";
 import {
   assertSafeRelativePath,
   byteView,
-  plainRecord,
   validateCssBytes,
   materializeCss,
   validateResourceBytes,
@@ -258,6 +257,12 @@ function requiredResourceBytes(resources: ReadonlyMap<string, Uint8Array>, id: s
 }
 
 const JSON_DOCUMENT_FIELDS = Object.freeze(["meta", "tree", "cssBinding", "state", "bindings", "resources"]);
+function browserPlainRecord(value: unknown, code: string, label: string): Record<string, unknown> {
+  invariant(value && typeof value === "object" && !Array.isArray(value), code, `${label} must be an object.`);
+  const prototype = Object.getPrototypeOf(value);
+  invariant(prototype === Object.prototype || prototype === null, code, `${label} must be a plain object.`);
+  return value as Record<string, unknown>;
+}
 
 async function decodeBrowserJsonTransport(value: DomBytes, limits: DomLimits, signal?: AbortSignal): Promise<DomTransport> {
   throwIfAborted(signal);
@@ -269,7 +274,7 @@ async function decodeBrowserJsonTransport(value: DomBytes, limits: DomLimits, si
 }
 
 function browserDocumentEnvelope(value: unknown): Record<string, unknown> {
-  const document = plainRecord(value, "INVALID_DOCUMENT", "Decoded document");
+  const document = browserPlainRecord(value, "INVALID_DOCUMENT", "Decoded document");
   const allowed = new Set(JSON_DOCUMENT_FIELDS);
   for (const key of Object.keys(document)) invariant(allowed.has(key), "INVALID_DOCUMENT", `Decoded document contains unsupported field ${key}.`);
   return Object.fromEntries(JSON_DOCUMENT_FIELDS.map((name) => [name, document[name]]));

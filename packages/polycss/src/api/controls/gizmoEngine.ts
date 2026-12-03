@@ -410,6 +410,8 @@ export function isRingSpecVisible(
   return show[spec.key as "x" | "y" | "z"];
 }
 
+export type TransformGizmoCache = Map<string, { sig: string; polygons: Polygon[] }>;
+
 export interface BuildTransformGizmoEntriesOptions extends GizmoVisibility {
   mode: GizmoMode;
   polygons: Polygon[];
@@ -418,6 +420,21 @@ export interface BuildTransformGizmoEntriesOptions extends GizmoVisibility {
   rotY: number;
   hoveredKey: string | null;
   draggingKey: string | null;
+  /** Optional per-instance handle cache so unchanged handles keep stable Polygon[] identity across camera ticks. */
+  cache?: TransformGizmoCache;
+}
+
+function cachedHandlePolygons(
+  cache: TransformGizmoCache | undefined,
+  cacheKey: string,
+  sig: string,
+  build: () => Polygon[],
+): Polygon[] {
+  const hit = cache?.get(cacheKey);
+  if (hit && hit.sig === sig) return hit.polygons;
+  const polygons = build();
+  cache?.set(cacheKey, { sig, polygons });
+  return polygons;
 }
 
 export function buildTransformGizmoEntries(
@@ -427,43 +444,45 @@ export function buildTransformGizmoEntries(
   const lengthWorld = shaftLengthCss / SCENE_TILE_SIZE;
 
   if (opts.mode === "translate") {
-    const arrows = ARROW_SPECS.filter((spec) => isArrowSpecVisible(spec, opts)).map(
-      (spec) => ({
+    const arrows = ARROW_SPECS.filter((spec) => isArrowSpecVisible(spec, opts)).map((spec) => {
+      const alpha = gizmoAlphaForKey(spec.key, opts.hoveredKey, opts.draggingKey);
+      const backFacing = isAxisBackFacing(spec.cssAxis, spec.sign, opts.rotX, opts.rotY);
+      const sig = `${lengthWorld}|${alpha}|${backFacing ? 1 : 0}`;
+      return {
         spec,
-        polygons: buildArrowGizmoPolygons(
-          spec,
-          lengthWorld,
-          gizmoAlphaForKey(spec.key, opts.hoveredKey, opts.draggingKey),
-          opts.rotX,
-          opts.rotY,
+        polygons: cachedHandlePolygons(opts.cache, `arrow:${spec.key}`, sig, () =>
+          buildArrowGizmoPolygons(spec, lengthWorld, alpha, opts.rotX, opts.rotY),
         ),
-      }),
-    );
-    const planes = PLANE_SPECS.filter((spec) => isPlaneSpecVisible(spec, opts)).map(
-      (spec) => ({
+      };
+    });
+    const planes = PLANE_SPECS.filter((spec) => isPlaneSpecVisible(spec, opts)).map((spec) => {
+      const alpha = gizmoAlphaForKey(spec.key, opts.hoveredKey, opts.draggingKey);
+      const worldPerp = WORLD_AXIS_FOR_CSS[spec.perpAxis];
+      const worldA = ((worldPerp + 1) % 3) as 0 | 1 | 2;
+      const worldB = ((worldPerp + 2) % 3) as 0 | 1 | 2;
+      const signA = isAxisBackFacing(WORLD_AXIS_FOR_CSS[worldA], 1, opts.rotX, opts.rotY) ? -1 : 1;
+      const signB = isAxisBackFacing(WORLD_AXIS_FOR_CSS[worldB], 1, opts.rotX, opts.rotY) ? -1 : 1;
+      const sig = `${lengthWorld}|${alpha}|${signA}|${signB}`;
+      return {
         spec,
-        polygons: buildPlaneGizmoPolygons(
-          spec,
-          lengthWorld,
-          gizmoAlphaForKey(spec.key, opts.hoveredKey, opts.draggingKey),
-          opts.rotX,
-          opts.rotY,
+        polygons: cachedHandlePolygons(opts.cache, `plane:${spec.key}`, sig, () =>
+          buildPlaneGizmoPolygons(spec, lengthWorld, alpha, opts.rotX, opts.rotY),
         ),
-      }),
-    );
+      };
+    });
     return { shaftLengthCss, arrows, planes, rings: [] };
   }
 
-  const rings = RING_SPECS.filter((spec) => isRingSpecVisible(spec, opts)).map(
-    (spec) => ({
+  const rings = RING_SPECS.filter((spec) => isRingSpecVisible(spec, opts)).map((spec) => {
+    const alpha = gizmoAlphaForKey(spec.key, opts.hoveredKey, opts.draggingKey);
+    const sig = `${shaftLengthCss}|${alpha}`;
+    return {
       spec,
-      polygons: buildRingGizmoPolygons(
-        spec,
-        shaftLengthCss,
-        gizmoAlphaForKey(spec.key, opts.hoveredKey, opts.draggingKey),
+      polygons: cachedHandlePolygons(opts.cache, `ring:${spec.key}`, sig, () =>
+        buildRingGizmoPolygons(spec, shaftLengthCss, alpha),
       ),
-    }),
-  );
+    };
+  });
   return { shaftLengthCss, arrows: [], planes: [], rings };
 }
 
@@ -531,33 +550,36 @@ export function startDeclarativeArrowDrag<
   wrapper: HTMLElement,
   startClientX: number,
   startClientY: number,
-  state: DeclarativeGizmoDragState<TTarget>,
+  getState: () => DeclarativeGizmoDragState<TTarget>,
 ): boolean {
-  const target = state.target;
-  if (!target || !state.enabled) return false;
+  const initial = getState();
+  const target = initial.target;
+  if (!target || !initial.enabled) return false;
   const startPos = (target.getPosition() ?? [0, 0, 0]) as Vec3;
   const started = startAxisDrag({
     cssAxis: spec.cssAxis,
     sign: spec.sign,
-    shaftLengthCss: state.shaftLengthCss,
+    shaftLengthCss: initial.shaftLengthCss,
     wrapper,
     startClientX,
     startClientY,
-    translationSnap: state.translationSnap,
+    translationSnap: initial.translationSnap,
     onAxisDelta: (t, axisVec) => {
       const next: Vec3 = [
         startPos[0] + t * axisVec[0],
         startPos[1] + t * axisVec[1],
         startPos[2] + t * axisVec[2],
       ];
-      state.onObjectChange?.({ object: target, position: next });
-      state.onChange?.();
+      const live = getState();
+      live.onObjectChange?.({ object: target, position: next });
+      live.onChange?.();
     },
-    onMouseDown: state.onMouseDown,
-    onMouseUp: state.onMouseUp,
+    onMouseDown: () => getState().onMouseDown?.(),
+    onMouseUp: () => getState().onMouseUp?.(),
     onDraggingChanged: (d) => {
-      state.onDraggingKeyChange?.(d ? spec.key : null);
-      state.onDraggingChanged?.(d);
+      const live = getState();
+      live.onDraggingKeyChange?.(d ? spec.key : null);
+      live.onDraggingChanged?.(d);
     },
   });
   return started;
@@ -570,33 +592,36 @@ export function startDeclarativePlaneDrag<
   wrapper: HTMLElement,
   startClientX: number,
   startClientY: number,
-  state: DeclarativeGizmoDragState<TTarget>,
+  getState: () => DeclarativeGizmoDragState<TTarget>,
 ): boolean {
-  const target = state.target;
-  if (!target || !state.enabled) return false;
+  const initial = getState();
+  const target = initial.target;
+  if (!target || !initial.enabled) return false;
   const startPos = (target.getPosition() ?? [0, 0, 0]) as Vec3;
   return startPlaneDrag({
     axisA: spec.axisA,
     axisB: spec.axisB,
-    probeDistanceCss: state.shaftLengthCss,
+    probeDistanceCss: initial.shaftLengthCss,
     wrapper,
     startClientX,
     startClientY,
-    translationSnap: state.translationSnap,
+    translationSnap: initial.translationSnap,
     onPlaneDelta: (tA, tB, axisAVec, axisBVec) => {
       const next: Vec3 = [
         startPos[0] + tA * axisAVec[0] + tB * axisBVec[0],
         startPos[1] + tA * axisAVec[1] + tB * axisBVec[1],
         startPos[2] + tA * axisAVec[2] + tB * axisBVec[2],
       ];
-      state.onObjectChange?.({ object: target, position: next });
-      state.onChange?.();
+      const live = getState();
+      live.onObjectChange?.({ object: target, position: next });
+      live.onChange?.();
     },
-    onMouseDown: state.onMouseDown,
-    onMouseUp: state.onMouseUp,
+    onMouseDown: () => getState().onMouseDown?.(),
+    onMouseUp: () => getState().onMouseUp?.(),
     onDraggingChanged: (d) => {
-      state.onDraggingKeyChange?.(d ? spec.key : null);
-      state.onDraggingChanged?.(d);
+      const live = getState();
+      live.onDraggingKeyChange?.(d ? spec.key : null);
+      live.onDraggingChanged?.(d);
     },
   });
 }
@@ -608,10 +633,11 @@ export function startDeclarativeRingDrag<
   wrapper: HTMLElement,
   startClientX: number,
   startClientY: number,
-  state: DeclarativeGizmoDragState<TTarget>,
+  getState: () => DeclarativeGizmoDragState<TTarget>,
 ): void {
-  const target = state.target;
-  if (!target || !state.enabled) return;
+  const initial = getState();
+  const target = initial.target;
+  if (!target || !initial.enabled) return;
   const startRotation = (target.getRotation() ?? [0, 0, 0]) as Vec3;
   const qStart = quatFromEulerXYZ(startRotation);
   const axisVec: Vec3 = [0, 0, 0];
@@ -620,18 +646,20 @@ export function startDeclarativeRingDrag<
     wrapper,
     startClientX,
     startClientY,
-    rotationSnap: state.rotationSnap,
+    rotationSnap: initial.rotationSnap,
     onAngleDelta: (degrees) => {
       const qDelta = quatFromAxisAngle(axisVec, (degrees * Math.PI) / 180);
       const nextRotation = eulerXYZFromQuat(quatMultiply(qDelta, qStart));
-      state.onObjectChange?.({ object: target, rotation: nextRotation });
-      state.onChange?.();
+      const live = getState();
+      live.onObjectChange?.({ object: target, rotation: nextRotation });
+      live.onChange?.();
     },
-    onMouseDown: state.onMouseDown,
-    onMouseUp: state.onMouseUp,
+    onMouseDown: () => getState().onMouseDown?.(),
+    onMouseUp: () => getState().onMouseUp?.(),
     onDraggingChanged: (d) => {
-      state.onDraggingKeyChange?.(d ? spec.key : null);
-      state.onDraggingChanged?.(d);
+      const live = getState();
+      live.onDraggingKeyChange?.(d ? spec.key : null);
+      live.onDraggingChanged?.(d);
     },
     onComplete: () => {
       target.rebakeAtlas();
@@ -674,7 +702,7 @@ export function attachDeclarativeGizmoFallback<
         if (!wrapper) return;
         event.preventDefault();
         event.stopPropagation();
-        startDeclarativePlaneDrag(spec, wrapper, event.clientX, event.clientY, state);
+        startDeclarativePlaneDrag(spec, wrapper, event.clientX, event.clientY, getState);
         return;
       }
       for (const spec of ARROW_SPECS) {
@@ -690,7 +718,7 @@ export function attachDeclarativeGizmoFallback<
         if (!wrapper) return;
         event.preventDefault();
         event.stopPropagation();
-        startDeclarativeArrowDrag(spec, wrapper, event.clientX, event.clientY, state);
+        startDeclarativeArrowDrag(spec, wrapper, event.clientX, event.clientY, getState);
         return;
       }
       return;
@@ -709,7 +737,7 @@ export function attachDeclarativeGizmoFallback<
       if (!wrapper) return;
       event.preventDefault();
       event.stopPropagation();
-      startDeclarativeRingDrag(spec, wrapper, event.clientX, event.clientY, state);
+      startDeclarativeRingDrag(spec, wrapper, event.clientX, event.clientY, getState);
       return;
     }
   };

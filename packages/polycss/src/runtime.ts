@@ -117,6 +117,7 @@ export type {
   GizmoVisibility,
   PlaneDragParams,
   RingDragParams,
+  TransformGizmoCache,
   TransformGizmoEntries,
 } from "./api/controls/gizmoEngine";
 
@@ -235,10 +236,12 @@ export type {
   PolyTextureRenderStats,
 } from "./render/renderStats";
 
-export {
-  removeInlineStyleProperty,
-  setInlineStyleProperty,
-} from "./render/atlas/paintDefaults";
+/**
+ * @internal Adapter-plumbing exports below are consumed by the lockstep
+ * `@layoutit/polycss-react` and `@layoutit/polycss-vue` packages and are not
+ * part of the public semver-stable imperative API surface.
+ */
+export { setInlineStyleProperty } from "./render/atlas/paintDefaults";
 
 // ── Style injection ───────────────────────────────────────────────
 export { injectPolyBaseStyles } from "./styles/styles";

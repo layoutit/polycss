@@ -7,8 +7,8 @@ import type {
 import type {
   PolyMeshHandle as VanillaPolyMeshHandle,
 } from "@layoutit/polycss";
-import { exportPolySceneSnapshot, optimizeAnimatedMeshPolygons, parsePureColor } from "@layoutit/polycss";
-import { normalizeSolidColorKey as inspectorColorKey, screenToWorldOnSphere } from "@layoutit/polycss-core";
+import { exportPolySceneSnapshot, normalizeSolidColorKey as inspectorColorKey, optimizeAnimatedMeshPolygons, parsePureColor } from "@layoutit/polycss";
+import { screenToWorldOnSphere } from "@layoutit/polycss-core";
 import type { InspectorColorGroup, InspectorMesh } from "../Inspector";
 import { VanillaScene, type VanillaSceneTransientHandle } from "../VanillaScene";
 import { ReactScene } from "../ReactScene";

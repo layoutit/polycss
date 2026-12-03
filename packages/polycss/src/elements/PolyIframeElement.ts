@@ -25,8 +25,6 @@ import type { Vec3 } from "@layoutit/polycss-core";
 import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
 
-export { buildPolyIframeTransform as buildIframeTransform };
-
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
     ? HTMLElement

@@ -30,6 +30,7 @@ import {
   type GizmoMode,
   type GizmoPlaneSpec,
   type GizmoRingSpec,
+  type TransformGizmoCache,
 } from "@layoutit/polycss/runtime";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshHandle, PolyPointerEvent } from "../scene/events";
@@ -100,6 +101,7 @@ export const PolyTransformControls = defineComponent({
   setup(props, { emit }) {
     const hoveredKey = ref<string | null>(null);
     const draggingKey = ref<string | null>(null);
+    const gizmoCache: TransformGizmoCache = new Map();
     const target = computed(() => resolveObject(props.object));
 
     // Re-evaluate once after mount so ref-based `object` props resolve.
@@ -127,6 +129,7 @@ export const PolyTransformControls = defineComponent({
         rotY: s?.rotY ?? 45,
         hoveredKey: hoveredKey.value,
         draggingKey: draggingKey.value,
+        cache: gizmoCache,
       });
     });
 
@@ -192,7 +195,7 @@ export const PolyTransformControls = defineComponent({
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
-            getDragState(),
+            getDragState,
           );
         });
     }
@@ -205,7 +208,7 @@ export const PolyTransformControls = defineComponent({
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
-            getDragState(),
+            getDragState,
           );
         });
     }
@@ -218,7 +221,7 @@ export const PolyTransformControls = defineComponent({
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
-            getDragState(),
+            getDragState,
           );
         });
     }

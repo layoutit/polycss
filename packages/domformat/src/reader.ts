@@ -5,7 +5,7 @@ import { decodeJson, deepFreezeJson } from "./canonical-json.js";
 import { errorCode, errorName, fail, invariant } from "./errors.js";
 import { readCappedFile } from "./file-io.js";
 import { sha256Hex } from "./hash.js";
-import { assertSafeRelativePath, byteView, plainRecord, validateCssBytes, validateResourceBytes } from "./resources.js";
+import { assertSafeRelativePath, byteView, validateCssBytes, validateResourceBytes } from "./resources.js";
 import { validateDocumentInternal } from "./schema.js";
 import { preparedVariantClassTokens } from "./variant-effects.js";
 import { assertRealDescendantComponents, assertRealDirectory } from "./path-security.js";
@@ -17,6 +17,13 @@ import type { DomBytes, DomDocument, DomReadFileOptions, DomReadOptions, DomRead
 const DOCUMENT_FIELDS = Object.freeze(["meta", "tree", "cssBinding", "state", "bindings", "resources"]);
 function inside(base: string, target: string): boolean {
   return target === base || target.startsWith(`${base}${sep}`);
+}
+
+function plainRecord(value: unknown, code: string, label: string): Record<string, unknown> {
+  invariant(value && typeof value === "object" && !Array.isArray(value), code, `${label} must be an object.`);
+  const prototype = Object.getPrototypeOf(value);
+  invariant(prototype === Object.prototype || prototype === null, code, `${label} must be a plain object.`);
+  return value as Record<string, unknown>;
 }
 
 function inputBytes(value: unknown): Uint8Array {

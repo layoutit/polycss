@@ -56,10 +56,7 @@ export function createSelectionController<TMesh>(
 
   function add(mesh: TMesh): void {
     if (options.getMultiple()) {
-      if (selected.includes(mesh)) {
-        commit(selected);
-        return;
-      }
+      if (selected.includes(mesh)) return;
       commit([...selected, mesh]);
     } else {
       commit([mesh]);

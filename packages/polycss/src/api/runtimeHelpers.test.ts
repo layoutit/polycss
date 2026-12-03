@@ -11,6 +11,7 @@ import {
   startDeclarativeRingDrag,
   type DeclarativeGizmoDragState,
   type DeclarativeGizmoTarget,
+  type TransformGizmoCache,
 } from "./controls/gizmoEngine";
 import { createSelectionController } from "./controls/selectionEngine";
 import {
@@ -414,20 +415,20 @@ describe("gizmoEngine declarative helpers & selectionEngine", () => {
     };
 
     withFakeLayout(2, () => {
-      startDeclarativeArrowDrag(tEntries.arrows[0]!.spec, wrapper, 0, 0, state);
+      startDeclarativeArrowDrag(tEntries.arrows[0]!.spec, wrapper, 0, 0, () => state);
       window.dispatchEvent(new PointerEvent("pointermove", { clientX: 10, clientY: 0 }));
       window.dispatchEvent(new PointerEvent("pointerup"));
       expect(onObjectChange).toHaveBeenCalledWith({ object: target, position: [15, 20, 30] });
 
-      startDeclarativePlaneDrag(tEntries.planes[0]!.spec, wrapper, 0, 0, state);
+      startDeclarativePlaneDrag(tEntries.planes[0]!.spec, wrapper, 0, 0, () => state);
       window.dispatchEvent(new PointerEvent("pointermove", { clientX: 8, clientY: 6 }));
       window.dispatchEvent(new PointerEvent("pointerup"));
       expect(onObjectChange).toHaveBeenLastCalledWith({ object: target, position: [14, 23, 30] });
 
-      startDeclarativeRingDrag(rEntries.rings[0]!.spec, wrapper, 100, 0, {
+      startDeclarativeRingDrag(rEntries.rings[0]!.spec, wrapper, 100, 0, () => ({
         ...state,
         mode: "rotate",
-      });
+      }));
       window.dispatchEvent(new PointerEvent("pointermove", { clientX: 0, clientY: 100 }));
       window.dispatchEvent(new PointerEvent("pointerup"));
       expect(rebakeAtlas).toHaveBeenCalledOnce();
@@ -439,6 +440,91 @@ describe("gizmoEngine declarative helpers & selectionEngine", () => {
       window.dispatchEvent(new PointerEvent("pointerup"));
     });
     detach();
+  });
+
+  it("caches per-handle gizmo polygons across intra-quadrant camera ticks and single-handle hover", () => {
+    const cache: TransformGizmoCache = new Map();
+    const t1 = buildTransformGizmoEntries({
+      mode: "translate",
+      polygons: [QUAD],
+      size: 1,
+      showX: true,
+      showY: true,
+      showZ: true,
+      rotX: 60,
+      rotY: 40,
+      hoveredKey: null,
+      draggingKey: null,
+      cache,
+    });
+    const t2 = buildTransformGizmoEntries({
+      mode: "translate",
+      polygons: [QUAD],
+      size: 1,
+      showX: true,
+      showY: true,
+      showZ: true,
+      rotX: 62,
+      rotY: 42,
+      hoveredKey: null,
+      draggingKey: null,
+      cache,
+    });
+    expect(t2.arrows.map((a) => a.polygons)).toEqual(t1.arrows.map((a) => a.polygons));
+    for (let i = 0; i < t1.arrows.length; i++) {
+      expect(t2.arrows[i]!.polygons).toBe(t1.arrows[i]!.polygons);
+    }
+    for (let i = 0; i < t1.planes.length; i++) {
+      expect(t2.planes[i]!.polygons).toBe(t1.planes[i]!.polygons);
+    }
+
+    const tHover = buildTransformGizmoEntries({
+      mode: "translate",
+      polygons: [QUAD],
+      size: 1,
+      showX: true,
+      showY: true,
+      showZ: true,
+      rotX: 62,
+      rotY: 42,
+      hoveredKey: t1.arrows[0]!.spec.key,
+      draggingKey: null,
+      cache,
+    });
+    expect(tHover.arrows[0]!.polygons).not.toBe(t2.arrows[0]!.polygons);
+    for (let i = 1; i < t2.arrows.length; i++) {
+      expect(tHover.arrows[i]!.polygons).toBe(t2.arrows[i]!.polygons);
+    }
+
+    const r1 = buildTransformGizmoEntries({
+      mode: "rotate",
+      polygons: [QUAD],
+      size: 1,
+      showX: true,
+      showY: true,
+      showZ: true,
+      rotX: 10,
+      rotY: 20,
+      hoveredKey: null,
+      draggingKey: null,
+      cache,
+    });
+    const r2 = buildTransformGizmoEntries({
+      mode: "rotate",
+      polygons: [QUAD],
+      size: 1,
+      showX: true,
+      showY: true,
+      showZ: true,
+      rotX: 85,
+      rotY: 210,
+      hoveredKey: null,
+      draggingKey: null,
+      cache,
+    });
+    for (let i = 0; i < r1.rings.length; i++) {
+      expect(r2.rings[i]!.polygons).toBe(r1.rings[i]!.polygons);
+    }
   });
 
   it("manages selection add/remove/toggle/clear and click delegation", () => {
@@ -454,7 +540,9 @@ describe("gizmoEngine declarative helpers & selectionEngine", () => {
     });
     ctrl.add("a");
     ctrl.add("a");
+    expect(onChange).toHaveBeenCalledTimes(1);
     ctrl.add("b");
+    expect(onChange).toHaveBeenCalledTimes(2);
     expect(ctrl.has("a")).toBe(true);
     ctrl.remove("missing");
     ctrl.remove("a");

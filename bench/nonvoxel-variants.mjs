@@ -241,6 +241,14 @@ export const NONVOXEL_VARIANTS = [
   },
 ];
 
+export function knownNonVoxelVariantIds() {
+  return NONVOXEL_VARIANTS.map((variant) => variant.id);
+}
+
 export function getNonVoxelVariant(id) {
   return NONVOXEL_VARIANTS.find((variant) => variant.id === id);
+}
+
+export function getNonVoxelVariantParams(id) {
+  return getNonVoxelVariant(id)?.params;
 }

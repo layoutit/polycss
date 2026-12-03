@@ -69,7 +69,7 @@ export const PolySelect = defineComponent({
       getMultiple: () => props.multiple,
       getClearOnMiss: () => props.clearOnMiss,
       getFilter: () => props.filter,
-      shouldIgnoreTarget: (target) => Boolean(target?.closest("[data-poly-transform-controls]")),
+      shouldIgnoreTarget: (target) => Boolean(target?.closest?.("[data-poly-transform-controls]")),
       resolveTarget: (target, clientX, clientY) =>
         findPolyMeshHandle(target) ??
         findMeshUnderPointShared(

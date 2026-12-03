@@ -584,3 +584,8 @@ test("IR conformance: */three Y-up camera + mesh transform produces identical le
   assert.deepEqual(irR.leafSigs, irV.leafSigs);
   assert.deepEqual(irU.leafSigs, irV.leafSigs);
 });
+
+test("dist/index.js retains every @layoutit/polycss-core re-export under chunk splitting", () => {
+  const missing = Object.keys(core).filter((name) => !(name in vanilla));
+  assert.deepEqual(missing, [], `Missing @layoutit/polycss-core re-exports in dist/index.js: ${missing.join(", ")}`);
+});

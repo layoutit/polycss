@@ -5,8 +5,8 @@
  * disconnect.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { BASE_TILE } from "@layoutit/polycss-core";
-import { PolyIframeElement, buildIframeTransform } from "./PolyIframeElement";
+import { BASE_TILE, buildPolyIframeTransform as buildIframeTransform } from "@layoutit/polycss-core";
+import { PolyIframeElement } from "./PolyIframeElement";
 import { PolySceneElement } from "./PolySceneElement";
 
 beforeAll(() => {

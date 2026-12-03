@@ -106,7 +106,7 @@ export function PolySelect({
       remove: controller.remove,
       toggle: controller.toggle,
       clear: controller.clear,
-      has: (h) => selected.includes(h),
+      has: controller.has,
     }),
     [selected, controller],
   );

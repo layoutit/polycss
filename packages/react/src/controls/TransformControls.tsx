@@ -26,6 +26,7 @@ import {
   type GizmoMode,
   type GizmoPlaneSpec,
   type GizmoRingSpec,
+  type TransformGizmoCache,
 } from "@layoutit/polycss/runtime";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshHandle, PolyPointerEvent } from "../scene/events";
@@ -123,6 +124,7 @@ export function PolyTransformControls({
 
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const gizmoCacheRef = useRef<TransformGizmoCache>(new Map());
 
   const dragStateRef = useRef<DeclarativeGizmoDragState<PolyMeshHandle>>({
     target: null,
@@ -159,6 +161,7 @@ export function PolyTransformControls({
             rotY,
             hoveredKey,
             draggingKey,
+            cache: gizmoCacheRef.current,
           })
         : null,
     [target, mode, polygons, size, showX, showY, showZ, rotX, rotY, hoveredKey, draggingKey],
@@ -210,6 +213,8 @@ export function PolyTransformControls({
     run(wrapper);
   };
 
+  const getDragState = () => dragStateRef.current;
+
   const handleArrowDown = (spec: GizmoArrowSpec) => (e: PolyPointerEvent<PointerEvent>) =>
     startFromMeshEvent(e, (wrapper) => {
       startDeclarativeArrowDrag(
@@ -217,7 +222,7 @@ export function PolyTransformControls({
         wrapper,
         e.nativeEvent.clientX,
         e.nativeEvent.clientY,
-        dragStateRef.current,
+        getDragState,
       );
     });
 
@@ -228,7 +233,7 @@ export function PolyTransformControls({
         wrapper,
         e.nativeEvent.clientX,
         e.nativeEvent.clientY,
-        dragStateRef.current,
+        getDragState,
       );
     });
 
@@ -239,7 +244,7 @@ export function PolyTransformControls({
         wrapper,
         e.nativeEvent.clientX,
         e.nativeEvent.clientY,
-        dragStateRef.current,
+        getDragState,
       );
     });
 

@@ -1,4 +1,4 @@
-import { signedArea2D as loopArea2D } from "@layoutit/polycss-core";
+import { signedArea2D as loopArea2D } from "@layoutit/polycss";
 import { type Polygon, type Vec3 } from "@layoutit/polycss-react";
 import { solidColorToHex } from "../GalleryWorkbench/helpers/debugPrecision";
 

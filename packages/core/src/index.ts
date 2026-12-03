@@ -53,7 +53,6 @@ export type {
 
 // ── Rotation math ────────────────────────────────────────────────
 export { rotateVec3, inverseRotateVec3, rotateVec3InWrapperCssFrame } from "./math/rotation";
-export { transformPointMat4 } from "./math/vec3";
 export {
   quatFromAxisAngle,
   quatFromEulerXYZ,

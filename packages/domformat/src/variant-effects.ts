@@ -1,5 +1,5 @@
 import { invariant } from "./errors.js";
-import type { DomDocument, DomState } from "./public-types.js";
+import type { DomBindings, DomDocument, DomState } from "./public-types.js";
 
 export const DOMFORMAT_NODE_ATTRIBUTE = "data-domformat-node";
 export const NO_VARIANT_EFFECT_TARGET = 0xffff;
@@ -65,4 +65,9 @@ export function materializeVariantEffectsCss(document: DomDocument, scope: strin
     rules.push(`${scope} ${targetSelector}{${declarations.join(";")}}`);
   }
   return rules.join("\n");
+}
+
+export function variantBindingTargets(bindings: DomBindings): VariantTargetsWithEffects | null {
+  const binding = bindings.channels.find((entry) => entry.interpreter === "polycss-variants@0" || entry.interpreter === "polycss-paged-variants@0");
+  return binding ? binding.targets as unknown as VariantTargetsWithEffects : null;
 }
