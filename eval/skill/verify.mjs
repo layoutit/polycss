@@ -12,26 +12,16 @@
  * zero no matter how confident the explanation was.
  */
 import { build } from "esbuild";
-import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
 
-import { findCachedExecutable } from "../../bench/browser-discovery.mjs";
-import { chromiumArgsWithGpuDefault } from "../../bench/chromium-defaults.mjs";
+import { launchBrowser } from "../../bench/browser-discovery.mjs";
+import { startStaticServer } from "../../bench/http-server.mjs";
 import { TRACKS } from "./tracks.mjs";
 
 const here = resolve(fileURLToPath(import.meta.url), "..");
-
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-};
 
 /** Each track brings its own aliases: workspace SOURCE for PolyCSS, the
  *  workspace copy of three for the control. */
@@ -58,40 +48,6 @@ export async function bundleScene(entry, outfile, alias = TRACKS.polycss.alias) 
     });
     return { ok: false, error: messages.join("; ") || String(error.message ?? error) };
   }
-}
-
-/**
- * Serve the harness page and the built bundles. A local server (rather than
- * file://) is required because Chromium refuses ES module imports over file://.
- */
-async function serve(roots) {
-  const server = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    for (const [prefix, dir] of Object.entries(roots)) {
-      if (!path.startsWith(prefix)) continue;
-      const rel = path.slice(prefix.length).replace(/^\/+/, "");
-      // Contain reads to the mounted directory — the file name comes from a
-      // request, and these bundles sit next to the rest of the repo.
-      const target = resolve(dir, rel);
-      if (target !== resolve(dir) && !target.startsWith(resolve(dir) + "/")) break;
-      try {
-        const body = await readFile(target);
-        res.writeHead(200, { "content-type": MIME[extname(target)] ?? "application/octet-stream" });
-        res.end(body);
-        return;
-      } catch {
-        break;
-      }
-    }
-    res.writeHead(404).end("not found");
-  });
-
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address();
-  return {
-    origin: `http://127.0.0.1:${port}`,
-    close: () => new Promise((done) => server.close(done)),
-  };
 }
 
 /**
@@ -146,16 +102,16 @@ export async function verifyCandidates(candidates, { headed = false, settleMs } 
     built.push({ ...candidate, outfile, build: result });
   }
 
-  const server = await serve({
-    "/harness": join(here, "harness"),
-    "/bundles": bundleDir,
+  const server = await startStaticServer({
+    mounts: {
+      "/harness": join(here, "harness"),
+      "/bundles": bundleDir,
+    },
   });
 
-  const executablePath = await findCachedExecutable("chromium", { headed });
-  const browser = await chromium.launch({
-    headless: !headed,
-    ...(executablePath ? { executablePath } : {}),
-    args: chromiumArgsWithGpuDefault(process.env.CI === "true" ? ["--no-sandbox"] : []),
+  const browser = await launchBrowser("chromium", {
+    headed,
+    noSandbox: process.env.CI === "true",
   });
 
   try {

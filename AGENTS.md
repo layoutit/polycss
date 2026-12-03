@@ -74,7 +74,7 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
 
 ## Tests, visual gates & build
 
-- **One-command local preflight:** `pnpm verify` runs `check:guards`, `test`, `build:packages`, `typecheck`, `check:ir`, `check:packs`, `bench:build`, and `examples/*` builds. `pnpm test:coverage` runs coverage across all 8 workspace packages (7 with enforced thresholds).
+- **One-command local preflight:** `pnpm verify` runs `check:guards`, `test`, `build:packages`, `typecheck`, `check:ir`, `check:packs`, `bench:build`, and `examples/*` builds. `pnpm test:coverage` enforces coverage thresholds across all 8 workspace packages.
 - **`pnpm test && pnpm build` is mandatory** before opening a PR (Vitest does not catch `tsup`/DTS declaration errors). Never delete or weaken tests to pass a refactor.
 - **Renderer changes require fail-closed `pixelmatch` static + 360° video triptych gates** via `bench/visual-gate.mjs` (`pixelmatch` + `pngjs` in Node):
   - `pnpm bench:gate:parity` — HEAD internal equivalence (4-way renderer parity across vanilla/html/react/vue, strategy parity vs `all-s`, dynamic vs baked, shadows, translucent faces, plus fail-closed `renderStats` tag-shift checks) with zero static PNG baselines.

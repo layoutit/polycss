@@ -24,19 +24,8 @@ jobs:
           # it runs with --require-base, so a shallow clone fails the job.
           fetch-depth: 0
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-        with:
-          version: 10.32.1
-
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Run repo guards
         run: pnpm check:guards
@@ -93,29 +82,16 @@ jobs:
         run: |
           BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
-          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/react packages/vue bench website/public/gallery package.json pnpm-lock.yaml .github/workflows/ci.yml)"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/react packages/vue bench website/public/gallery package.json pnpm-lock.yaml .github/workflows/ci.yml .github/actions/setup-workspace)"
           if [ -n "$CHANGED" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Set up pnpm
+      - name: Setup workspace
         if: steps.changes.outputs.run == 'true'
-        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-        with:
-          version: 10.32.1
-
-      - name: Set up Node
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        if: steps.changes.outputs.run == 'true'
-        run: pnpm install --frozen-lockfile
+        uses: ./.github/actions/setup-workspace
 
       - name: Install pinned Playwright Chromium and Firefox
         if: steps.changes.outputs.run == 'true'
@@ -157,29 +133,16 @@ jobs:
             exit 0
           fi
           BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
-          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/domformat pnpm-lock.yaml .github/workflows/ci.yml)"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/domformat pnpm-lock.yaml .github/workflows/ci.yml .github/actions/setup-workspace)"
           if [ -n "$CHANGED" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Set up pnpm
+      - name: Setup workspace
         if: steps.changes.outputs.run == 'true'
-        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-        with:
-          version: 10.32.1
-
-      - name: Set up Node
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        if: steps.changes.outputs.run == 'true'
-        run: pnpm install --frozen-lockfile
+        uses: ./.github/actions/setup-workspace
 
       - name: Install pinned Playwright Chromium
         if: steps.changes.outputs.run == 'true'
@@ -220,29 +183,16 @@ jobs:
             exit 0
           fi
           BASE_SHA="$(git rev-parse --verify -q HEAD^2 >/dev/null && git rev-parse HEAD^1 || echo "${{ github.event.pull_request.base.sha }}")"
-          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/domformat website pnpm-lock.yaml .github/workflows/ci.yml)"
+          CHANGED="$(git diff --name-only "$BASE_SHA...HEAD" -- packages/core packages/polycss packages/domformat website pnpm-lock.yaml .github/workflows/ci.yml .github/actions/setup-workspace)"
           if [ -n "$CHANGED" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Set up pnpm
+      - name: Setup workspace
         if: steps.changes.outputs.run == 'true'
-        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
-        with:
-          version: 10.32.1
-
-      - name: Set up Node
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        if: steps.changes.outputs.run == 'true'
-        run: pnpm install --frozen-lockfile
+        uses: ./.github/actions/setup-workspace
 
       - name: Install pinned Playwright Chromium
         if: steps.changes.outputs.run == 'true'

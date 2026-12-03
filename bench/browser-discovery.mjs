@@ -16,6 +16,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { chromiumArgsWithGpuDefault } from "./chromium-defaults.mjs";
 
 let cachedPw = null;
 
@@ -114,6 +115,36 @@ export async function findCachedExecutable(engine, { headed = false, pw: pwArg }
   }
 
   return undefined;
+}
+
+export async function launchBrowser(
+  engine,
+  {
+    headed = false,
+    executablePath: explicitExecutable,
+    softwareBackend = false,
+    noSandbox = false,
+    extraArgs = [],
+    timeout = 30000,
+    pw: pwArg,
+  } = {},
+) {
+  const pw = pwArg ?? (await loadPlaywright());
+  const executablePath = explicitExecutable || (await findCachedExecutable(engine, { headed, pw }));
+  const common = {
+    headless: !headed,
+    timeout,
+    ...(executablePath ? { executablePath } : {}),
+  };
+  if (engine === "chromium") {
+    const args = chromiumArgsWithGpuDefault(
+      [...extraArgs, ...(noSandbox ? ["--no-sandbox", "--disable-setuid-sandbox"] : [])],
+      { softwareBackend },
+    );
+    return pw.chromium.launch({ ...common, args });
+  }
+  if (engine === "webkit") return pw.webkit.launch(common);
+  return pw.firefox.launch(common);
 }
 
 export function findFfmpeg() {

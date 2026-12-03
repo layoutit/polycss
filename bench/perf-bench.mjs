@@ -21,12 +21,9 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname } from "node:path";
 import { chromiumArgsWithGpuDefault } from "./chromium-defaults.mjs";
-import { findCachedExecutable } from "./browser-discovery.mjs";
+import { findCachedExecutable, launchBrowser } from "./browser-discovery.mjs";
+import { startStaticServer } from "./http-server.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -99,55 +96,12 @@ const SCENARIOS = RENDERERS.flatMap((renderer) =>
     .map((s) => ({ ...s, renderer, key: `${renderer}.${s.key}` })),
 );
 
-// ── tiny static server (mirrors scripts/perf-serve.mjs but on
-//    ephemeral port, awaitable, awaitable shutdown) ─────────────────────
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js":   "application/javascript; charset=utf-8",
-  ".mjs":  "application/javascript; charset=utf-8",
-  ".css":  "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".obj":  "text/plain; charset=utf-8",
-  ".mtl":  "text/plain; charset=utf-8",
-  ".png":  "image/png",
-  ".jpg":  "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gltf": "application/json; charset=utf-8",
-  ".glb":  "model/gltf-binary",
-};
-
 function startServer() {
-  return new Promise((resolveStart, rejectStart) => {
-    const server = createServer(async (req, res) => {
-      try {
-        const u = new URL(req.url, `http://localhost`);
-        const safe = u.pathname.replace(/\/+/g, "/");
-        if (safe.includes("..")) { res.writeHead(403); return res.end(); }
-        let abs;
-        if (safe === "/" || safe === "") abs = resolve(benchDir, "perf.html");
-        else if (safe.startsWith("/gallery/")) abs = resolve(galleryDir, safe.slice("/gallery/".length));
-        else abs = resolve(benchDir, safe.slice(1));
-        const data = await readFile(abs);
-        res.writeHead(200, {
-          "Content-Type": MIME[extname(abs).toLowerCase()] || "application/octet-stream",
-          "Cache-Control": "no-store",
-        });
-        res.end(data);
-      } catch (err) {
-        res.writeHead(404);
-        res.end(String(err?.message ?? err));
-      }
-    });
-    server.on("error", rejectStart);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      resolveStart({ server, port: typeof addr === "object" ? addr.port : 0 });
-    });
+  return startStaticServer({
+    rootDir: benchDir,
+    defaultFile: "perf-vanilla.html",
+    mounts: { "/gallery": galleryDir },
   });
-}
-
-function stopServer(server) {
-  return new Promise((res) => server.close(() => res()));
 }
 
 // ── stats helpers ──────────────────────────────────────────────────────
@@ -315,9 +269,15 @@ async function stopTrace(cdp, events) {
 // browser per scenario adds ~1–2 s per scenario but eliminates false-zero
 // sample counts (the bug that appeared as the H32 "auto-mode race").
 async function runScenario(port, scenario) {
-  const launchOptions = { headless: !HEADED, args: CHROMIUM_ARGS };
-  if (BROWSER_EXECUTABLE) launchOptions.executablePath = BROWSER_EXECUTABLE;
-  const browser = await chromium.launch(launchOptions);
+  const browser = await launchBrowser("chromium", {
+    headed: HEADED,
+    executablePath: BROWSER_EXECUTABLE,
+    softwareBackend: SOFTWARE_BACKEND,
+    extraArgs: [
+      ...optAll("chromium-arg"),
+      ...optAll("chromium-args").flatMap((value) => value.split(/\s+/).filter(Boolean)),
+    ],
+  });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
@@ -379,7 +339,7 @@ async function runScenario(port, scenario) {
   if (SCENARIO_FILTER.size > 0) console.log(`[bench] scenarios=${[...SCENARIO_FILTER].join(",")}`);
   if (TRACE) console.log("[bench] trace=on");
 
-  const { server, port } = await startServer();
+  const { close, port } = await startServer();
   console.log(`[bench] server :${port}`);
 
   try {
@@ -448,7 +408,7 @@ async function runScenario(port, scenario) {
     }
     console.log(JSON.stringify(out, null, 2));
   } finally {
-    await stopServer(server);
+    await close();
   }
 })().catch((err) => {
   console.error(err);

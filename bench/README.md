@@ -1,8 +1,8 @@
 # PolyCSS Bench & Visual Gates
 
-Browser harnesses, visual regression gates, IR conformance checks, and geometry benchmarks.
+Browser harnesses, visual regression gates, IR conformance checks, and FPS profiling.
 
-## Primary commands
+## Commands
 
 - `pnpm bench:build` — bundle the 5 browser entries (`polycss`, `polycss-elements`, `polycss-render-stats`, `polycss-react`, `polycss-vue`) into `bench/.generated/`.
 - `pnpm bench:gate:parity` — HEAD internal equivalence across vanilla, HTML elements, React, and Vue (`pixelmatch`, zero committed baselines).
@@ -12,18 +12,6 @@ Browser harnesses, visual regression gates, IR conformance checks, and geometry 
 - `pnpm bench:gate:video -- --base-ref main` — 360° frame-locked motion triptych MP4 gate.
 - `pnpm check:ir` — zero-browser cross-renderer DOM/CSS IR conformance (`bench/renderer-ir-conformance.test.mjs`).
 - `pnpm bench:serve` / `pnpm bench:perf` — local bench server (`:4400`) and FPS/frame-time benchmark (`bench/perf-*.html`).
+- `pnpm bench:trace` — Chrome performance tracing (`bench/nonvoxel-vanilla.html` + `bench/nonvoxel-variants.mjs`).
 
-## Standalone corpus & micro-benchmarks
-
-Run directly with `node` (build `@layoutit/polycss-core` first when needed):
-
-- `bench/gltf-simplifier-corpus-bench.mjs`
-- `bench/lossy-optimizer-bench.mjs` and `bench/lossy-corpus-bench.mjs`
-- `bench/minecraft-movement-bench.mjs`
-- `bench/nonvoxel-rotation-bench.mjs`
-- `bench/seam-gap-bench.mjs`
-- `bench/shadow-timing-bench.mjs`
-- `bench/stl-corpus-sanity.mjs`
-- `bench/vox-import-bench.mjs`
-
-Investigation notes live in `bench/notes/`.
+Shadow design notes cited by `packages/core/src/shadow/` live in `bench/notes/`.
