@@ -65,14 +65,10 @@ const NO_NODE_BUILTINS = new Set(["core", "polycss", "react", "vue", "fonts"]);
 const MORPH_NODE_PREFIX = `src${sep}prepare${sep}`;
 
 /**
- * Known deep-src imports that are accepted for now. Keep this list SHORT and
- * annotated; every entry is debt.
+ * Known deep-src imports that are accepted for now. Keep this list empty;
+ * every entry is debt.
  */
-export const DEEP_IMPORT_ALLOWLIST = new Set([
-  // bench/ is not a workspace member, and the atlas emit surface it measures
-  // is intentionally not public API. Tracked as F1 in the architecture notes.
-  "bench/entries/atlasBackground.ts",
-]);
+export const DEEP_IMPORT_ALLOWLIST = new Set();
 
 const SOURCE_RE = /\.(ts|tsx|mts|cts|mjs|cjs|js)$/;
 
