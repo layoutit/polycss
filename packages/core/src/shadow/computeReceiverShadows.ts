@@ -342,6 +342,22 @@ export interface ReceiverShadowFaceSpec<T = unknown> {
  * actually changes. Light direction is NOT a bust key (silhouette
  * adjacency is per-mesh, facing is per-frame).
  */
+function transformCasterVertices(
+  vertices: readonly Vec3[],
+  position: Vec3,
+  worldCss: (vert: Vec3, pos: Vec3) => Vec3,
+  rotation: Vec3 | null | undefined,
+  cssPivot: Vec3 | null,
+): Vec3[] {
+  const wv = vertices.map((vert) => worldCss(vert, position));
+  if (!cssPivot || !rotation) return wv;
+  return wv.map((w) => {
+    const local: Vec3 = [w[0] - cssPivot[0], w[1] - cssPivot[1], w[2] - cssPivot[2]];
+    const r = rotateVec3InWrapperCssFrame(local, rotation);
+    return [r[0] + cssPivot[0], r[1] + cssPivot[1], r[2] + cssPivot[2]];
+  });
+}
+
 export function prepareCasterEdgeOwners(
   polygons: readonly Polygon[],
   position: Vec3,
@@ -354,15 +370,7 @@ export function prepareCasterEdgeOwners(
   // Lightweight stub list — buildEdgeOwners only reads `.vertices`.
   const worldPolys: Polygon[] = polygons.map((p) => {
     if (!p) return { vertices: [], color: "" };
-    let wv = p.vertices.map((vert) => worldCss(vert, position));
-    if (hasRotation && cssPivot && rotation) {
-      wv = wv.map((w) => {
-        const local: Vec3 = [w[0] - cssPivot[0], w[1] - cssPivot[1], w[2] - cssPivot[2]];
-        const r = rotateVec3InWrapperCssFrame(local, rotation);
-        return [r[0] + cssPivot[0], r[1] + cssPivot[1], r[2] + cssPivot[2]];
-      });
-    }
-    return { vertices: wv, color: "" };
+    return { vertices: transformCasterVertices(p.vertices, position, worldCss, rotation, cssPivot), color: "" };
   });
   return buildEdgeOwnersHelper(worldPolys);
 }
@@ -394,14 +402,7 @@ export function prepareCasterPolyItems(
     if (!includePolygonIndex(i)) continue;
     const polygon = polygons[i];
     if (!polygon) continue;
-    let wv = polygon.vertices.map((vert) => worldCss(vert, position));
-    if (hasRotation && cssPivot && rotation) {
-      wv = wv.map((w) => {
-        const local: Vec3 = [w[0] - cssPivot[0], w[1] - cssPivot[1], w[2] - cssPivot[2]];
-        const r = rotateVec3InWrapperCssFrame(local, rotation);
-        return [r[0] + cssPivot[0], r[1] + cssPivot[1], r[2] + cssPivot[2]];
-      });
-    }
+    const wv = transformCasterVertices(polygon.vertices, position, worldCss, rotation, cssPivot);
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (const w of wv) {

@@ -1,3 +1,4 @@
+import { signedArea2D as loopArea2D } from "@layoutit/polycss-core";
 import { type Polygon, type Vec3 } from "@layoutit/polycss-react";
 import { solidColorToHex } from "../GalleryWorkbench/helpers/debugPrecision";
 
@@ -608,16 +609,6 @@ function uniqueNumbers(values: number[], tolerance: number): number[] {
 
 function distance2D(a: Point2, b: Point2): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
-}
-
-function loopArea2D(points: Point2[]): number {
-  let area = 0;
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    area += a[0] * b[1] - a[1] * b[0];
-  }
-  return area / 2;
 }
 
 function totalComponentArea(components: InteriorShellComponent[]): number {

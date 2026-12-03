@@ -2,6 +2,7 @@ import {
   colorDistance,
   hsvFromColor,
   hueDistance,
+  normalizeSolidColorKey as colorKey,
   parsePureColor,
 } from "../color/color";
 import { optimizeParseMeshPolygons } from "../merge/optimizePolygons";
@@ -43,14 +44,6 @@ function hasTexturePaint(polygon: Polygon): boolean {
     polygon.uvs?.length ||
     polygon.textureTriangles?.length
   );
-}
-
-function colorKey(color: string): string {
-  const parsed = parsePureColor(color);
-  if (!parsed || parsed.alpha < 1) return color.trim().toLowerCase();
-  return `#${parsed.rgb
-    .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0"))
-    .join("")}`;
 }
 
 function parseRgbColor(color: string): RgbColor | null {

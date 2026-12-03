@@ -131,9 +131,11 @@ export type {
 } from "./api/meshHitTest";
 
 export {
+  adaptFallbackCamera,
   applyCameraTransformDirect,
   bindCameraStoreSync,
   createLiveRuntimeCamera,
+  observeViewportHeight,
   writeCameraSnapshotAttrs,
 } from "./api/cameraSnapshotAttrs";
 export type {
@@ -232,6 +234,11 @@ export type {
   PolyTextureReadiness,
   PolyTextureRenderStats,
 } from "./render/renderStats";
+
+export {
+  removeInlineStyleProperty,
+  setInlineStyleProperty,
+} from "./render/atlas/paintDefaults";
 
 // ── Style injection ───────────────────────────────────────────────
 export { injectPolyBaseStyles } from "./styles/styles";

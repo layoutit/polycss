@@ -39,6 +39,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { startStaticServer } from "./http-server.mjs";
 import { findCachedExecutable, launchBrowser } from "./browser-discovery.mjs";
+import { quantile } from "./math.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -200,15 +201,6 @@ export function parsePerfCliArgs(argv) {
     throw new Error(`Invalid --sample value: ${cfg.sampleMs}`);
   }
   return cfg;
-}
-
-function quantile(sorted, q) {
-  if (sorted.length === 0) return 0;
-  const i = (sorted.length - 1) * q;
-  const lo = Math.floor(i);
-  const hi = Math.ceil(i);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
 }
 
 export function summarizeFrameTimes(dts, rawCount = dts.length) {

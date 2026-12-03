@@ -189,3 +189,39 @@ export function applyCameraTransformDirect(opts: {
     perspectiveStyle: opts.perspectiveStyle,
   });
 }
+
+/**
+ * Wrap a plain `CameraHandle` as a minimal orthographic runtime camera handle
+ * when a scene mounts without an explicit runtime camera provider.
+ */
+export function adaptFallbackCamera(
+  camera: CameraHandle,
+): PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle {
+  return {
+    get state() { return camera.state; },
+    update(next) { camera.update(next); },
+    getStyle(input) { return camera.getStyle(input); },
+    subscribe() { return () => {}; },
+    type: "orthographic",
+    perspectiveStyle: "none",
+  };
+}
+
+/**
+ * Measure an element's height immediately and re-emit on `ResizeObserver`
+ * updates; returns a cleanup callback.
+ */
+export function observeViewportHeight(
+  el: HTMLElement,
+  onHeight: (height: number) => void,
+  fallback = 420,
+): () => void {
+  const measure = () => {
+    onHeight(el.getBoundingClientRect().height || el.clientHeight || fallback);
+  };
+  measure();
+  if (typeof ResizeObserver === "undefined") return () => {};
+  const observer = new ResizeObserver(measure);
+  observer.observe(el);
+  return () => observer.disconnect();
+}

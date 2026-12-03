@@ -30,6 +30,7 @@ import type {
   Vec2,
   Vec3,
 } from "../types";
+import { transformPointMat4 as transformPoint } from "../math/vec3";
 import type { ParseAnimationController, ParseAnimationClip, ParseResult } from "./types";
 
 export interface GltfParseOptions {
@@ -685,14 +686,6 @@ function mulMat4Into(out: Mat4, a: Mat4, b: Mat4): Mat4 {
     }
   }
   return out;
-}
-
-function transformPoint(m: Mat4, p: Vec3): Vec3 {
-  return [
-    m[0] * p[0] + m[4] * p[1] + m[8]  * p[2] + m[12],
-    m[1] * p[0] + m[5] * p[1] + m[9]  * p[2] + m[13],
-    m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
-  ];
 }
 
 function trsToMat4(t?: number[], r?: number[], s?: number[]): Mat4 {

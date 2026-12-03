@@ -52,7 +52,7 @@ export function isConvexPolygonPoints(points: Array<[number, number]>): boolean 
   return true;
 }
 
-export function signedArea2D(points: Array<[number, number]>): number {
+export function signedArea2D(points: ReadonlyArray<readonly [number, number]>): number {
   let area = 0;
   for (let i = 0; i < points.length; i++) {
     const a = points[i];

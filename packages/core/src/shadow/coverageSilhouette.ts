@@ -21,13 +21,8 @@
 // `definition` drives the mask resolution: low → blobby, high → the real
 // concave outline (towers, gaps, courtyards). Robust on any mesh — no manifold
 // or polygon-boolean requirement.
+import { unitVec3 as unit } from "../math/vec3";
 import type { Vec3 } from "../types";
-
-function unit(v: Vec3): Vec3 {
-  const len = Math.hypot(v[0], v[1], v[2]);
-  if (len < 1e-9) return [0, 0, 1];
-  return [v[0] / len, v[1] / len, v[2] / len];
-}
 
 // Marching-squares segment table: case (c0|c1<<1|c2<<2|c3<<3) → flat list of
 // edge pairs. Edges: 0=bottom, 1=right, 2=top, 3=left.

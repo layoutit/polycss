@@ -8,7 +8,7 @@ import type {
   PolyMeshHandle as VanillaPolyMeshHandle,
 } from "@layoutit/polycss";
 import { exportPolySceneSnapshot, optimizeAnimatedMeshPolygons, parsePureColor } from "@layoutit/polycss";
-import { screenToWorldOnSphere } from "@layoutit/polycss-core";
+import { normalizeSolidColorKey as inspectorColorKey, screenToWorldOnSphere } from "@layoutit/polycss-core";
 import type { InspectorColorGroup, InspectorMesh } from "../Inspector";
 import { VanillaScene, type VanillaSceneTransientHandle } from "../VanillaScene";
 import { ReactScene } from "../ReactScene";
@@ -616,14 +616,6 @@ function polygonHasTextureData(polygon: Polygon): boolean {
 
 function polygonHasTexturePaint(polygon: Polygon): boolean {
   return Boolean(polygon.texture || polygon.material?.texture || polygon.textureTriangles?.length);
-}
-
-function inspectorColorKey(color: string): string {
-  const parsed = parsePureColor(color);
-  if (!parsed || parsed.alpha < 1) return color.trim().toLowerCase();
-  return `#${parsed.rgb
-    .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0"))
-    .join("")}`;
 }
 
 interface InspectorColorSortKey {

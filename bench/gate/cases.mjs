@@ -1,6 +1,9 @@
 /**
  * Declarative visual-gate test matrices and frame-locked iframe driver HTML.
  */
+import { dirFromAzEl } from "../math.mjs";
+
+export { dirFromAzEl };
 
 export const DRIVER_HTML = `<!doctype html>
 <html>
@@ -27,13 +30,6 @@ export const DRIVER_HTML = `<!doctype html>
   </script>
 </body>
 </html>`;
-
-export function dirFromAzEl(azDeg, elDeg) {
-  const az = (azDeg * Math.PI) / 180;
-  const el = (elDeg * Math.PI) / 180;
-  const cosEl = Math.cos(el);
-  return [cosEl * Math.sin(az), cosEl * Math.cos(az), Math.sin(el)];
-}
 
 export function lerpHexColor(t) {
   // Smooth cycle across white -> pure red -> pure green -> pure blue -> white
@@ -429,17 +425,7 @@ export const VIDEO_ORACLE_CASES = [
     bakedPage: "perf-react.html",
     dynQuery: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&nohud=1",
     bakedBaseQuery: "mesh=chicken&mode=baked&motion=none&az=40&el=35&nohud=1",
-    frame(k, n) {
-      const t = k / n;
-      const rx = 25 * Math.sin(t * Math.PI * 2);
-      const ry = t * 360;
-      const rz = 20 * Math.cos(t * Math.PI * 2);
-      return {
-        tag: `r=[${rx.toFixed(0)},${ry.toFixed(0)},${rz.toFixed(0)}]`,
-        msgs: [{ kind: "set-object", rotation: [rx, ry, rz] }],
-        bakedExtra: `orx=${rx.toFixed(3)}&ory=${ry.toFixed(3)}&orz=${rz.toFixed(3)}`,
-      };
-    },
+    frame: chickenTumbleFrame,
   },
   {
     id: "video-oracle-chicken-tumble-vue",
@@ -448,16 +434,18 @@ export const VIDEO_ORACLE_CASES = [
     bakedPage: "perf-vue.html",
     dynQuery: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&nohud=1",
     bakedBaseQuery: "mesh=chicken&mode=baked&motion=none&az=40&el=35&nohud=1",
-    frame(k, n) {
-      const t = k / n;
-      const rx = 25 * Math.sin(t * Math.PI * 2);
-      const ry = t * 360;
-      const rz = 20 * Math.cos(t * Math.PI * 2);
-      return {
-        tag: `r=[${rx.toFixed(0)},${ry.toFixed(0)},${rz.toFixed(0)}]`,
-        msgs: [{ kind: "set-object", rotation: [rx, ry, rz] }],
-        bakedExtra: `orx=${rx.toFixed(3)}&ory=${ry.toFixed(3)}&orz=${rz.toFixed(3)}`,
-      };
-    },
+    frame: chickenTumbleFrame,
   },
 ];
+
+function chickenTumbleFrame(k, n) {
+  const t = k / n;
+  const rx = 25 * Math.sin(t * Math.PI * 2);
+  const ry = t * 360;
+  const rz = 20 * Math.cos(t * Math.PI * 2);
+  return {
+    tag: `r=[${rx.toFixed(0)},${ry.toFixed(0)},${rz.toFixed(0)}]`,
+    msgs: [{ kind: "set-object", rotation: [rx, ry, rz] }],
+    bakedExtra: `orx=${rx.toFixed(3)}&ory=${ry.toFixed(3)}&orz=${rz.toFixed(3)}`,
+  };
+}

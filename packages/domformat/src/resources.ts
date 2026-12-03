@@ -36,7 +36,7 @@ export function byteView(value: unknown): Uint8Array | null {
   }
 }
 
-function plainRecord(value: unknown, code: string, label: string): Record<string, unknown> {
+export function plainRecord(value: unknown, code: string, label: string): Record<string, unknown> {
   invariant(value && typeof value === "object" && !Array.isArray(value), code, `${label} must be an object.`);
   const prototype = Object.getPrototypeOf(value);
   invariant(prototype === Object.prototype || prototype === null, code, `${label} must be a plain object.`);

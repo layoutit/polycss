@@ -5,6 +5,7 @@ import {
   applyThreeOrthographicCameraProps as applyCameraProps,
 } from "@layoutit/polycss-core/three";
 import type { Vector3Tuple } from "@layoutit/polycss-core/three";
+import { observeViewportHeight } from "@layoutit/polycss/runtime";
 import { usePolyCamera } from "../camera/useCamera";
 import { PolyCameraContextKey } from "../camera/context";
 
@@ -76,14 +77,7 @@ export const PolyThreeOrthographicCamera = defineComponent({
 
     watch(cameraElRef, (el, _prev, onCleanup) => {
       if (props.viewportHeight !== undefined || !el) return;
-      const measure = () => {
-        measuredHeight.value = el.getBoundingClientRect().height || el.clientHeight || 420;
-      };
-      measure();
-      if (typeof ResizeObserver === "undefined") return;
-      const observer = new ResizeObserver(measure);
-      observer.observe(el);
-      onCleanup(() => observer.disconnect());
+      onCleanup(observeViewportHeight(el, (h) => { measuredHeight.value = h; }));
     }, { flush: "post" });
 
     return () => h(

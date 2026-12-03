@@ -16,7 +16,6 @@ import {
 } from "vue";
 import type { PropType } from "vue";
 import type {
-  CameraHandle,
   PolyAmbientLight,
   PolyDirectionalLight,
   PolyPointLight,
@@ -31,11 +30,10 @@ import type {
 } from "@layoutit/polycss-core";
 import { DEFAULT_SEAM_BLEED } from "@layoutit/polycss-core";
 import {
+  adaptFallbackCamera,
   createPolyScene,
   injectPolyBaseStyles,
   type PolyMeshHandle as RuntimeMeshHandle,
-  type PolyOrthographicCameraHandle,
-  type PolyPerspectiveCameraHandle,
   type PolySceneHandle,
   type PolyShadowOptions,
   type TextureQuality,
@@ -60,19 +58,6 @@ export interface PolySceneProps {
   autoCenter?: boolean;
   shadow?: PolyShadowOptions;
   class?: string;
-}
-
-function adaptFallbackCamera(
-  camera: CameraHandle,
-): PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle {
-  return {
-    get state() { return camera.state; },
-    update(next) { camera.update(next); },
-    getStyle(input) { return camera.getStyle(input); },
-    subscribe() { return () => {}; },
-    type: "orthographic",
-    perspectiveStyle: "none",
-  };
 }
 
 export const PolyScene = defineComponent({

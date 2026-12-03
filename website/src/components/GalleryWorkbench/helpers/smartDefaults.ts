@@ -1,6 +1,6 @@
-import { parsePureColor } from "@layoutit/polycss-react";
 import type { Polygon } from "@layoutit/polycss-react";
 import type { PresetModel } from "../types";
+import { colorLuminance, roundToStep } from "./cssValues";
 
 // Mirrors the lighting/zoom defaults from DEFAULT_SCENE so this module has no
 // dependency on GalleryWorkbench's runtime state object.
@@ -39,18 +39,6 @@ function polygonArea(polygon: Polygon): number {
     area += Math.hypot(cx, cy, cz) * 0.5;
   }
   return area;
-}
-
-function colorLuminance(color: string | undefined): number | null {
-  if (!color) return null;
-  const parsed = parsePureColor(color);
-  if (!parsed) return null;
-  const [r, g, b] = parsed.rgb;
-  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-}
-
-function roundToStep(value: number, step: number): number {
-  return Number((Math.round(value / step) * step).toFixed(4));
 }
 
 export function modelLightingStats(polygons: Polygon[]): {

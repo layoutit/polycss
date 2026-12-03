@@ -14,6 +14,7 @@
  * update; this module just provides the measurement surface.
  */
 import { BASE_TILE, collectPolyRenderStats } from "./.generated/polycss-render-stats.js";
+export { dirFromAzEl } from "./math.mjs";
 
 // These presets were authored against the old bench scene-scale control.
 // Runtime camera zoom is now px per world unit, so convert at the fixture
@@ -300,13 +301,6 @@ export function buildFloorPolygons(halfSize = 80) {
       [-h,  h, 0],
     ],
   }];
-}
-
-export function dirFromAzEl(azDeg, elDeg) {
-  const az = (azDeg * Math.PI) / 180;
-  const el = (elDeg * Math.PI) / 180;
-  const cosEl = Math.cos(el);
-  return [cosEl * Math.sin(az), cosEl * Math.cos(az), Math.sin(el)];
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   createPolyOrthographicCamera,
   type PolyOrthographicCameraHandle,
 } from "../api/createPolyCamera";
+import { mountCameraWrapper, teardownCameraWrapper } from "./cameraWrapper";
 import { parseNumber, parseVec3 } from "./parseAttr";
 
 const ELEMENT_BASE: typeof HTMLElement =
@@ -58,24 +59,12 @@ export class PolyOrthographicCameraElement extends ELEMENT_BASE {
     if (this._camera) return;
     const opts = this._readOptions();
     this._camera = createPolyOrthographicCamera(opts);
-    this._wrapper = this.ownerDocument!.createElement("div");
-    this._wrapper.className = "polycss-camera";
-    this._wrapper.style.perspective = this._camera.perspectiveStyle;
-    while (this.firstChild) {
-      this._wrapper.appendChild(this.firstChild);
-    }
-    this.appendChild(this._wrapper);
-    this.dispatchEvent(new CustomEvent("polycss:camera-ready", { bubbles: false }));
+    this._wrapper = mountCameraWrapper(this, this._camera.perspectiveStyle);
   }
 
   private _teardown(): void {
-    if (this._wrapper) {
-      while (this._wrapper.firstChild) {
-        this.insertBefore(this._wrapper.firstChild, this._wrapper);
-      }
-      if (this._wrapper.parentNode) this._wrapper.parentNode.removeChild(this._wrapper);
-      this._wrapper = null;
-    }
+    teardownCameraWrapper(this, this._wrapper);
+    this._wrapper = null;
     this._camera = null;
   }
 

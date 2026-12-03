@@ -1,5 +1,5 @@
 import { cullInteriorPolygons } from "../cull/cullInteriorPolygons";
-import { crossVec } from "../math/vec3";
+import { boundsOverlap3D as topologySegmentBoundsOverlap, crossVec } from "../math/vec3";
 import { findOverlappingPolygonDuplicates } from "./dedupeOverlappingPolygons";
 import type { MeshResolution, Polygon, TextureTriangle, Vec2, Vec3 } from "../types";
 import { coverPlanarPolygons, type CoverPlanarPolygonsOptions } from "./coverPlanarPolygons";
@@ -1254,15 +1254,6 @@ function segmentOverlap(
   ];
   const offset = distanceVec(mid, closest);
   return offset <= tolerance ? { overlapLength, offset } : null;
-}
-
-function topologySegmentBoundsOverlap(a: TopologySegment, b: TopologySegment, tolerance: number): boolean {
-  return a.minX <= b.maxX + tolerance &&
-    b.minX <= a.maxX + tolerance &&
-    a.minY <= b.maxY + tolerance &&
-    b.minY <= a.maxY + tolerance &&
-    a.minZ <= b.maxZ + tolerance &&
-    b.minZ <= a.maxZ + tolerance;
 }
 
 function aggressiveLossyMinRenderCostGain(sourcePolygonCount: number): number {

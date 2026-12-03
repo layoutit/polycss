@@ -12,14 +12,8 @@
 // converges to the caster's exact convex outline. Concave detail beyond the
 // convex hull is intentionally not represented (that's the "approximate but
 // light" trade — a future definition tier could add it).
+import { unitVec3 as unit } from "../math/vec3";
 import type { Vec3 } from "../types";
-
-/** Unit vector; falls back to +Z for a zero input. */
-function unit(v: Vec3): Vec3 {
-  const len = Math.hypot(v[0], v[1], v[2]);
-  if (len < 1e-9) return [0, 0, 1];
-  return [v[0] / len, v[1] / len, v[2] / len];
-}
 
 /** 2D convex hull (Andrew's monotone chain) returning INDICES into `pts`, CCW. */
 function convexHullIndices(pts: ReadonlyArray<readonly [number, number]>): number[] {

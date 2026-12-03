@@ -637,11 +637,6 @@ export function groupShapes(contours: Contour[]): Shape[] {
   return shapes;
 }
 
-/** Axis-aligned rectangle as a single shape (for underline / strike bars). */
-export function rectShape(x0: number, y0: number, x1: number, y1: number): Shape {
-  return { outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes: [] };
-}
-
 /** Multiply a hex color toward black by `f` (0..1). */
 export function shade(hex: string, f: number): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());

@@ -101,3 +101,12 @@ export function hueDistance(a: number, b: number): number {
   const delta = Math.abs(a - b) % 360;
   return delta > 180 ? 360 - delta : delta;
 }
+
+/** Normalize an opaque pure CSS color to `#rrggbb`, falling back to trimmed lowercase. */
+export function normalizeSolidColorKey(color: string): string {
+  const parsed = parsePureColor(color);
+  if (!parsed || parsed.alpha < 1) return color.trim().toLowerCase();
+  return `#${parsed.rgb
+    .map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, "0"))
+    .join("")}`;
+}

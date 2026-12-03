@@ -612,7 +612,15 @@ async function launchEngine(engine, cfg) {
   });
 }
 
-export async function runVisualGate(cfg) {
+export function attachPageErrorListeners(page, sink) {
+  if (!page) return;
+  page.on("pageerror", (err) => sink.push(`pageerror: ${err?.message ?? err}`));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") sink.push(`console.error: ${msg.text()}`);
+  });
+}
+
+async function runVisualGate(cfg) {
   const modePlan = resolveModeSuites(cfg.mode);
   const { runStrict, runOracle, runParity, runVideo, runVideoOracle, isVideoMode } = modePlan;
 
@@ -871,15 +879,8 @@ export async function runVisualGate(cfg) {
           const candPage = isWebKit ? null : await ctx.newPage();
           const pmOpts = pixelmatchOpts(engine, "video", cfg);
           const videoErrors = [];
-          const attachErrs = (p) => {
-            if (!p) return;
-            p.on("pageerror", (err) => videoErrors.push(`pageerror: ${err?.message ?? err}`));
-            p.on("console", (msg) => {
-              if (msg.type() === "error") videoErrors.push(`console.error: ${msg.text()}`);
-            });
-          };
-          attachErrs(basePage);
-          attachErrs(candPage);
+          attachPageErrorListeners(basePage, videoErrors);
+          attachPageErrorListeners(candPage, videoErrors);
           try {
             for (const c of VIDEO_STRICT_CASES) {
               if (c.engines && !c.engines.includes(engine)) continue;
@@ -994,15 +995,8 @@ export async function runVisualGate(cfg) {
           const pmOpts = pixelmatchOpts(engine, "video-oracle", cfg);
           const oraclePort = cfg.oracleFromCand ? candSrv.port : baseSrv.port;
           const videoErrors = [];
-          const attachErrs = (p) => {
-            if (!p) return;
-            p.on("pageerror", (err) => videoErrors.push(`pageerror: ${err?.message ?? err}`));
-            p.on("console", (msg) => {
-              if (msg.type() === "error") videoErrors.push(`console.error: ${msg.text()}`);
-            });
-          };
-          attachErrs(basePage);
-          attachErrs(candPage);
+          attachPageErrorListeners(basePage, videoErrors);
+          attachPageErrorListeners(candPage, videoErrors);
           try {
             for (const c of VIDEO_ORACLE_CASES) {
               if (c.engines && !c.engines.includes(engine)) continue;

@@ -5,6 +5,7 @@ import {
   isPolyMorphResourcePath,
   type PolyMorphProfile,
 } from "../contracts/index.js";
+import { assertExactRecord } from "../contracts/validation.js";
 import { PolyMorphPackageError } from "./error.js";
 import type {
   PolyMorphCatalog,
@@ -34,15 +35,7 @@ function fail(code: string, path: string, message: string): never {
 }
 
 function record(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    fail("invalid-type", path, "expected an object");
-  }
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    fail("invalid-keys", path, `expected exactly ${expected.join(", ")}`);
-  }
-  return value as Record<string, unknown>;
+  return assertExactRecord(value, path, keys, fail);
 }
 
 function array(value: unknown, path: string): readonly unknown[] {
