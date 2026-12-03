@@ -1,21 +1,18 @@
 /**
- * Polycss perf bench — drives bench/perf.html via headless Chromium and
- * dumps FPS / frame-time stats for the scenario matrix in
- * OPTIMIZATION_PLAN.md.
+ * PolyCSS perf bench — drives bench/perf-*.html via headless Chromium and
+ * dumps FPS / frame-time stats across renderers, lighting modes, and motion.
  *
  * Usage:
- *   node scripts/perf-bench.mjs                 → run full matrix, print to stdout
- *   node scripts/perf-bench.mjs --label foo     → also write bench/results/foo.json
- *   node scripts/perf-bench.mjs --warmup 1500   → custom warmup ms (default 2000)
- *   node scripts/perf-bench.mjs --sample 5000   → sample window ms (default 5000)
- *   node scripts/perf-bench.mjs --mesh chicken  → swap mesh
- *   node scripts/perf-bench.mjs --headed        → open a real browser window
- *   node scripts/perf-bench.mjs --chromium-arg "--enable-blink-features=CSSBorderShape"
+ *   node bench/perf-bench.mjs                 → run full matrix, print to stdout
+ *   node bench/perf-bench.mjs --label foo     → also write bench/results/foo.json
+ *   node bench/perf-bench.mjs --warmup 1500   → custom warmup ms (default 2000)
+ *   node bench/perf-bench.mjs --sample 5000   → sample window ms (default 5000)
+ *   node bench/perf-bench.mjs --mesh chicken  → swap mesh
+ *   node bench/perf-bench.mjs --headed        → open a real browser window
+ *   node bench/perf-bench.mjs --chromium-arg "--enable-blink-features=CSSBorderShape"
  *
  * Each invocation starts its own static server on an ephemeral OS-assigned
  * port so multiple instances can run in parallel without coordination.
- *
- * Output JSON shape — see OPTIMIZATION_PLAN.md "Bench script" section.
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";

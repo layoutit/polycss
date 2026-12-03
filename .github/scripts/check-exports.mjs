@@ -11,9 +11,10 @@
  * Usage:
  *   node .github/scripts/check-exports.mjs
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..", "..");
@@ -175,17 +176,7 @@ export function checkAllExports({ root = repoRoot, pairs = EXPORT_PAIRS } = {}) 
   return { ok: allErrors.length === 0, results, errors: allErrors };
 }
 
-const resolveEntryUrl = (p) => {
-  try {
-    return pathToFileURL(realpathSync(p)).href;
-  } catch {
-    return pathToFileURL(resolve(p)).href;
-  }
-};
-const isMainModule =
-  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
-
-if (isMainModule) {
+if (isDirectRun(import.meta.url)) {
   const res = checkAllExports();
   if (!res.ok) {
     for (const err of res.errors) console.error(`[check:exports] ERROR: ${err}`);

@@ -28,9 +28,10 @@
  * These rules previously lived only in prose + a PR checklist; this script is
  * the CI-enforced version. Run: `node .github/scripts/check-boundaries.mjs`
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -657,17 +658,7 @@ export function runChecks(root) {
   return violations;
 }
 
-const resolveEntry = (p) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolve(p);
-  }
-};
-const isDirectRun =
-  process.argv[1] &&
-  resolveEntry(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const violations = runChecks(repoRoot);
   if (violations.length > 0) {
     console.error("Boundary check failed:\n");

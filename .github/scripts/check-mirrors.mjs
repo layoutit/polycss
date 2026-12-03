@@ -45,11 +45,11 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   statSync,
 } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -1839,14 +1839,4 @@ export function run(argv = [], options = {}) {
   return 0;
 }
 
-const resolveEntry = (p) => {
-  try {
-    return realpathSync(p);
-  } catch {
-    return resolve(p);
-  }
-};
-const isDirectRun =
-  process.argv[1] &&
-  resolveEntry(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) process.exit(run(process.argv.slice(2)));
+if (isDirectRun(import.meta.url)) process.exit(run(process.argv.slice(2)));

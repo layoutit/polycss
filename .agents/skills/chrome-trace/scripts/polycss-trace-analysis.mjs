@@ -12,13 +12,12 @@
  *   node .agents/skills/chrome-trace/scripts/polycss-trace-analysis.mjs --page nonvoxel --mesh glb:Elephant.glb --variant order-tile4 --no-trace
  *   node .agents/skills/chrome-trace/scripts/polycss-trace-analysis.mjs --page nonvoxel --mesh teapot --frame-details --layer-details
  */
-import { createServer } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { dirname, extname, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
 import { chromiumArgsWithGpuDefault } from "../../../../bench/chromium-defaults.mjs";
+import { findCachedExecutable, launchBrowser } from "../../../../bench/browser-discovery.mjs";
+import { startStaticServer } from "../../../../bench/http-server.mjs";
 import { getNonVoxelVariantParams, knownNonVoxelVariantIds } from "../../../../bench/nonvoxel-variants.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -95,22 +94,6 @@ function resolveGpuDetailsMode() {
   if (hasFlag("gpu-details") || hasFlag("gpu-viz-details") || raw === "light" || raw === "summary") return "light";
   return "off";
 }
-
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".mjs": "application/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".obj": "text/plain; charset=utf-8",
-  ".mtl": "text/plain; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gltf": "application/json; charset=utf-8",
-  ".glb": "model/gltf-binary",
-  ".vox": "application/octet-stream",
-};
 
 const BASE_TRACE_CATEGORIES = [
   "devtools.timeline",
@@ -299,42 +282,11 @@ Options:
 }
 
 function startServer() {
-  return new Promise((resolveStart, rejectStart) => {
-    const server = createServer(async (req, res) => {
-      try {
-        const u = new URL(req.url, "http://localhost");
-        const safe = u.pathname.replace(/\/+/g, "/");
-        if (safe.includes("..")) {
-          res.writeHead(403);
-          res.end();
-          return;
-        }
-        const abs = safe === "/" || safe === ""
-          ? resolve(benchDir, "perf.html")
-          : safe.startsWith("/gallery/")
-            ? resolve(galleryDir, safe.slice("/gallery/".length))
-            : resolve(benchDir, safe.slice(1));
-        const data = await readFile(abs);
-        res.writeHead(200, {
-          "Content-Type": MIME[extname(abs).toLowerCase()] || "application/octet-stream",
-          "Cache-Control": "no-store",
-        });
-        res.end(data);
-      } catch (err) {
-        res.writeHead(404);
-        res.end(String(err?.message ?? err));
-      }
-    });
-    server.on("error", rejectStart);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      resolveStart({ server, port: typeof addr === "object" ? addr.port : 0 });
-    });
+  return startStaticServer({
+    rootDir: benchDir,
+    defaultFile: "perf-vanilla.html",
+    mounts: { "/gallery": galleryDir },
   });
-}
-
-function stopServer(server) {
-  return new Promise((resolveStop) => server.close(resolveStop));
 }
 
 function quantile(values, q) {
@@ -973,9 +925,13 @@ function traceOutputPath(repeat) {
 }
 
 async function runOnce(port, repeat) {
-  const launchOptions = { headless: !HEADED, args: CHROMIUM_ARGS };
-  if (BROWSER_EXECUTABLE) launchOptions.executablePath = BROWSER_EXECUTABLE;
-  const browser = await chromium.launch(launchOptions);
+  const defaultArgs = chromiumArgsWithGpuDefault([], { softwareBackend: SOFTWARE_BACKEND });
+  const browser = await launchBrowser("chromium", {
+    headed: HEADED,
+    executablePath: BROWSER_EXECUTABLE || (await findCachedExecutable("chromium", { headed: HEADED })) || "",
+    softwareBackend: SOFTWARE_BACKEND,
+    extraArgs: CHROMIUM_ARGS.filter((arg) => !defaultArgs.includes(arg)),
+  });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
@@ -1186,7 +1142,7 @@ if (HELP) {
   process.exit(0);
 }
 
-const { server, port } = await startServer();
+const { close, port } = await startServer();
 try {
   if (!JSON_ONLY) {
     console.log(`[trace-analysis] server :${port}`);
@@ -1226,5 +1182,5 @@ try {
   }
   if (JSON_ONLY) console.log(JSON.stringify(out, null, 2));
 } finally {
-  await stopServer(server);
+  await close();
 }

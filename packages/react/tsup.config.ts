@@ -12,7 +12,7 @@ export default defineConfig({
   clean: true,
   minify: true,
   target: "es2020",
-  tsconfig: "tsconfig.build.json",
+  tsconfig: "tsconfig.json",
   external: [
     "react",
     "react-dom",

@@ -16,11 +16,11 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   writeFileSync,
 } from "node:fs";
 import { resolve, dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultPackagesRoot = resolve(__dirname, "..", "..", "packages");
@@ -88,17 +88,7 @@ export function bumpVersions({
   return { previous: base.version, next, updated: packages };
 }
 
-const resolveEntryUrl = (p) => {
-  try {
-    return pathToFileURL(realpathSync(p)).href;
-  } catch {
-    return pathToFileURL(resolve(p)).href;
-  }
-};
-const isMainModule =
-  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
-
-if (isMainModule) {
+if (isDirectRun(import.meta.url)) {
   try {
     const res = bumpVersions({ bump: process.argv[2] });
     console.log(`bumped ${res.previous} -> ${res.next}`);

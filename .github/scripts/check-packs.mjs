@@ -15,11 +15,12 @@
  *   node .github/scripts/check-packs.mjs
  */
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const execFileAsync = promisify(execFile);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -167,17 +168,7 @@ export async function checkAllPublishablePacks({ root = repoRoot } = {}) {
   }
 }
 
-const resolveEntryUrl = (p) => {
-  try {
-    return pathToFileURL(realpathSync(p)).href;
-  } catch {
-    return pathToFileURL(resolve(p)).href;
-  }
-};
-const isMainModule =
-  process.argv[1] && import.meta.url === resolveEntryUrl(process.argv[1]);
-
-if (isMainModule) {
+if (isDirectRun(import.meta.url)) {
   const result = await checkAllPublishablePacks();
   for (const pkg of result.checked) {
     console.log(`[check:packs] ${pkg.ok ? "OK" : "FAIL"} ${pkg.name} (${pkg.entries} entries, ${pkg.files} files)`);

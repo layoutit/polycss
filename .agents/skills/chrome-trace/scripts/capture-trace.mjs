@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
+import { findCachedExecutable } from "../../../../bench/browser-discovery.mjs";
 
 const argv = process.argv.slice(2);
 
@@ -515,10 +516,12 @@ async function run() {
     process.exit(URL || HELP ? 0 : 1);
   }
 
-  const { chromium } = await loadPlaywright();
+  const pw = await loadPlaywright();
+  const { chromium } = pw;
   const viewport = parseViewport(VIEWPORT);
+  const resolvedExecutable = BROWSER_EXECUTABLE || (await findCachedExecutable("chromium", { headed: !HEADLESS, pw }));
   const launchOptions = { headless: HEADLESS, args: CHROMIUM_ARGS };
-  if (BROWSER_EXECUTABLE) launchOptions.executablePath = BROWSER_EXECUTABLE;
+  if (resolvedExecutable) launchOptions.executablePath = resolvedExecutable;
 
   const browser = await chromium.launch(launchOptions);
   try {

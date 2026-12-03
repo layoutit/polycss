@@ -16,12 +16,12 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sourceDir = resolve(repoRoot, "packages/skills/skill");
@@ -125,16 +125,4 @@ function main() {
   );
 }
 
-// `import.meta.url` is realpathed by Node but `argv[1]` is not, so a symlink
-// anywhere in the invocation path would make this compare unequal — main()
-// would silently never run and `--check` would exit 0 on stale content.
-const invokedDirectly = () => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-};
-
-if (invokedDirectly()) main();
+if (isDirectRun(import.meta.url)) main();

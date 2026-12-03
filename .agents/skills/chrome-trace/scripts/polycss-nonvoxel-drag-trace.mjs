@@ -13,13 +13,12 @@
  *   node .agents/skills/chrome-trace/scripts/polycss-nonvoxel-drag-trace.mjs --variant force-atlas --trace-out bench/results/teapot.trace.json
  *   node .agents/skills/chrome-trace/scripts/polycss-nonvoxel-drag-trace.mjs --frame-details --no-print-json
  */
-import { createServer } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { dirname, extname, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
 import { chromiumArgsWithGpuDefault } from "../../../../bench/chromium-defaults.mjs";
+import { findCachedExecutable, launchBrowser } from "../../../../bench/browser-discovery.mjs";
+import { startStaticServer } from "../../../../bench/http-server.mjs";
 import { getNonVoxelVariantParams, knownNonVoxelVariantIds } from "../../../../bench/nonvoxel-variants.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -109,22 +108,6 @@ const VARIANT_PARAMS = getNonVoxelVariantParams(VARIANT);
 if (!VARIANT_PARAMS) {
   throw new Error(`Unknown --variant "${VARIANT}". Known: ${knownNonVoxelVariantIds().join(", ")}`);
 }
-
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".mjs": "application/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".obj": "text/plain; charset=utf-8",
-  ".mtl": "text/plain; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gltf": "application/json; charset=utf-8",
-  ".glb": "model/gltf-binary",
-  ".vox": "application/octet-stream",
-};
 
 const BASE_TRACE_CATEGORIES = [
   "devtools.timeline",
@@ -285,40 +268,11 @@ const KEY_EVENTS = [
 ];
 
 function startServer() {
-  return new Promise((resolveStart, rejectStart) => {
-    const server = createServer(async (req, res) => {
-      try {
-        const u = new URL(req.url, "http://localhost");
-        const safe = u.pathname.replace(/\/+/g, "/");
-        if (safe.includes("..")) {
-          res.writeHead(403);
-          res.end("forbidden");
-          return;
-        }
-        const abs = safe.startsWith("/gallery/")
-          ? resolve(galleryDir, safe.slice("/gallery/".length))
-          : resolve(benchDir, safe === "/" ? "nonvoxel-vanilla.html" : safe.slice(1));
-        const data = await readFile(abs);
-        res.writeHead(200, {
-          "Content-Type": MIME[extname(abs).toLowerCase()] || "application/octet-stream",
-          "Cache-Control": "no-store",
-        });
-        res.end(data);
-      } catch (error) {
-        res.writeHead(404);
-        res.end(String(error?.message ?? error));
-      }
-    });
-    server.on("error", rejectStart);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      resolveStart({ server, port: typeof addr === "object" ? addr.port : 0 });
-    });
+  return startStaticServer({
+    rootDir: benchDir,
+    defaultFile: "nonvoxel-vanilla.html",
+    mounts: { "/gallery": galleryDir },
   });
-}
-
-function stopServer(server) {
-  return new Promise((resolveStop) => server.close(resolveStop));
 }
 
 function safeLabel(value) {
@@ -749,19 +703,23 @@ async function performDrag(page, plan) {
 
 async function run() {
   const paths = outputPaths();
-  const { server, port } = await startServer();
+  const { close, port } = await startServer();
+  const resolvedExecutable = BROWSER_EXECUTABLE || (await findCachedExecutable("chromium", { headed: HEADED })) || "";
   console.log(`[drag-trace] server :${port}`);
   console.log(`[drag-trace] mesh=${MESH} mode=${MODE} variant=${VARIANT} degrees=${DEGREES} warmup=${WARMUP_MS}ms drag=${DRAG_MS}ms settle=${SETTLE_MS}ms gpuDetails=${GPU_DETAILS_MODE}`);
-  if (BROWSER_EXECUTABLE) console.log(`[drag-trace] browser=${BROWSER_EXECUTABLE}`);
+  if (resolvedExecutable) console.log(`[drag-trace] browser=${resolvedExecutable}`);
   if (SOFTWARE_BACKEND) console.log("[drag-trace] software backend=on");
   if (CHROMIUM_ARGS.length > 0) console.log(`[drag-trace] chromium args=${CHROMIUM_ARGS.join(" ")}`);
 
-  const launchOptions = { headless: !HEADED, args: CHROMIUM_ARGS };
-  if (BROWSER_EXECUTABLE) launchOptions.executablePath = BROWSER_EXECUTABLE;
   let browser = null;
 
   try {
-    browser = await chromium.launch(launchOptions);
+    browser = await launchBrowser("chromium", {
+      headed: HEADED,
+      executablePath: resolvedExecutable,
+      softwareBackend: SOFTWARE_BACKEND,
+      extraArgs: CHROMIUM_ARGS.filter((arg) => !chromiumArgsWithGpuDefault([], { softwareBackend: SOFTWARE_BACKEND }).includes(arg)),
+    });
     const ctx = await browser.newContext({ viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT } });
     const page = await ctx.newPage();
     page.on("console", (message) => {
@@ -903,7 +861,7 @@ async function run() {
     if (PRINT_JSON) console.log(JSON.stringify(result, null, 2));
   } finally {
     if (browser) await browser.close();
-    await stopServer(server);
+    await close();
   }
 }
 
