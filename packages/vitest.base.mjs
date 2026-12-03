@@ -14,6 +14,7 @@ export function createVitestConfig({
       // Bound the worker pool: vitest defaults to one worker per CPU core,
       // which on many-core machines costs ~0.5-1 GB RSS per worker.
       maxWorkers: 8,
+      testTimeout: 15_000,
       include,
       ...(environment ? { environment } : {}),
       ...(setupFiles ? { setupFiles } : {}),

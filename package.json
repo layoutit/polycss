@@ -21,7 +21,7 @@
     "build": "pnpm -r --if-present build",
     "build:packages": "pnpm --filter './packages/*' -r build",
     "test": "pnpm --filter './packages/*' -r --if-present test",
-    "test:coverage": "pnpm --filter './packages/*' -r --if-present test:coverage",
+    "test:coverage": "pnpm --filter './packages/*' -r --workspace-concurrency=1 --if-present test:coverage",
     "sync:readmes": "node .github/scripts/sync-package-readmes.mjs",
     "sync:skill": "node .github/scripts/sync-skill-docs.mjs",
     "check:readmes": "node .github/scripts/sync-package-readmes.mjs --check",
