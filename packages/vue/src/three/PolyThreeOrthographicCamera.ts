@@ -5,7 +5,7 @@ import {
   applyThreeOrthographicCameraProps as applyCameraProps,
 } from "@layoutit/polycss-core/three";
 import type { Vector3Tuple } from "@layoutit/polycss-core/three";
-import { observeViewportHeight } from "@layoutit/polycss/runtime";
+import { observeViewportHeight } from "@layoutit/polycss/internal";
 import { usePolyCamera } from "../camera/useCamera";
 import { PolyCameraContextKey } from "../camera/context";
 

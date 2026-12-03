@@ -1,5 +1,5 @@
 import { parsePureColor } from "@layoutit/polycss-react";
-import { setInlineStyleProperty } from "@layoutit/polycss/runtime";
+import { setInlineStyleProperty } from "@layoutit/polycss/internal";
 import type { MatrixPrecision, BorderShapePrecision } from "../types";
 import { getInlineStyleDeclaration } from "./cssValues";
 

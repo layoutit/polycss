@@ -28,19 +28,21 @@ import type {
 } from "@layoutit/polycss-core";
 import { worldDirectionalLightToCss } from "@layoutit/polycss-core";
 import {
-  buildDirectMaterialLeafDescriptor,
-  buildFallbackLeafDescriptor,
-  buildPolyWrapperTransform,
   computeTextureAtlasPlanPublic,
-  isAxisAlignedRectUVs,
-  readElementDataAttrs,
-  readElementStyleRecord,
   renderPolygonsWithTextureAtlas,
-  syncLeafBorderShapeStyle,
   type RenderTextureAtlasResult,
   type TextureAtlasPlan,
   type TextureQuality,
 } from "@layoutit/polycss/runtime";
+import {
+  buildDirectMaterialLeafDescriptor,
+  buildFallbackLeafDescriptor,
+  buildPolyWrapperTransform,
+  isAxisAlignedRectUVs,
+  readElementDataAttrs,
+  readElementStyleRecord,
+  syncLeafBorderShapeStyle,
+} from "@layoutit/polycss/internal";
 
 export interface PolyContext {
   tileSize?: number;

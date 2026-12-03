@@ -1,9 +1,9 @@
 /**
  * Pointer event API for `<PolyMesh>` (Vue). Delegates DOM element registry and
- * bounding-rect hit-testing to `@layoutit/polycss/runtime`.
+ * bounding-rect hit-testing to `@layoutit/polycss/internal`.
  */
 import type { Polygon, Vec3 } from "@layoutit/polycss-core";
-import { createMeshElementRegistry, pointInMeshElement } from "@layoutit/polycss/runtime";
+import { createMeshElementRegistry, pointInMeshElement } from "@layoutit/polycss/internal";
 
 /** Imperative handle exposed by `<PolyMesh>` via Vue's `defineExpose`. */
 export interface PolyMeshHandle {

@@ -1,15 +1,17 @@
 import { onScopeDispose, ref, shallowRef, watch } from "vue";
 import type { Ref, ShallowRef } from "vue";
 import type { CameraState, CameraHandle, PolyCameraProjection, Vec3 } from "@layoutit/polycss-core";
+import type {
+  PolyOrthographicCameraHandle,
+  PolyPerspectiveCameraHandle,
+  PolySceneHandle,
+} from "@layoutit/polycss/runtime";
 import {
   applyCameraTransformDirect,
   bindCameraStoreSync,
   createLiveRuntimeCamera,
   writeCameraSnapshotAttrs,
-  type PolyOrthographicCameraHandle,
-  type PolyPerspectiveCameraHandle,
-  type PolySceneHandle,
-} from "@layoutit/polycss/runtime";
+} from "@layoutit/polycss/internal";
 import { createSceneStore, type SceneStore } from "../store";
 
 export interface UseCameraOptions {

@@ -1,8 +1,8 @@
 /**
- * useMeshEvents — pointer-event synthesis over `@layoutit/polycss/runtime`'s
+ * useMeshEvents — pointer-event synthesis over `@layoutit/polycss/internal`'s
  * `buildPolyPointerEvent` and wrapper DOM handler wiring for Vue `<PolyMesh>`.
  */
-import { buildPolyPointerEvent } from "@layoutit/polycss/runtime";
+import { buildPolyPointerEvent } from "@layoutit/polycss/internal";
 import type { PolyCameraContextValue } from "../../camera/context";
 import {
   findPolyMeshHandle,

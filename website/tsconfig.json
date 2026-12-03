@@ -6,6 +6,7 @@
       "@layoutit/polycss-core/three": ["packages/core/src/three/index.ts"],
       "@layoutit/polycss-core": ["packages/core/src/index.ts"],
       "@layoutit/polycss/runtime": ["packages/polycss/src/runtime.ts"],
+      "@layoutit/polycss/internal": ["packages/polycss/src/internal.ts"],
       "@layoutit/polycss/elements": ["packages/polycss/src/elements/index.ts"],
       "@layoutit/polycss/three": ["packages/polycss/src/three.ts"],
       "@layoutit/polycss": ["packages/polycss/src/index.ts"],

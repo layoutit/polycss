@@ -1,5 +1,5 @@
 /**
- * `<PolySelect>` (Vue) — thin Vue wrapper over `@layoutit/polycss/runtime`'s
+ * `<PolySelect>` (Vue) — thin Vue wrapper over `@layoutit/polycss/internal`'s
  * shared `createSelectionController`.
  */
 import {
@@ -16,7 +16,7 @@ import {
   type InjectionKey,
   type PropType,
 } from "vue";
-import { createSelectionController } from "@layoutit/polycss/runtime";
+import { createSelectionController } from "@layoutit/polycss/internal";
 import {
   findPolyMeshHandle,
   findMeshUnderPoint as findMeshUnderPointShared,

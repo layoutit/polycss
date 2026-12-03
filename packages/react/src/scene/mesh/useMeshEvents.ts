@@ -8,7 +8,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   WheelEvent as ReactWheelEvent,
 } from "react";
-import { buildPolyPointerEvent } from "@layoutit/polycss/runtime";
+import { buildPolyPointerEvent } from "@layoutit/polycss/internal";
 import type { PolyCameraContextValue } from "../../camera/context";
 import {
   findPolyMeshHandle,

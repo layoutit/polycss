@@ -1,6 +1,6 @@
 /**
  * `<PolyTransformControls>` (Vue) — thin Vue wrapper over
- * `@layoutit/polycss/runtime`'s shared gizmo drag, geometry, and fallback
+ * `@layoutit/polycss/internal`'s shared gizmo drag, geometry, and fallback
  * hit-test engine.
  */
 import {
@@ -31,7 +31,7 @@ import {
   type GizmoPlaneSpec,
   type GizmoRingSpec,
   type TransformGizmoCache,
-} from "@layoutit/polycss/runtime";
+} from "@layoutit/polycss/internal";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshHandle, PolyPointerEvent } from "../scene/events";
 import { PolyCameraContextKey } from "../camera";

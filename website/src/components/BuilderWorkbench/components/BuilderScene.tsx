@@ -13,7 +13,7 @@ import {
   PolyTransformControls,
   useCameraContext,
 } from "@layoutit/polycss-react";
-import { swallowNextClick } from "@layoutit/polycss/runtime";
+import { swallowNextClick } from "@layoutit/polycss/internal";
 import type {
   PolyAmbientLight,
   PolyDirectionalLight,

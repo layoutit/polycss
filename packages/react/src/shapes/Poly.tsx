@@ -7,12 +7,14 @@ import {
   buildDirectMaterialLeafDescriptor,
   buildFallbackLeafDescriptor,
   buildPolyWrapperTransform,
-  computeTextureAtlasPlanPublic,
   isAxisAlignedRectUVs,
   readElementDataAttrs,
   readElementStyleRecord,
-  renderPolygonsWithTextureAtlas,
   syncLeafBorderShapeStyle,
+} from "@layoutit/polycss/internal";
+import {
+  computeTextureAtlasPlanPublic,
+  renderPolygonsWithTextureAtlas,
   type RenderTextureAtlasResult,
 } from "@layoutit/polycss/runtime";
 import type { PolyProps } from "./types";

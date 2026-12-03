@@ -3,7 +3,7 @@
  * bounding-rect hit-testing to `@layoutit/polycss/runtime`.
  */
 import type { Polygon, Vec3 } from "@layoutit/polycss-core";
-import { createMeshElementRegistry, pointInMeshElement } from "@layoutit/polycss/runtime";
+import { createMeshElementRegistry, pointInMeshElement } from "@layoutit/polycss/internal";
 
 /**
  * Imperative handle exposed by `<PolyMesh ref>`. Read-only view of the

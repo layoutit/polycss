@@ -27,7 +27,7 @@ import {
   type GizmoPlaneSpec,
   type GizmoRingSpec,
   type TransformGizmoCache,
-} from "@layoutit/polycss/runtime";
+} from "@layoutit/polycss/internal";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshHandle, PolyPointerEvent } from "../scene/events";
 import { PolyCameraContext } from "../camera/context";

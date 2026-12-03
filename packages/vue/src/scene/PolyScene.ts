@@ -30,7 +30,6 @@ import type {
 } from "@layoutit/polycss-core";
 import { DEFAULT_SEAM_BLEED } from "@layoutit/polycss-core";
 import {
-  adaptFallbackCamera,
   createPolyScene,
   injectPolyBaseStyles,
   type PolyMeshHandle as RuntimeMeshHandle,
@@ -38,6 +37,7 @@ import {
   type PolyShadowOptions,
   type TextureQuality,
 } from "@layoutit/polycss/runtime";
+import { adaptFallbackCamera } from "@layoutit/polycss/internal";
 import { PolyCameraContextKey } from "../camera";
 import { PolySceneContextKey } from "./sceneContext";
 

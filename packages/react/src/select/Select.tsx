@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { createSelectionController } from "@layoutit/polycss/runtime";
+import { createSelectionController } from "@layoutit/polycss/internal";
 import {
   findPolyMeshHandle,
   findMeshUnderPoint as findMeshUnderPointShared,

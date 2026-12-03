@@ -44,11 +44,15 @@ export const PACKAGE_RULES = {
   polycss: { allow: ["@layoutit/polycss-core"] },
   react: {
     allow: ["@layoutit/polycss-core", "@layoutit/polycss", "react", "react-dom"],
-    allowedSubpaths: { "@layoutit/polycss": ["@layoutit/polycss/runtime"] },
+    allowedSubpaths: {
+      "@layoutit/polycss": ["@layoutit/polycss/runtime", "@layoutit/polycss/internal"],
+    },
   },
   vue: {
     allow: ["@layoutit/polycss-core", "@layoutit/polycss", "vue"],
-    allowedSubpaths: { "@layoutit/polycss": ["@layoutit/polycss/runtime"] },
+    allowedSubpaths: {
+      "@layoutit/polycss": ["@layoutit/polycss/runtime", "@layoutit/polycss/internal"],
+    },
   },
   fonts: { allow: ["@layoutit/polycss-core", "earcut"] },
   morph: { allow: ["@layoutit/polycss", "@layoutit/polycss-core"] },
