@@ -5,11 +5,11 @@
  * Usage:
  *   node .github/scripts/bump-versions.mjs <patch|minor|major>
  *
- * Reads the current version from the first package, applies the requested
- * semver bump, writes the new version back to every package.json with a
- * regex (so unrelated formatting — e.g. inline `keywords` arrays — survives
- * untouched), and prints the new version to stdout (also exported as
- * NEXT_VERSION when running inside GitHub Actions).
+ * Reads the current version from every non-private package (refusing to bump
+ * if they have drifted out of lockstep), applies the requested semver bump,
+ * writes the new version back with a regex (preserving formatting), and prints
+ * the new version to stdout (also exporting NEXT_VERSION / version when
+ * GITHUB_ENV / GITHUB_OUTPUT are set).
  */
 import {
   appendFileSync,
@@ -19,58 +19,83 @@ import {
   writeFileSync,
 } from "node:fs";
 import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = resolve(__dirname, "..", "..");
-const packagesRoot = resolve(root, "packages");
-const packages = readdirSync(packagesRoot, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => resolve(packagesRoot, entry.name, "package.json"))
-  .filter(existsSync)
-  .filter((file) => JSON.parse(readFileSync(file, "utf8")).private !== true)
-  .sort();
+const defaultPackagesRoot = resolve(__dirname, "..", "..", "packages");
+const VERSION_RE = /^(\s*"version":\s*")(\d+)\.(\d+)\.(\d+)(")/m;
 
-if (packages.length === 0) {
-  console.error("could not find any publishable packages");
-  process.exit(1);
+export function bumpVersions({
+  packagesRoot = defaultPackagesRoot,
+  bump,
+  env = process.env,
+} = {}) {
+  if (!["patch", "minor", "major"].includes(bump)) {
+    throw new Error(`Invalid bump "${bump}" (expected patch, minor, or major)`);
+  }
+
+  const packages = readdirSync(packagesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => resolve(packagesRoot, entry.name, "package.json"))
+    .filter(existsSync)
+    .filter((file) => JSON.parse(readFileSync(file, "utf8")).private !== true)
+    .sort();
+
+  if (packages.length === 0) {
+    throw new Error(`Could not find any publishable packages under ${packagesRoot}`);
+  }
+
+  const parsed = packages.map((file) => {
+    const src = readFileSync(file, "utf8");
+    const m = src.match(VERSION_RE);
+    if (!m) throw new Error(`Could not find a "version" field in ${file}`);
+    return {
+      file,
+      src,
+      version: `${m[2]}.${m[3]}.${m[4]}`,
+      maj: Number(m[2]),
+      min: Number(m[3]),
+      pat: Number(m[4]),
+    };
+  });
+
+  const base = parsed[0];
+  const drifted = parsed.filter((p) => p.version !== base.version);
+  if (drifted.length > 0) {
+    const details = drifted.map((p) => `${p.file} (${p.version})`).join(", ");
+    throw new Error(
+      `Publishable packages are out of lockstep: expected ${base.version} (from ${base.file}), found ${details}`,
+    );
+  }
+
+  const next =
+    bump === "major" ? `${base.maj + 1}.0.0`
+    : bump === "minor" ? `${base.maj}.${base.min + 1}.0`
+    : `${base.maj}.${base.min}.${base.pat + 1}`;
+
+  for (const p of parsed) {
+    writeFileSync(p.file, p.src.replace(VERSION_RE, `$1${next}$5`));
+  }
+
+  if (env.GITHUB_ENV) {
+    appendFileSync(env.GITHUB_ENV, `NEXT_VERSION=${next}\n`);
+  }
+  if (env.GITHUB_OUTPUT) {
+    appendFileSync(env.GITHUB_OUTPUT, `version=${next}\n`);
+  }
+
+  return { previous: base.version, next, updated: packages };
 }
 
-const bump = process.argv[2];
-if (!["patch", "minor", "major"].includes(bump)) {
-  console.error(`usage: ${process.argv[1]} <patch|minor|major>`);
-  process.exit(1);
-}
+const isMainModule =
+  process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
-const versionRe = /^(\s*"version":\s*")(\d+)\.(\d+)\.(\d+)(")/m;
-
-const first = readFileSync(packages[0], "utf8");
-const m = first.match(versionRe);
-if (!m) {
-  console.error(`could not find a "version" field in ${packages[0]}`);
-  process.exit(1);
-}
-const [maj, min, pat] = [Number(m[2]), Number(m[3]), Number(m[4])];
-
-const next =
-  bump === "major" ? `${maj + 1}.0.0`
-  : bump === "minor" ? `${maj}.${min + 1}.0`
-  : `${maj}.${min}.${pat + 1}`;
-
-for (const file of packages) {
-  const src = readFileSync(file, "utf8");
-  if (!versionRe.test(src)) {
-    console.error(`no "version" field in ${file}`);
+if (isMainModule) {
+  try {
+    const res = bumpVersions({ bump: process.argv[2] });
+    console.log(`bumped ${res.previous} -> ${res.next}`);
+  } catch (err) {
+    console.error(err?.message ?? err);
     process.exit(1);
   }
-  writeFileSync(file, src.replace(versionRe, `$1${next}$5`));
-}
-
-console.log(`bumped ${maj}.${min}.${pat} -> ${next}`);
-
-if (process.env.GITHUB_ENV) {
-  appendFileSync(process.env.GITHUB_ENV, `NEXT_VERSION=${next}\n`);
-}
-if (process.env.GITHUB_OUTPUT) {
-  appendFileSync(process.env.GITHUB_OUTPUT, `version=${next}\n`);
 }
