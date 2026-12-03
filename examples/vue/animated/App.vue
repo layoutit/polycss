@@ -1,6 +1,6 @@
 <template>
   <div class="scene-host">
-    <PolyPerspectiveCamera :rot-x="65" :rot-y="45" :zoom="0.1">
+    <PolyPerspectiveCamera :rot-x="65" :rot-y="45" :zoom="5">
       <PolyOrbitControls :animate="{ speed: 0.3 }" />
       <PolyScene>
         <PolyMesh
@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from "vue";
+import { ref, onBeforeUnmount, onMounted, watch } from "vue";
 import {
   PolyPerspectiveCamera,
   PolyScene,
@@ -31,6 +31,10 @@ const parseResult = ref<ParseResult | null>(null);
 
 onMounted(async () => {
   parseResult.value = await loadMesh("https://polycss.com/gallery/glb/AnimatedWizard.glb");
+});
+
+onBeforeUnmount(() => {
+  parseResult.value?.dispose();
 });
 
 const clips = ref(parseResult.value?.animation?.clips);
