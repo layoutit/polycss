@@ -42,8 +42,14 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const PACKAGE_RULES = {
   core: { allow: [] },
   polycss: { allow: ["@layoutit/polycss-core"] },
-  react: { allow: ["@layoutit/polycss-core", "@layoutit/polycss", "react", "react-dom"] },
-  vue: { allow: ["@layoutit/polycss-core", "@layoutit/polycss", "vue"] },
+  react: {
+    allow: ["@layoutit/polycss-core", "@layoutit/polycss", "react", "react-dom"],
+    allowedSubpaths: { "@layoutit/polycss": ["@layoutit/polycss/runtime"] },
+  },
+  vue: {
+    allow: ["@layoutit/polycss-core", "@layoutit/polycss", "vue"],
+    allowedSubpaths: { "@layoutit/polycss": ["@layoutit/polycss/runtime"] },
+  },
   fonts: { allow: ["@layoutit/polycss-core", "earcut"] },
   morph: { allow: ["@layoutit/polycss", "@layoutit/polycss-core"] },
   domformat: { allow: [] },
@@ -611,6 +617,13 @@ function checkPackageDir(root, pkg, dir, rules, violations) {
         : spec.split("/")[0];
       if (!rules.allow.includes(base)) {
         violations.push(`${rel}: disallowed dependency "${spec}"`);
+      } else if (
+        rules.allowedSubpaths?.[base] &&
+        !rules.allowedSubpaths[base].includes(spec)
+      ) {
+        violations.push(
+          `${rel}: disallowed subpath "${spec}" (only ${rules.allowedSubpaths[base].join(", ")} allowed from "${base}")`,
+        );
       }
     }
   }

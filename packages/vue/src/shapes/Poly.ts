@@ -373,6 +373,38 @@ export const Poly = defineComponent({
           ...leafDataAttrs,
           ...domAttrs,
         });
+      } else if (!materialUvRect.value) {
+        // Pure-JS fallback for Node SSR (when `document` is unavailable).
+        const tileSize = props.context?.tileSize ?? 50;
+        const fallbackPlan = computeTextureAtlasPlanPublic(polygon.value, 0, {
+          tileSize,
+          layerElevation: props.context?.layerElevation ?? tileSize,
+          directionalLight:
+            atlasTextureLighting.value === "dynamic"
+              ? undefined
+              : worldDirectionalLightToCss(props.context?.directionalLight),
+        });
+        if (fallbackPlan) {
+          const isTextured = Boolean(effectiveTexture.value || props.textureImageSource);
+          const tag = !isTextured && polygon.value.vertices.length === 4 ? "b" : "s";
+          const fallbackStyle: Record<string, string> = {
+            transform: `matrix3d(${fallbackPlan.canonicalMatrix})`,
+          };
+          if (!isTextured) fallbackStyle["background-color"] = fallbackPlan.shadedColor;
+          if (props.pointerEvents === "none") fallbackStyle["pointer-events"] = "none";
+          const mergedStyle = userStyle && typeof userStyle === "object"
+            ? { ...fallbackStyle, ...userStyle }
+            : fallbackStyle;
+          front = h(tag, {
+            ref: leafDomRef,
+            class: userClass?.trim() || undefined,
+            style: mergedStyle,
+            "data-poly-index": "0",
+            "data-polycss-leaf": "polygon",
+            "data-polycss-double-sided": polygon.value.doubleSided ? "true" : undefined,
+            ...domAttrs,
+          });
+        }
       }
 
       if (!front) return null;

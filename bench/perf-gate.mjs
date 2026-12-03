@@ -52,6 +52,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=rot&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "vanilla-dyn-light",
@@ -60,6 +61,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=light&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "vanilla-baked-rot",
@@ -68,6 +70,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=baked&motion=rot&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "html-dyn-rot",
@@ -76,6 +79,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=rot&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "react-dyn-rot",
@@ -84,6 +88,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=rot&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "react-dyn-light",
@@ -92,6 +97,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=light&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "vue-dyn-rot",
@@ -100,6 +106,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=rot&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "vue-dyn-light",
@@ -108,6 +115,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=saucer&mode=dynamic&motion=light&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
   {
     id: "vanilla-shadow-rot",
@@ -116,6 +124,7 @@ export const PERF_SCENARIOS = [
     query: "mesh=chicken&mode=dynamic&motion=rot&cs=1&fv=1&fr=1&nohud=1",
     expectZeroChildMutations: true,
     expectZeroLeafAttrMutations: true,
+    expectMotion: true,
   },
 ];
 
@@ -136,7 +145,7 @@ export const DEFAULT_THRESHOLDS = {
   maxP95FloorMs: 26,
   maxScriptPerFrameRatio: 1.5,
   maxScriptPerFrameSlackMs: 1.5,
-  maxScriptPerFrameFloorMs: 3.0,
+  maxScriptPerFrameFloorMs: 1.5,
 };
 
 const KNOWN_FLAGS = new Set([
@@ -165,6 +174,7 @@ export function parsePerfCliArgs(argv) {
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === "--") continue;
     if (!KNOWN_FLAGS.has(arg)) {
       throw new Error(`Unknown flag: ${arg}`);
     }
@@ -236,41 +246,53 @@ export function summarizeFrameTimes(dts, rawCount = dts.length) {
  * scenario. Pure function so it is exhaustively unit-tested in perf-gate.test.mjs.
  */
 export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_THRESHOLDS) {
-  const failures = [];
+  const tier1Failures = [];
+  const tier2Failures = [];
 
   if ((base.errors?.length ?? 0) > 0) {
-    failures.push(`base page errors: ${base.errors.join("; ")}`);
+    tier1Failures.push(`base page errors: ${base.errors.join("; ")}`);
   }
   if ((cand.errors?.length ?? 0) > 0) {
-    failures.push(`candidate page errors: ${cand.errors.join("; ")}`);
+    tier1Failures.push(`candidate page errors: ${cand.errors.join("; ")}`);
   }
   if (base.sampleCount < thresholds.minSamples) {
-    failures.push(`base sampleCount ${base.sampleCount} < ${thresholds.minSamples}`);
+    tier1Failures.push(`base sampleCount ${base.sampleCount} < ${thresholds.minSamples}`);
   }
   if (cand.sampleCount < thresholds.minSamples) {
-    failures.push(`candidate sampleCount ${cand.sampleCount} < ${thresholds.minSamples}`);
+    tier1Failures.push(`candidate sampleCount ${cand.sampleCount} < ${thresholds.minSamples}`);
+  }
+  if (typeof cand.sampleCountRaw === "number" && cand.sampleCountRaw > cand.sampleCount) {
+    tier1Failures.push(
+      `candidate stalled >= 2000ms (${cand.sampleCountRaw - cand.sampleCount} dropped frame sample(s))`,
+    );
   }
 
   // Tier 1: Deterministic architectural invariants (0% machine variance).
   if (scenario.expectZeroChildMutations && cand.childListMutations > 0) {
-    failures.push(`per-frame childList mutations during motion: ${cand.childListMutations} (expected 0)`);
+    tier1Failures.push(`per-frame childList mutations during motion: ${cand.childListMutations} (expected 0)`);
   }
-  if (scenario.expectZeroLeafAttrMutations && cand.leafAttrMutations > 0) {
-    failures.push(`per-frame leaf attribute mutations during motion: ${cand.leafAttrMutations} (expected 0)`);
+  const candDescendantAttrMutations = cand.descendantAttrMutations ?? cand.leafAttrMutations;
+  if (scenario.expectZeroLeafAttrMutations && (cand.leafAttrMutations > 0 || candDescendantAttrMutations > 0)) {
+    tier1Failures.push(
+      `per-frame descendant attribute mutations during motion: ${candDescendantAttrMutations} (leaf=${cand.leafAttrMutations}, expected 0)`,
+    );
+  }
+  if (scenario.expectMotion && (cand.sceneAttrMutations ?? 0) === 0) {
+    tier1Failures.push("no camera/scene attribute mutations observed during motion (stalled or no-op loop)");
   }
   if (!cand.tags || !base.tags) {
-    failures.push("missing renderStats DOM tags");
+    tier1Failures.push("missing renderStats DOM tags");
   } else {
     const baseTotal = (base.tags.b ?? 0) + (base.tags.i ?? 0) + (base.tags.u ?? 0) + (base.tags.s ?? 0);
     const candTotal = (cand.tags.b ?? 0) + (cand.tags.i ?? 0) + (cand.tags.u ?? 0) + (cand.tags.s ?? 0);
     if (candTotal === 0) {
-      failures.push("candidate mounted 0 polygon leaves");
+      tier1Failures.push("candidate mounted 0 polygon leaves");
     }
-    if (baseTotal > 0 && candTotal > baseTotal) {
-      failures.push(`mounted leaf count increased: ${baseTotal} -> ${candTotal}`);
+    if (baseTotal > 0 && candTotal !== baseTotal) {
+      tier1Failures.push(`mounted leaf count changed: ${baseTotal} -> ${candTotal}`);
     }
     if ((cand.tags.s ?? 0) > (base.tags.s ?? 0)) {
-      failures.push(`atlas <s> fallback increased: ${base.tags.s} -> ${cand.tags.s}`);
+      tier1Failures.push(`atlas <s> fallback increased: ${base.tags.s} -> ${cand.tags.s}`);
     }
   }
 
@@ -282,12 +304,12 @@ export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_
     const candNonBucket = Math.max(0, cand.domNodes - (cand.buckets ?? 0));
     const domLimit = Math.ceil(baseNonBucket * thresholds.maxDomNodeRatio + thresholds.maxDomNodeSlack);
     if (candNonBucket > domLimit) {
-      failures.push(
+      tier1Failures.push(
         `non-bucket DOM node count regressed: ${baseNonBucket} -> ${candNonBucket} (limit ${domLimit})`,
       );
     }
     if ((cand.buckets ?? 0) > Math.floor((cand.leafCount ?? 0) / 2)) {
-      failures.push(
+      tier1Failures.push(
         `excessive Lambert buckets: ${cand.buckets} for ${cand.leafCount} leaves`,
       );
     }
@@ -298,7 +320,7 @@ export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_
       base.inlineStyleChars * thresholds.maxStyleCharsRatio + thresholds.maxStyleCharsSlack,
     );
     if (cand.inlineStyleChars > styleLimit) {
-      failures.push(
+      tier1Failures.push(
         `inlineStyleChars regressed: ${base.inlineStyleChars} -> ${cand.inlineStyleChars} (limit ${styleLimit})`,
       );
     }
@@ -310,7 +332,7 @@ export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_
       thresholds.maxLayoutPerFrameFloor,
     );
     if (cand.layoutPerFrame > layoutLimit) {
-      failures.push(
+      tier1Failures.push(
         `layout/frame regressed: ${base.layoutPerFrame.toFixed(3)} -> ${cand.layoutPerFrame.toFixed(3)} (limit ${layoutLimit.toFixed(3)})`,
       );
     }
@@ -323,7 +345,7 @@ export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_
       thresholds.maxP50FloorMs,
     );
     if (cand.p50Ms > p50Limit) {
-      failures.push(
+      tier2Failures.push(
         `p50 frame time regressed: ${base.p50Ms.toFixed(2)}ms -> ${cand.p50Ms.toFixed(2)}ms (limit ${p50Limit.toFixed(2)}ms)`,
       );
     }
@@ -333,7 +355,7 @@ export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_
       thresholds.maxP95FloorMs,
     );
     if (cand.p95Ms > p95Limit) {
-      failures.push(
+      tier2Failures.push(
         `p95 frame time regressed: ${base.p95Ms.toFixed(2)}ms -> ${cand.p95Ms.toFixed(2)}ms (limit ${p95Limit.toFixed(2)}ms)`,
       );
     }
@@ -344,20 +366,23 @@ export function evaluatePerfScenario(scenario, base, cand, thresholds = DEFAULT_
         thresholds.maxScriptPerFrameFloorMs,
       );
       if (cand.scriptMsPerFrame > scriptLimit) {
-        failures.push(
+        tier2Failures.push(
           `script ms/frame regressed: ${base.scriptMsPerFrame.toFixed(2)}ms -> ${cand.scriptMsPerFrame.toFixed(2)}ms (limit ${scriptLimit.toFixed(2)}ms)`,
         );
       }
     }
 
     if (cand.isBimodal && !base.isBimodal) {
-      failures.push(`new bimodal stall detected: p50=${cand.p50Ms}ms, p99=${cand.p99Ms}ms`);
+      tier2Failures.push(`new bimodal stall detected: p50=${cand.p50Ms}ms, p99=${cand.p99Ms}ms`);
     }
   }
 
+  const failures = [...tier1Failures, ...tier2Failures];
   return {
     ok: failures.length === 0,
     failures,
+    tier1Failures,
+    tier2Failures,
   };
 }
 
@@ -384,11 +409,18 @@ async function sampleScenario(browser, port, scenario, warmupMs, sampleMs) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Performance.enable");
 
-    // Install a MutationObserver on `.polycss-scene` for the exact sample window
-    // to mechanically verify zero per-polygon DOM churn during motion.
+    // Install MutationObservers on `.polycss-scene` (subtree) and `.polycss-camera`
+    // (attributes only) for the exact sample window to mechanically verify both
+    // active camera/light motion AND zero descendant DOM churn.
     await page.evaluate(() => {
       const scene = document.querySelector(".polycss-scene");
-      const stats = { childListMutations: 0, leafAttrMutations: 0, sceneAttrMutations: 0 };
+      const camera = document.querySelector(".polycss-camera");
+      const stats = {
+        childListMutations: 0,
+        leafAttrMutations: 0,
+        descendantAttrMutations: 0,
+        sceneAttrMutations: 0,
+      };
       window.__perfGateMutStats = stats;
       if (!scene) return;
       const LEAF_TAGS = new Set(["B", "I", "S", "U", "Q"]);
@@ -398,15 +430,21 @@ async function sampleScenario(browser, port, scenario, warmupMs, sampleMs) {
             stats.childListMutations += rec.addedNodes.length + rec.removedNodes.length;
           } else if (rec.type === "attributes") {
             const target = rec.target;
-            if (target === scene) {
+            if (target === scene || target === camera) {
               stats.sceneAttrMutations += 1;
-            } else if (target instanceof Element && LEAF_TAGS.has(target.tagName)) {
-              stats.leafAttrMutations += 1;
+            } else if (target instanceof Element) {
+              stats.descendantAttrMutations += 1;
+              if (LEAF_TAGS.has(target.tagName)) {
+                stats.leafAttrMutations += 1;
+              }
             }
           }
         }
       });
       observer.observe(scene, { childList: true, attributes: true, subtree: true });
+      if (camera && camera !== scene) {
+        observer.observe(camera, { attributes: true, subtree: false });
+      }
       window.__perfGateObserver = observer;
     });
 
@@ -425,6 +463,7 @@ async function sampleScenario(browser, port, scenario, warmupMs, sampleMs) {
       const muts = window.__perfGateMutStats ?? {
         childListMutations: 0,
         leafAttrMutations: 0,
+        descendantAttrMutations: 0,
         sceneAttrMutations: 0,
       };
       return { samples, renderStats, muts };
@@ -452,6 +491,7 @@ async function sampleScenario(browser, port, scenario, warmupMs, sampleMs) {
       inlineStyleChars: pageData.renderStats?.dom?.inlineStyleChars ?? 0,
       childListMutations: pageData.muts.childListMutations,
       leafAttrMutations: pageData.muts.leafAttrMutations,
+      descendantAttrMutations: pageData.muts.descendantAttrMutations,
       sceneAttrMutations: pageData.muts.sceneAttrMutations,
       layoutPerFrame: +(layoutDelta / frames).toFixed(4),
       recalcStylePerFrame: +(recalcDelta / frames).toFixed(4),
@@ -602,26 +642,37 @@ export async function runPerfGate(argv) {
         headed: false,
         executablePath,
         softwareBackend: cfg.softwareBackend,
-        extraArgs: cfg.noSandbox ? ["--no-sandbox"] : [],
+        noSandbox: cfg.noSandbox,
       });
       try {
-        const base = await sampleScenario(browser, baseSrv.port, sc, cfg.warmupMs, cfg.sampleMs);
-        const cand = await sampleScenario(browser, candSrv.port, sc, cfg.warmupMs, cfg.sampleMs);
-        const verdict = evaluatePerfScenario(sc, base, cand);
+        let base = await sampleScenario(browser, baseSrv.port, sc, cfg.warmupMs, cfg.sampleMs);
+        let cand = await sampleScenario(browser, candSrv.port, sc, cfg.warmupMs, cfg.sampleMs);
+        let verdict = evaluatePerfScenario(sc, base, cand);
+        let retried = false;
+        // Retry once in reversed order (cand then base) ONLY when every deterministic
+        // Tier-1 invariant passed and a noisy Tier-2 timing budget tripped on shared runners.
+        if (!verdict.ok && verdict.tier1Failures.length === 0 && verdict.tier2Failures.length > 0) {
+          retried = true;
+          process.stderr.write(`[perf-gate] ${sc.id}: Tier-2 timing miss (${verdict.tier2Failures.join("; ")}), retrying once in reversed order...\n`);
+          cand = await sampleScenario(browser, candSrv.port, sc, cfg.warmupMs, cfg.sampleMs);
+          base = await sampleScenario(browser, baseSrv.port, sc, cfg.warmupMs, cfg.sampleMs);
+          verdict = evaluatePerfScenario(sc, base, cand);
+        }
         if (!verdict.ok) allPass = false;
         results.push({
           id: sc.id,
           title: sc.title,
           ok: verdict.ok,
+          retried,
           failures: verdict.failures,
           base,
           cand,
         });
         process.stderr.write(
-          `[perf-gate] ${sc.id}: ${verdict.ok ? "PASS" : "FAIL"} ` +
+          `[perf-gate] ${sc.id}: ${verdict.ok ? "PASS" : "FAIL"}${retried ? " (retried)" : ""} ` +
           `p50=${base.p50Ms}->${cand.p50Ms}ms p95=${base.p95Ms}->${cand.p95Ms}ms ` +
           `js/f=${base.scriptMsPerFrame}->${cand.scriptMsPerFrame}ms ` +
-          `nodes=${base.domNodes}->${cand.domNodes} mut=${cand.childListMutations}/${cand.leafAttrMutations}` +
+          `nodes=${base.domNodes}->${cand.domNodes} mut=${cand.childListMutations}/${cand.descendantAttrMutations} motion=${cand.sceneAttrMutations}` +
           `${verdict.failures.length ? ` [${verdict.failures.join("; ")}]` : ""}\n`,
         );
       } finally {

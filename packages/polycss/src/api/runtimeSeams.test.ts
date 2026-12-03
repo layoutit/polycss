@@ -492,6 +492,132 @@ describe("controls, select, and transform-controls guards", () => {
     tc.destroy();
     scene.destroy();
   });
+
+  it("never deadlocks rebakeInFlight across repeated light updates on empty, stableDom, and voxel meshes", () => {
+    const host = makeHost();
+    const scene = makeScene(host, {
+      autoCenter: false,
+      textureLighting: "baked",
+      bakedLightPolicy: "auto",
+      directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 2 },
+      ambientLight: { color: "#ffffff", intensity: 0.2 },
+    });
+
+    // Initially empty mesh whose light changes before geometry arrives.
+    const emptyThenLoaded = scene.add(makeParseResult([]));
+    scene.setOptions({ directionalLight: { direction: [0, 0, -1], color: "#ffffff", intensity: 2 } });
+    emptyThenLoaded.setPolygons([makeQuad(0, 0, 0, "#cc4422")]);
+
+    const readColor = (el: HTMLElement): string => {
+      const leaf = el.querySelector("b,i,s,u") as HTMLElement | null;
+      return leaf?.style.backgroundColor || leaf?.style.color || el.style.getPropertyValue("--polycss-paint");
+    };
+    const c1 = readColor(emptyThenLoaded.element);
+    scene.setOptions({ directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 2 } });
+    const c2 = readColor(emptyThenLoaded.element);
+    scene.setOptions({ directionalLight: { direction: [0, 0, -1], color: "#ffffff", intensity: 2 } });
+    const c3 = readColor(emptyThenLoaded.element);
+    expect(c2).not.toBe(c1);
+    expect(c3).not.toBe(c2);
+
+    // Triangle mesh using stableDom path must also survive repeated rebakes.
+    const tri: Polygon = {
+      vertices: [[0, 0, 0], [1, 0, 0], [0.5, 1, 0]],
+      color: "#cc4422",
+    };
+    const triMesh = scene.add(makeParseResult([tri]), { merge: false });
+    triMesh.setPolygons([{ ...tri, color: "#dd5533" }], { merge: false, stableDom: true });
+    const t1 = readColor(triMesh.element);
+    scene.setOptions({ directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 2 } });
+    const t2 = readColor(triMesh.element);
+    scene.setOptions({ directionalLight: { direction: [0, 0, -1], color: "#ffffff", intensity: 2 } });
+    const t3 = readColor(triMesh.element);
+    expect(t2).not.toBe(t1);
+    expect(t3).not.toBe(t2);
+
+    scene.destroy();
+  });
+
+  it("setOptions detects textureQuality updates and clearing optional directionalLight/strategies to undefined", () => {
+    const host = makeHost();
+    const scene = makeScene(host, {
+      autoCenter: false,
+      textureLighting: "baked",
+      bakedLightPolicy: "auto",
+      groundShadowFallback: true,
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1.5 },
+      ambientLight: { color: "#ffffff", intensity: 0.2 },
+      textureQuality: 1,
+    });
+
+    const mesh = scene.add(makeParseResult([makeQuad(0, 0, 1, "#cc4422")]), { castShadow: true });
+    const leafBefore = mesh.element.querySelector("b,i,s,u") as HTMLElement;
+    const colorBefore = leafBefore.style.backgroundColor || leafBefore.style.color;
+    expect(scene.sceneElement.querySelectorAll(".polycss-shadows svg path").length).toBeGreaterThan(0);
+
+    // Clearing directionalLight to undefined must hide directional shadow and rebake to ambient-only.
+    scene.setOptions({ directionalLight: undefined });
+    const shadowSvg = scene.sceneElement.querySelector(".polycss-shadows svg") as SVGSVGElement | null;
+    const shadowVisible = Boolean(shadowSvg && shadowSvg.style.display !== "none" && shadowSvg.querySelectorAll("path").length > 0);
+    const leafAfterClear = mesh.element.querySelector("b,i,s,u") as HTMLElement;
+    const colorAfterClear = leafAfterClear.style.backgroundColor || leafAfterClear.style.color;
+    expect(shadowVisible).toBe(false);
+    expect(colorAfterClear).not.toBe(colorBefore);
+
+    // Changing textureQuality must re-render meshes.
+    scene.setOptions({ textureQuality: 2 });
+    const leafAfterQuality = mesh.element.querySelector("b,i,s,u") as HTMLElement;
+    expect(leafAfterQuality).not.toBe(leafAfterClear);
+
+    // Disabling then clearing strategies back to undefined must restore quad `<b>` leaves.
+    scene.setOptions({ strategies: { disable: ["b", "i", "u"] } });
+    expect(mesh.element.querySelector("s")).not.toBeNull();
+    scene.setOptions({ strategies: undefined });
+    expect(mesh.element.querySelector("b")).not.toBeNull();
+
+    scene.destroy();
+  });
+
+  it("applyStableTopologyUpdate preserves per-mesh textureLighting overrides and destroys shadowRoot cleanly", () => {
+    const host = makeHost();
+    const cameraEl = document.createElement("div");
+    cameraEl.className = "polycss-camera";
+    const sceneEl = document.createElement("div");
+    sceneEl.className = "polycss-scene";
+    cameraEl.appendChild(sceneEl);
+    host.appendChild(cameraEl);
+
+    const camera = createPolyCamera({ rotX: 30, rotY: 45 });
+    const scene = createPolyScene(host, {
+      camera,
+      elements: { cameraEl, sceneEl },
+      autoCenter: false,
+      textureLighting: "dynamic",
+      groundShadowFallback: true,
+      directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 },
+    });
+
+    const tri: Polygon = {
+      vertices: [[0, 0, 1], [1, 0, 1], [0.5, 1, 1]],
+      color: "#ffaa00",
+    };
+    const gizmo = scene.add(makeParseResult([tri]), {
+      merge: false,
+      castShadow: true,
+      textureLighting: "baked",
+    });
+    // Two equal-count stableDom updates exercise both initial stable-triangle render
+    // and in-place applyStableTopologyUpdate.
+    gizmo.setPolygons([{ ...tri, color: "#00aaff" }], { merge: false, stableDom: true });
+    gizmo.setPolygons([{ ...tri, color: "#ff00aa" }], { merge: false, stableDom: true });
+    const leaf = gizmo.element.querySelector("b,i,s,u") as HTMLElement;
+    expect(leaf.style.getPropertyValue("--pnx")).toBe("");
+    expect(sceneEl.querySelector(".polycss-shadows")).not.toBeNull();
+
+    scene.destroy();
+    // Adopted sceneEl must have no orphan `.polycss-shadows` wrapper left behind.
+    expect(sceneEl.querySelector(".polycss-shadows")).toBeNull();
+  });
 });
 
 describe("@layoutit/polycss/runtime subpath hygiene", () => {

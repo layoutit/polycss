@@ -80,6 +80,8 @@ export const PARITY_CASES = [
     labelB: "HTML",
     pageB: "perf-html.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
+    maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-saucer-react",
@@ -91,6 +93,7 @@ export const PARITY_CASES = [
     pageB: "perf-react.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-saucer-vue",
@@ -102,6 +105,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-react-vs-vue-saucer",
@@ -113,6 +117,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=saucer&mode=dynamic&motion=none&az=40&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-chicken-rot-react",
@@ -124,6 +129,7 @@ export const PARITY_CASES = [
     pageB: "perf-react.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-chicken-rot-vue",
@@ -135,6 +141,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-chicken-rot-react-vs-vue",
@@ -146,6 +153,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=35&orx=25&ory=50&orz=15&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-rock1-react",
@@ -157,6 +165,7 @@ export const PARITY_CASES = [
     pageB: "perf-react.html",
     queryB: "mesh=rock1&mode=dynamic&motion=none&az=0&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-rock1-vue",
@@ -168,6 +177,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=rock1&mode=dynamic&motion=none&az=0&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-shadow-react",
@@ -179,6 +189,7 @@ export const PARITY_CASES = [
     pageB: "perf-react.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=45&cs=1&fv=1&fr=1&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-shadow-vue",
@@ -190,6 +201,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=45&cs=1&fv=1&fr=1&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-shadow-react-vs-vue",
@@ -201,6 +213,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=40&el=45&cs=1&fv=1&fr=1&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-glass-react",
@@ -212,6 +225,7 @@ export const PARITY_CASES = [
     pageB: "perf-react.html",
     queryB: "mesh=synth-glass&mode=dynamic&motion=none&az=40&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-glass-vue",
@@ -223,6 +237,7 @@ export const PARITY_CASES = [
     pageB: "perf-vue.html",
     queryB: "mesh=synth-glass&mode=dynamic&motion=none&az=40&el=45&nohud=1",
     maxMismatchPx: 0,
+    strict: true,
   },
   {
     id: "parity-strategy-chicken",

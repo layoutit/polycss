@@ -46,10 +46,12 @@ const SCENARIO = {
   title: "saucer react dynamic camera rotate",
   expectZeroChildMutations: true,
   expectZeroLeafAttrMutations: true,
+  expectMotion: true,
 };
 
-test("parsePerfCliArgs validates flags and numeric bounds", () => {
+test("parsePerfCliArgs validates flags, skips bare --, and checks numeric bounds", () => {
   const cfg = parsePerfCliArgs([
+    "--",
     "--base-ref",
     "main",
     "--scenario",
@@ -107,7 +109,36 @@ test("evaluatePerfScenario fails closed on deterministic DOM/render-loop regress
 
   const leafMut = evaluatePerfScenario(SCENARIO, base, makeSample({ leafAttrMutations: 12 }));
   assert.equal(leafMut.ok, false);
-  assert.match(leafMut.failures[0], /leaf attribute mutations/);
+  assert.equal(leafMut.tier1Failures.length, 1);
+  assert.match(leafMut.failures[0], /descendant attribute mutations/);
+
+  const bucketMut = evaluatePerfScenario(
+    SCENARIO,
+    base,
+    makeSample({ leafAttrMutations: 0, descendantAttrMutations: 8 }),
+  );
+  assert.equal(bucketMut.ok, false);
+  assert.match(bucketMut.failures[0], /descendant attribute mutations/);
+
+  const noMotion = evaluatePerfScenario(SCENARIO, base, makeSample({ sceneAttrMutations: 0 }));
+  assert.equal(noMotion.ok, false);
+  assert.match(noMotion.failures[0], /no camera\/scene attribute mutations/);
+
+  const droppedLeaves = evaluatePerfScenario(
+    SCENARIO,
+    base,
+    makeSample({ tags: { b: 1, i: 0, u: 0, s: 0, q: 0 } }),
+  );
+  assert.equal(droppedLeaves.ok, false);
+  assert.match(droppedLeaves.failures[0], /mounted leaf count changed/);
+
+  const freezeDrop = evaluatePerfScenario(
+    SCENARIO,
+    base,
+    makeSample({ sampleCount: 119, sampleCountRaw: 120 }),
+  );
+  assert.equal(freezeDrop.ok, false);
+  assert.match(freezeDrop.failures[0], /stalled >= 2000ms/);
 
   const atlasReg = evaluatePerfScenario(
     SCENARIO,

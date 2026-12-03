@@ -8,7 +8,7 @@
  * plane data are reused across every receiver-face SH-clip inside a frame.
  */
 import type { SceneContext } from "./sceneContext";
-import { disposeGroundShadow } from "./shadowSvg";
+import { disposeGroundShadow, disposeShadowRoot } from "./shadowSvg";
 import {
   clearCasterGeometryCaches,
   disposeAllReceiverShadowMounts,
@@ -59,6 +59,7 @@ export function clearCasterItemsCache(
 export function clearAllSceneShadows(ctx: SceneContext): void {
   disposeGroundShadow(ctx.shadowSvgState);
   disposeAllReceiverShadowMounts(ctx);
+  disposeShadowRoot(ctx.shadowSvgState);
 }
 
 /** Stable id used to label a mesh in shadow `data-poly-shadow-casters` /

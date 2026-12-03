@@ -107,6 +107,7 @@
         } else if (cfg.motion === "rot") {
           const newRotY = ((cfg.preset.rotY + frameCount * 0.5) + 360) % 360;
           camera.update({ rotY: newRotY });
+          scene.applyCamera();
         }
         requestAnimationFrame(tick);
       }

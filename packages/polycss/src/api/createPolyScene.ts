@@ -417,24 +417,28 @@ export function createPolyScene(
       ...resolvedRenderOptions,
       lightOccludedPolyIndices,
     };
-    const atlas = entry.stableDom
-      ? (() => {
-          const solidPaintDefaults = getSolidPaintDefaults(entry.polygons, renderOptions);
-          applySolidPaintVars(entry.wrapper, solidPaintDefaults);
-          return renderPolygonsWithStableTriangles(entry.polygons, {
-            ...renderOptions,
-            solidPaintDefaults,
-          }) ?? renderPolygonsWithTextureAtlas(entry.polygons, {
-            ...renderOptions,
-            solidPaintDefaults,
-          });
-        })()
-      : renderPolygonsWithTextureAtlas(entry.polygons, {
-          ...renderOptions,
-          computeSolidPaintDefaults: true,
-          skipDynamicNormalVars: entryLighting === "dynamic",
-        } as typeof renderOptions & { computeSolidPaintDefaults: true });
-    if (!entry.stableDom) {
+    let stableAtlas: ReturnType<typeof renderPolygonsWithStableTriangles> = null;
+    if (entry.stableDom) {
+      const solidPaintDefaults = getSolidPaintDefaults(entry.polygons, renderOptions);
+      stableAtlas = renderPolygonsWithStableTriangles(entry.polygons, {
+        ...renderOptions,
+        solidPaintDefaults,
+      });
+      if (stableAtlas) {
+        applySolidPaintVars(entry.wrapper, solidPaintDefaults);
+      } else {
+        // Polygons are not eligible for stable-triangle updates (e.g. quads
+        // or textured faces); clear stableDom so Lambert bucketing and
+        // in-place rebaking stay enabled.
+        entry.stableDom = false;
+      }
+    }
+    const atlas = stableAtlas ?? renderPolygonsWithTextureAtlas(entry.polygons, {
+      ...renderOptions,
+      computeSolidPaintDefaults: true,
+      skipDynamicNormalVars: entryLighting === "dynamic",
+    } as typeof renderOptions & { computeSolidPaintDefaults: true });
+    if (!stableAtlas) {
       applySolidPaintVars(
         entry.wrapper,
         (atlas as { solidPaintDefaults?: SolidPaintDefaults }).solidPaintDefaults ?? {},
@@ -675,7 +679,8 @@ export function createPolyScene(
       bakedRotation: (transformIn.rotation ? [...transformIn.rotation] : [0, 0, 0]) as Vec3,
       autoMeshId,
       rebakeInFlight: false,
-      rebakeQueuedLightDir: null,
+      rebakeQueued: false,
+      rebakeQueuedLightDir: undefined,
       textureReadyPromise: TEXTURES_READY,
     };
 
@@ -730,18 +735,7 @@ export function createPolyScene(
         entry.stableDom && !shouldRecomputeAutoCenter;
       if (!shouldSkipTransformOrigin) applyTransformOrigin(entry.polygons);
       if (entry.stableDom && !entry.hasBuckets) {
-        const renderOptions = {
-          doc,
-          directionalLight: worldDirectionalLightToCss(currentOptions.directionalLight),
-          ambientLight: currentOptions.ambientLight,
-          textureLighting: currentOptions.textureLighting,
-          textureQuality: currentOptions.textureQuality,
-          textureLeafSizing: currentOptions.textureLeafSizing,
-          textureImageRendering: currentOptions.textureImageRendering,
-          textureBackend: currentOptions.textureBackend,
-          textureProjection: currentOptions.textureProjection,
-          seamBleed: currentOptions.seamBleed,
-        };
+        const renderOptions = resolveMeshRenderOptions(ctx, entry);
         const allStableTriangles =
           entry.rendered.length === entry.polygons.length &&
           entry.rendered.every((item) => item.kind === "triangle");
@@ -804,7 +798,7 @@ export function createPolyScene(
         entry.polygons = polygons;
       },
       element: wrapper,
-      id: transformIn.id,
+      get id() { return transform.id; },
       get transform() { return transform; },
       remove() {
         polygonUpdateVersion++;
@@ -880,16 +874,7 @@ export function createPolyScene(
         if (!shouldRecomputeAutoCenter) {
           const colorFrame = entry.stableTriangleColorFrame + 1;
           const stableTopologyOptions = {
-            doc,
-            directionalLight: worldDirectionalLightToCss(currentOptions.directionalLight),
-            ambientLight: currentOptions.ambientLight,
-            textureLighting: currentOptions.textureLighting,
-            textureQuality: currentOptions.textureQuality,
-            textureLeafSizing: currentOptions.textureLeafSizing,
-            textureImageRendering: currentOptions.textureImageRendering,
-            textureBackend: currentOptions.textureBackend,
-            textureProjection: currentOptions.textureProjection,
-            seamBleed: currentOptions.seamBleed,
+            ...resolveMeshRenderOptions(ctx, entry),
             solidPaintDefaults: {},
             optimizeStableTriangleStyle: true,
             stableTriangleDebug: options?.stableTriangleDebug,
@@ -1028,20 +1013,21 @@ export function createPolyScene(
         if (shouldRecomputeAutoCenter) recomputeAutoCenter();
       },
       setTransform(t: Partial<PolyMeshTransform>) {
+        const hasOwn = (key: string): boolean => Object.prototype.hasOwnProperty.call(t, key);
         const prevCastShadow = entry.castShadow;
         const prevReceiveShadow = entry.receiveShadow;
         const prevShadowDef = entry.shadowDefinition;
         const prevExclude = entry.excludeFromAutoCenter;
-        if (t.castShadow !== undefined) entry.castShadow = !!t.castShadow;
-        if (t.receiveShadow !== undefined) entry.receiveShadow = !!t.receiveShadow;
-        if (t.shadowDefinition !== undefined) entry.shadowDefinition = t.shadowDefinition;
-        if (t.excludeFromAutoCenter !== undefined) entry.excludeFromAutoCenter = !!t.excludeFromAutoCenter;
-        if (t.autoCenter !== undefined) {
+        if (hasOwn("castShadow")) entry.castShadow = !!t.castShadow;
+        if (hasOwn("receiveShadow")) entry.receiveShadow = !!t.receiveShadow;
+        if (hasOwn("shadowDefinition")) entry.shadowDefinition = t.shadowDefinition;
+        if (hasOwn("excludeFromAutoCenter")) entry.excludeFromAutoCenter = !!t.excludeFromAutoCenter;
+        if (hasOwn("autoCenter")) {
           autoCenterOnUpdate = !!t.autoCenter;
           entry.autoCenter = autoCenterOnUpdate;
         }
-        if (t.atomicAtlas !== undefined) entry.atomicAtlas = !!t.atomicAtlas;
-        if (Object.prototype.hasOwnProperty.call(t, "onFrameReady")) entry.onFrameReady = t.onFrameReady;
+        if (hasOwn("atomicAtlas")) entry.atomicAtlas = !!t.atomicAtlas;
+        if (hasOwn("onFrameReady")) entry.onFrameReady = t.onFrameReady;
         let renderOverrideChanged = false;
         const overrideKeys = [
           "textureLighting",
@@ -1142,11 +1128,13 @@ export function createPolyScene(
         // into the mesh's local frame so Lambert shading stays correct.
         entry.bakedRotation = (transform.rotation ? [...transform.rotation] : [0, 0, 0]) as Vec3;
         // Compute the local-frame light direction by inverse-rotating the
-        // world-space directional light through the baked rotation.
-        // dot(localNormal, localLight) === dot(worldNormal, worldLight),
-        // so the rasterized atlas produces correct shading after rotation.
-        const worldDir = currentOptions.directionalLight?.direction ?? [0.4, -0.7, 0.59] as Vec3;
-        const localLightDir = inverseRotateVec3(worldDir as Vec3, entry.bakedRotation);
+        // world-space directional light through the baked rotation. When no
+        // directional light is configured, pass `undefined` so baked leaves
+        // settle to ambient-only shading instead of synthesizing a default sun.
+        const worldDir = currentOptions.directionalLight?.direction;
+        const localLightDir = worldDir
+          ? inverseRotateVec3(worldDir as Vec3, entry.bakedRotation)
+          : undefined;
         // Serialised in-place swap: only one rebake runs at a time and
         // intermediate slider ticks just update the queued target. Avoids
         // both blank-flash AND the out-of-order bitmap swaps that look
@@ -1173,18 +1161,21 @@ export function createPolyScene(
   }
 
   function setOptions(partial: Partial<Omit<PolySceneOptions, "camera">>): void {
+    const hasOwn = (key: string): boolean => Object.prototype.hasOwnProperty.call(partial, key);
     const prevAutoCenter = !!currentOptions.autoCenter;
     const prevAutoCenterSource = currentOptions.autoCenterSource;
     const prevStrategies = currentOptions.strategies;
     const prevSeamBleed = currentOptions.seamBleed;
+    const prevTextureQuality = currentOptions.textureQuality;
     const prevTextureLeafSizing = currentOptions.textureLeafSizing;
     const prevTextureImageRendering = currentOptions.textureImageRendering;
     const prevTextureBackend = currentOptions.textureBackend;
     const prevTextureProjection = currentOptions.textureProjection;
     const prevTextureLighting = currentOptions.textureLighting;
-    const prevLightDir = currentOptions.directionalLight?.direction;
-    const prevDirIntensity = currentOptions.directionalLight?.intensity;
-    const prevDirColor = currentOptions.directionalLight?.color;
+    const prevDirLight = currentOptions.directionalLight;
+    const prevLightDir = prevDirLight?.direction;
+    const prevDirIntensity = prevDirLight?.intensity;
+    const prevDirColor = prevDirLight?.color;
     const prevAmbIntensity = currentOptions.ambientLight?.intensity;
     const prevAmbColor = currentOptions.ambientLight?.color;
     const prevShadow = currentOptions.shadow;
@@ -1206,21 +1197,19 @@ export function createPolyScene(
     // Skip the re-render when the value didn't actually change so callers
     // that pass the same strategies on every tick (bundled with camera
     // updates) don't blow up the atlas every frame.
-    const strategiesChanged = partial.strategies !== undefined &&
-      !strategiesEqual(partial.strategies, prevStrategies);
-    const seamBleedChanged = Object.prototype.hasOwnProperty.call(partial, "seamBleed") &&
+    const strategiesChanged = hasOwn("strategies") &&
+      !strategiesEqual(currentOptions.strategies, prevStrategies);
+    const seamBleedChanged = hasOwn("seamBleed") &&
       normalizedPartial.seamBleed !== prevSeamBleed;
-    const textureLeafSizingChanged =
-      Object.prototype.hasOwnProperty.call(partial, "textureLeafSizing") &&
+    const textureQualityChanged = hasOwn("textureQuality") &&
+      currentOptions.textureQuality !== prevTextureQuality;
+    const textureLeafSizingChanged = hasOwn("textureLeafSizing") &&
       normalizedPartial.textureLeafSizing !== prevTextureLeafSizing;
-    const textureImageRenderingChanged =
-      Object.prototype.hasOwnProperty.call(partial, "textureImageRendering") &&
+    const textureImageRenderingChanged = hasOwn("textureImageRendering") &&
       normalizedPartial.textureImageRendering !== prevTextureImageRendering;
-    const textureBackendChanged =
-      Object.prototype.hasOwnProperty.call(partial, "textureBackend") &&
+    const textureBackendChanged = hasOwn("textureBackend") &&
       normalizedPartial.textureBackend !== prevTextureBackend;
-    const textureProjectionChanged =
-      Object.prototype.hasOwnProperty.call(partial, "textureProjection") &&
+    const textureProjectionChanged = hasOwn("textureProjection") &&
       normalizedPartial.textureProjection !== prevTextureProjection;
     // Point lights are baked per-face into the atlas/solid colors, so any
     // change (added/removed/moved/recolored) requires a re-bake of every
@@ -1228,33 +1217,34 @@ export function createPolyScene(
     // (e.g. bundled with camera updates) doesn't re-bake needlessly.
     const pointLightSig = (pls: PolyPointLight[] | undefined): string =>
       (pls ?? []).map((p) => `${p.position.join(",")}|${p.color ?? ""}|${p.intensity ?? 1}|${p.castShadow ? 1 : 0}`).join(";");
-    const pointLightsChanged =
-      Object.prototype.hasOwnProperty.call(partial, "pointLights") &&
+    const pointLightsChanged = hasOwn("pointLights") &&
       pointLightSig(currentOptions.pointLights) !== pointLightSig(prevPointLights);
-    if (
+    const fullRenderTriggered =
       strategiesChanged ||
       seamBleedChanged ||
+      textureQualityChanged ||
       textureLeafSizingChanged ||
       textureImageRenderingChanged ||
       textureBackendChanged ||
       textureProjectionChanged ||
-      pointLightsChanged
-    ) {
+      pointLightsChanged;
+    if (fullRenderTriggered) {
       for (const entry of meshes) renderEntry(entry);
     }
     if (prevAutoCenter !== nextAutoCenter || prevAutoCenterSource !== currentOptions.autoCenterSource) {
       recomputeAutoCenter();
     }
-    const textureLightingChanged = partial.textureLighting !== undefined &&
+    const textureLightingChanged = hasOwn("textureLighting") &&
       prevTextureLighting !== currentOptions.textureLighting;
     const nextDirLight = currentOptions.directionalLight;
-    const directionalChanged = partial.directionalLight !== undefined && (
+    const directionalChanged = hasOwn("directionalLight") && (
+      Boolean(prevDirLight) !== Boolean(nextDirLight) ||
       !vec3Equal(prevLightDir, nextDirLight?.direction) ||
       (prevDirIntensity ?? 1) !== (nextDirLight?.intensity ?? 1) ||
       (prevDirColor ?? "#ffffff") !== (nextDirLight?.color ?? "#ffffff")
     );
     const nextAmbLight = currentOptions.ambientLight;
-    const ambientChanged = partial.ambientLight !== undefined && (
+    const ambientChanged = hasOwn("ambientLight") && (
       (prevAmbIntensity ?? 0.4) !== (nextAmbLight?.intensity ?? 0.4) ||
       (prevAmbColor ?? "#ffffff") !== (nextAmbLight?.color ?? "#ffffff")
     );
@@ -1263,7 +1253,7 @@ export function createPolyScene(
       clearTimeout(ctx.animationShadowTrailingTimer);
       ctx.animationShadowTrailingTimer = null;
     }
-    const shadowAppearanceChanged = partial.shadow !== undefined
+    const shadowAppearanceChanged = hasOwn("shadow")
       && !shadowOptsEqual(
         prevShadow ? { ...prevShadow, followAnimation: false } : undefined,
         nextShadow ? { ...nextShadow, followAnimation: false } : undefined,
@@ -1274,13 +1264,7 @@ export function createPolyScene(
       !textureLightingChanged &&
       currentOptions.bakedLightPolicy === "auto" &&
       (directionalChanged || ambientChanged) &&
-      !strategiesChanged &&
-      !seamBleedChanged &&
-      !textureLeafSizingChanged &&
-      !textureImageRenderingChanged &&
-      !textureBackendChanged &&
-      !textureProjectionChanged &&
-      !pointLightsChanged
+      !fullRenderTriggered
     ) {
       for (const entry of meshes) {
         if (effectiveTextureLighting(ctx, entry) !== "dynamic") {
@@ -1300,14 +1284,7 @@ export function createPolyScene(
       // @property defaults — rendering WHITE polygons on the model.
       // Skip when texture-affecting option changes already triggered a
       // re-render above.
-      if (
-        !strategiesChanged &&
-        !seamBleedChanged &&
-        !textureLeafSizingChanged &&
-        !textureImageRenderingChanged &&
-        !textureBackendChanged &&
-        !textureProjectionChanged
-      ) {
+      if (!fullRenderTriggered) {
         for (const entry of meshes) renderEntry(entry);
       }
       recomputeShadowGround(ctx);
@@ -1324,7 +1301,7 @@ export function createPolyScene(
       // definition, dragDefinition) render at full definition immediately.
       emitSceneShadows(ctx, undefined, { progressive: (directionalChanged || pointLightsChanged) && !shadowAppearanceChanged });
     }
-    if (shadowAppearanceChanged && partial.shadow?.lift !== prevShadow?.lift) {
+    if (shadowAppearanceChanged && currentOptions.shadow?.lift !== prevShadow?.lift) {
       recomputeShadowGround(ctx);
     }
   }

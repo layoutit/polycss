@@ -134,6 +134,7 @@ export const PolyMesh = defineComponent({
     const wrapperRef = ref<HTMLDivElement | null>(null);
     let runtimeMesh: RuntimeMeshHandle | null = null;
     let mountedPolygons: Polygon[] | null = null;
+    let mountedVoxelSource: ParseResult["voxelSource"] = undefined;
     let standaloneDispose: (() => void) | null = null;
     const standaloneOwned = new Set<Node>();
     let standaloneReady: Promise<void> = RESOLVED_PROMISE;
@@ -215,6 +216,7 @@ export const PolyMesh = defineComponent({
         runtimeMesh = null;
       }
       mountedPolygons = null;
+      mountedVoxelSource = undefined;
     }
 
     function mountIntoRuntimeOrStandalone(): void {
@@ -262,6 +264,7 @@ export const PolyMesh = defineComponent({
         );
         runtimeMesh = mesh;
         mountedPolygons = polygons.value;
+        mountedVoxelSource = activeVoxelSource.value;
         return;
       }
 
@@ -330,12 +333,30 @@ export const PolyMesh = defineComponent({
       { flush: "post" },
     );
 
+    // Re-apply `.polycss-voxel-mesh` after Vue patches `props.class` / `attrs.class`
+    // on an adopted direct-voxel wrapper (voxelRenderer attaches it imperatively).
+    watch(
+      [() => props.class, () => attrs.class],
+      () => {
+        const el = wrapperRef.value;
+        if (!el) return;
+        for (let i = 0; i < el.children.length; i += 1) {
+          if (el.children[i]?.classList.contains("polycss-voxel-face")) {
+            el.classList.add("polycss-voxel-mesh");
+            break;
+          }
+        }
+      },
+      { flush: "post" },
+    );
+
     // Sync polygon updates without tearing down the runtime mesh.
     watch(
       polygons,
       (nextPolys) => {
         if (!wrapperRef.value) return;
         if (runtimeMesh) {
+          if (activeVoxelSource.value !== mountedVoxelSource) return;
           if (mountedPolygons === nextPolys) return;
           const sameCount = mountedPolygons !== null && mountedPolygons.length === nextPolys.length;
           mountedPolygons = nextPolys;
@@ -344,11 +365,11 @@ export const PolyMesh = defineComponent({
             stableDom: sameCount && !props.atomicAtlas,
             recomputeAutoCenter: false,
           });
-        } else {
+        } else if (!sceneCtx) {
           mountIntoRuntimeOrStandalone();
         }
       },
-      { flush: "sync" },
+      { flush: "pre" },
     );
 
     // Sync transform, shadow, and per-mesh render override updates.
@@ -361,6 +382,7 @@ export const PolyMesh = defineComponent({
         () => props.castShadow,
         () => props.receiveShadow,
         () => props.shadowDefinition,
+        () => props.excludeFromAutoCenter,
         () => props.textureLighting,
         () => props.textureQuality,
         () => props.textureLeafSizing,
@@ -381,6 +403,7 @@ export const PolyMesh = defineComponent({
             castShadow: props.castShadow,
             receiveShadow: props.receiveShadow,
             shadowDefinition: props.shadowDefinition,
+            excludeFromAutoCenter: props.excludeFromAutoCenter,
             textureLighting: props.textureLighting,
             textureQuality: props.textureQuality,
             textureLeafSizing: props.textureLeafSizing,
@@ -391,7 +414,7 @@ export const PolyMesh = defineComponent({
             atomicAtlas: props.atomicAtlas,
             onFrameReady: props.onFrameReady,
           });
-        } else if (wrapperRef.value) {
+        } else if (wrapperRef.value && !sceneCtx) {
           mountIntoRuntimeOrStandalone();
         }
       },

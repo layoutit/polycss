@@ -11,9 +11,12 @@ import { worldDirectionalLightToCss } from "@layoutit/polycss-core";
 import {
   computeTextureAtlasPlanPublic,
   renderPolygonsWithTextureAtlas,
+  type RenderTextureAtlasResult,
   type TextureAtlasPlan,
 } from "@layoutit/polycss/runtime";
 import type { PolyProps } from "./types";
+
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
 
 const DIRECT_TEXTURE_CSS_DECIMALS = 4;
 
@@ -237,8 +240,14 @@ function PolyInner({
     [materialUvRect, polygon, tileSize, layerElevation, context?.directionalLight],
   );
 
-  const renderedResult = useMemo(() => {
-    if (materialUvRect) return null;
+  const isTextured = Boolean(effectiveTexture || textureImageSource);
+  const hasDom = typeof document !== "undefined";
+
+  // Solid polygons are 100% synchronous with zero blob URLs; textured polygons
+  // manage their async canvas/blob atlas inside an effect so React StrictMode
+  // double-invocation cleanly cancels and recreates without revoking live URLs.
+  const solidRenderedResult = useMemo(() => {
+    if (materialUvRect || isTextured || !hasDom) return null;
     return renderPolygonsWithTextureAtlas([polygon], {
       tileSize,
       layerElevation,
@@ -255,6 +264,8 @@ function PolyInner({
     });
   }, [
     materialUvRect,
+    isTextured,
+    hasDom,
     polygon,
     tileSize,
     layerElevation,
@@ -267,22 +278,88 @@ function PolyInner({
     textureProjection,
   ]);
 
-  const [, setAtlasTick] = useState(0);
-  useEffect(() => {
-    if (!renderedResult) return;
+  const [texturedState, setTexturedState] = useState<{
+    result: RenderTextureAtlasResult;
+    tick: number;
+  } | null>(null);
+
+  useIsomorphicLayoutEffect(() => {
+    if (materialUvRect || !isTextured || typeof document === "undefined") {
+      setTexturedState(null);
+      return;
+    }
     let alive = true;
-    const leaf = renderedResult.rendered[0]?.element;
+    const next = renderPolygonsWithTextureAtlas([polygon], {
+      tileSize,
+      layerElevation,
+      directionalLight:
+        textureLighting === "dynamic"
+          ? undefined
+          : worldDirectionalLightToCss(context?.directionalLight),
+      textureLighting,
+      textureQuality,
+      textureLeafSizing,
+      textureImageRendering,
+      textureBackend,
+      textureProjection,
+    });
+    setTexturedState({ result: next, tick: 0 });
+    const leaf = next.rendered[0]?.element;
     // Only atlas <s> leaves mutate their background asynchronously after pagesReady.
     if (leaf && leaf.tagName.toLowerCase() === "s") {
-      renderedResult.pagesReady?.then(() => {
-        if (alive) setAtlasTick((t) => t + 1);
+      next.pagesReady?.then(() => {
+        if (alive) {
+          setTexturedState((prev) =>
+            prev && prev.result === next ? { result: next, tick: prev.tick + 1 } : prev,
+          );
+        }
       });
     }
     return () => {
       alive = false;
-      renderedResult.dispose();
+      next.dispose();
     };
-  }, [renderedResult]);
+  }, [
+    materialUvRect,
+    isTextured,
+    polygon,
+    tileSize,
+    layerElevation,
+    context?.directionalLight,
+    textureLighting,
+    textureQuality,
+    textureLeafSizing,
+    textureImageRendering,
+    textureBackend,
+    textureProjection,
+  ]);
+
+  const renderedResult = isTextured ? texturedState?.result ?? null : solidRenderedResult;
+
+  // Pure-JS fallback plan for Node SSR (no `document`) and the initial pre-effect
+  // frame of textured polygons so `<Poly>` always emits valid deterministic markup.
+  const fallbackPlan = useMemo(
+    () =>
+      !materialUvRect && !renderedResult?.rendered[0]
+        ? computeTextureAtlasPlanPublic(polygon, 0, {
+            tileSize,
+            layerElevation,
+            directionalLight:
+              textureLighting === "dynamic"
+                ? undefined
+                : worldDirectionalLightToCss(context?.directionalLight),
+          })
+        : null,
+    [
+      materialUvRect,
+      renderedResult,
+      polygon,
+      tileSize,
+      layerElevation,
+      textureLighting,
+      context?.directionalLight,
+    ],
+  );
 
   const domEventHandlers: React.DOMAttributes<Element> = {
     onClick: onClick as React.MouseEventHandler<Element> | undefined,
@@ -338,7 +415,7 @@ function PolyInner({
   const leafDomRef = useRef<HTMLElement | null>(null);
   const rawBorderShape = renderedResult?.rendered[0]?.element.style.getPropertyValue("border-shape") || "";
   const rawLeafCssText = renderedResult?.rendered[0]?.element.getAttribute("style") || "";
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = leafDomRef.current;
     if (!el || !rawBorderShape) return;
     // Preserve exact engine cssText order (transform; border-shape; color)
@@ -381,6 +458,24 @@ function PolyInner({
       className: combinedClassName,
       style: mergedStyle,
       ...leafDataAttrs,
+      ...domEventHandlers,
+      ...domAttrs,
+    });
+  } else if (fallbackPlan) {
+    const tag = !isTextured && polygon.vertices.length === 4 ? "b" : "s";
+    const mergedStyle: CSSProperties = {
+      transform: `matrix3d(${fallbackPlan.canonicalMatrix})`,
+      ...(!isTextured ? { backgroundColor: fallbackPlan.shadedColor } : {}),
+      pointerEvents: pointerEventsProp === "none" ? "none" : undefined,
+      ...styleProp,
+    };
+    front = createElement(tag, {
+      ref: leafDomRef,
+      className: className?.trim() || undefined,
+      style: mergedStyle,
+      "data-poly-index": "0",
+      "data-polycss-leaf": "polygon",
+      "data-polycss-double-sided": polygon.doubleSided ? "true" : undefined,
       ...domEventHandlers,
       ...domAttrs,
     });

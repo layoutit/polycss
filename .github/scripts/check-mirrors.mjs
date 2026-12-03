@@ -1,10 +1,8 @@
 /**
- * Enforces the three-way renderer copy discipline from AGENTS.md
- * ("Renderer-owned browser glue"): the canvas atlas pipeline, feature
- * detection, voxel renderer, base styles, and a few pure helpers exist as
- * independent copies in packages/polycss, packages/react, and packages/vue.
- * A fix in one copy MUST land in the others — historically that rule lived
- * only in a PR checklist, and it failed silently (unmirrored fixes shipped).
+ * Enforces the React↔Vue mirror discipline from AGENTS.md:
+ * `@layoutit/polycss/runtime` owns the single DOM renderer, while React and Vue
+ * stay thin, semantically mirrored Adopt-DOM bindings over it. A public API or
+ * adapter change in one binding MUST land in the other.
  *
  * Two enforcement modes (no static hash lock):
  *

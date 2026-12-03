@@ -112,7 +112,18 @@ export function rebakeRenderEntryInPlace(
   renderEntry: RenderEntryFn,
   lightDirectionOverride?: Vec3,
 ): void {
-  const currentOptions = ctx.options.current;
+  const finish = (): void => {
+    entry.rebakeInFlight = false;
+    if (entry.rebakeQueued) {
+      const queued = entry.rebakeQueuedLightDir;
+      entry.rebakeQueued = false;
+      entry.rebakeQueuedLightDir = undefined;
+      if (!entry.disposed) {
+        entry.rebakeInFlight = true;
+        rebakeRenderEntryInPlace(ctx, entry, renderEntry, queued);
+      }
+    }
+  };
   if (
     entry.rendered.length === 0 ||
     entry.voxelRenderer ||
@@ -120,6 +131,7 @@ export function rebakeRenderEntryInPlace(
     canRenderVoxelDirect(ctx, entry)
   ) {
     renderEntry(entry, lightDirectionOverride);
+    finish();
     return;
   }
   // If the wrapper was emptied externally (e.g. by a test, or a
@@ -128,6 +140,7 @@ export function rebakeRenderEntryInPlace(
   // in the DOM — fall back to the destructive rebuild instead.
   if (entry.rendered[0]?.element.parentNode === null) {
     renderEntry(entry, lightDirectionOverride);
+    finish();
     return;
   }
 
@@ -141,15 +154,6 @@ export function rebakeRenderEntryInPlace(
     entry.polygons,
     renderOptions as Parameters<typeof renderPolygonsWithTextureAtlas>[1],
   );
-
-  const finish = (): void => {
-    entry.rebakeInFlight = false;
-    const queued = entry.rebakeQueuedLightDir;
-    if (queued !== null) {
-      entry.rebakeQueuedLightDir = null;
-      rebakeRenderEntryInPlace(ctx, entry, renderEntry, queued);
-    }
-  };
   const apply = (): void => {
     if (entry.disposed) {
       newAtlas.dispose();
@@ -193,7 +197,8 @@ export function rebakeRenderEntryInPlace(
     finish();
   };
 
-  const ready = (newAtlas as { pagesReady?: Promise<void> }).pagesReady;
+  const hasAtlasLeaves = newAtlas.rendered.some((item) => item.kind === "atlas");
+  const ready = hasAtlasLeaves ? (newAtlas as { pagesReady?: Promise<void> }).pagesReady : undefined;
   if (ready && typeof ready.then === "function") {
     entry.textureReadyPromise = ready.catch(() => undefined);
     // Pre-decode the new atlas bitmaps BEFORE swapping styles. Until
@@ -227,9 +232,10 @@ export function requestRebakeAtlas(
   ctx: SceneContext,
   entry: MeshEntry,
   renderEntry: RenderEntryFn,
-  lightDir: Vec3,
+  lightDir?: Vec3,
 ): void {
   if (entry.rebakeInFlight) {
+    entry.rebakeQueued = true;
     entry.rebakeQueuedLightDir = lightDir;
     return;
   }

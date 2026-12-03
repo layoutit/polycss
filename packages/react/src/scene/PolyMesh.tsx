@@ -313,14 +313,33 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   // Uses `runtimeSceneSlot` so child meshes attach synchronously during commit 1
   // as soon as `<PolyScene>` creates its runtime scene (before any passive useEffect).
   const runtimeSceneSlot = sceneCtx?.runtimeSceneSlot ?? null;
+  const appliedTransformRef = useRef<{
+    mesh: RuntimeMeshHandle;
+    id: string | undefined;
+    position: PolyMeshProps["position"];
+    scale: PolyMeshProps["scale"];
+    rotation: PolyMeshProps["rotation"];
+    castShadow: boolean;
+    receiveShadow: boolean;
+    shadowDefinition: PolyMeshProps["shadowDefinition"];
+    excludeFromAutoCenter: boolean;
+    textureLighting: PolyMeshProps["textureLighting"];
+    textureQuality: PolyMeshProps["textureQuality"];
+    textureLeafSizing: PolyMeshProps["textureLeafSizing"];
+    textureImageRendering: PolyMeshProps["textureImageRendering"];
+    textureBackend: PolyMeshProps["textureBackend"];
+    textureProjection: PolyMeshProps["textureProjection"];
+    seamBleed: PolyMeshProps["seamBleed"];
+    atomicAtlas: boolean;
+    onFrameReady: PolyMeshProps["onFrameReady"];
+  } | null>(null);
   useLayoutEffect(() => {
     const el = wrapperRef.current;
     const teardown = () => {
       const existing = runtimeMeshRef.current;
       if (existing) {
         runtimeMeshRef.current = null;
-        if (didInitTransformRef.current === existing) didInitTransformRef.current = null;
-        if (prevTransformMeshRef.current === existing) prevTransformMeshRef.current = null;
+        if (appliedTransformRef.current?.mesh === existing) appliedTransformRef.current = null;
         mountedPolygonsRef.current = null;
         existing.remove();
         existing.dispose();
@@ -336,6 +355,10 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
       teardown();
       if (!scene) return;
       const p = propsRef.current;
+      const castShadowBool = Boolean(p.castShadow);
+      const receiveShadowBool = Boolean(p.receiveShadow);
+      const excludeBool = Boolean(p.excludeFromAutoCenter);
+      const atomicAtlasBool = Boolean(p.atomicAtlas);
       const mesh = scene.add(
         {
           polygons: polygonsRef.current,
@@ -353,9 +376,9 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
           merge: false,
           meshResolution: p.meshResolution,
           autoCenter: false,
-          excludeFromAutoCenter: p.excludeFromAutoCenter,
-          castShadow: p.castShadow,
-          receiveShadow: p.receiveShadow,
+          excludeFromAutoCenter: excludeBool,
+          castShadow: castShadowBool,
+          receiveShadow: receiveShadowBool,
           shadowDefinition: p.shadowDefinition,
           textureLighting: p.textureLighting,
           textureQuality: p.textureQuality,
@@ -364,14 +387,32 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
           textureBackend: p.textureBackend,
           textureProjection: p.textureProjection,
           seamBleed: p.seamBleed,
-          atomicAtlas: p.atomicAtlas,
+          atomicAtlas: atomicAtlasBool,
           onFrameReady: p.onFrameReady,
         },
       );
       runtimeMeshRef.current = mesh;
       mountedPolygonsRef.current = polygonsRef.current;
-      didInitTransformRef.current = mesh;
-      prevTransformMeshRef.current = mesh;
+      appliedTransformRef.current = {
+        mesh,
+        id: p.id,
+        position: p.position,
+        scale: p.scale,
+        rotation: p.rotation,
+        castShadow: castShadowBool,
+        receiveShadow: receiveShadowBool,
+        shadowDefinition: p.shadowDefinition,
+        excludeFromAutoCenter: excludeBool,
+        textureLighting: p.textureLighting,
+        textureQuality: p.textureQuality,
+        textureLeafSizing: p.textureLeafSizing,
+        textureImageRendering: p.textureImageRendering,
+        textureBackend: p.textureBackend,
+        textureProjection: p.textureProjection,
+        seamBleed: p.seamBleed,
+        atomicAtlas: atomicAtlasBool,
+        onFrameReady: p.onFrameReady,
+      };
     };
 
     if (runtimeSceneSlot.current) {
@@ -388,6 +429,19 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
     // setPolygons / setTransform below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtimeSceneSlot, renderPolygon !== null, isLoadingSlot, isErrorSlot, activeVoxelSource]);
+
+  // Re-apply `.polycss-voxel-mesh` when React updates `className` on an adopted
+  // direct-voxel wrapper (voxelRenderer attaches that class imperatively).
+  useLayoutEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    for (let i = 0; i < el.children.length; i += 1) {
+      if (el.children[i]?.classList.contains("polycss-voxel-face")) {
+        el.classList.add("polycss-voxel-mesh");
+        break;
+      }
+    }
+  }, [className, isLoadingSlot, isErrorSlot]);
 
   // Sync polygon array updates without tearing down the mesh entry.
   const mountedPolygonsRef = useRef<Polygon[] | null>(null);
@@ -410,26 +464,50 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   }, [polygons, atomicAtlas, runtimeSceneSlot, activeVoxelSource, renderPolygon !== null, isLoadingSlot, isErrorSlot]);
 
   // Sync transform, shadow, and per-mesh render override prop updates.
-  const didInitTransformRef = useRef<RuntimeMeshHandle | null>(null);
-  const prevTransformMeshRef = useRef<RuntimeMeshHandle | null>(null);
   useLayoutEffect(() => {
     const mesh = runtimeMeshRef.current;
     if (!mesh) {
-      prevTransformMeshRef.current = null;
+      appliedTransformRef.current = null;
       return;
     }
-    if (prevTransformMeshRef.current !== mesh) {
-      prevTransformMeshRef.current = mesh;
+    const castShadowBool = Boolean(castShadow);
+    const receiveShadowBool = Boolean(receiveShadow);
+    const excludeBool = Boolean(excludeFromAutoCenter);
+    const atomicAtlasBool = Boolean(atomicAtlas);
+    const prev = appliedTransformRef.current;
+    if (
+      prev &&
+      prev.mesh === mesh &&
+      prev.id === id &&
+      Object.is(prev.position, position) &&
+      Object.is(prev.scale, scale) &&
+      Object.is(prev.rotation, rotation) &&
+      prev.castShadow === castShadowBool &&
+      prev.receiveShadow === receiveShadowBool &&
+      prev.shadowDefinition === shadowDefinition &&
+      prev.excludeFromAutoCenter === excludeBool &&
+      prev.textureLighting === textureLighting &&
+      prev.textureQuality === textureQuality &&
+      prev.textureLeafSizing === textureLeafSizing &&
+      prev.textureImageRendering === textureImageRendering &&
+      prev.textureBackend === textureBackend &&
+      prev.textureProjection === textureProjection &&
+      prev.seamBleed === seamBleed &&
+      prev.atomicAtlas === atomicAtlasBool &&
+      Object.is(prev.onFrameReady, onFrameReady)
+    ) {
       return;
     }
-    mesh.setTransform({
+    appliedTransformRef.current = {
+      mesh,
       id,
       position,
       scale,
       rotation,
-      castShadow,
-      receiveShadow,
+      castShadow: castShadowBool,
+      receiveShadow: receiveShadowBool,
       shadowDefinition,
+      excludeFromAutoCenter: excludeBool,
       textureLighting,
       textureQuality,
       textureLeafSizing,
@@ -437,7 +515,26 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
       textureBackend,
       textureProjection,
       seamBleed,
-      atomicAtlas,
+      atomicAtlas: atomicAtlasBool,
+      onFrameReady,
+    };
+    mesh.setTransform({
+      id,
+      position,
+      scale,
+      rotation,
+      castShadow: castShadowBool,
+      receiveShadow: receiveShadowBool,
+      shadowDefinition,
+      excludeFromAutoCenter: excludeBool,
+      textureLighting,
+      textureQuality,
+      textureLeafSizing,
+      textureImageRendering,
+      textureBackend,
+      textureProjection,
+      seamBleed,
+      atomicAtlas: atomicAtlasBool,
       onFrameReady,
     });
   }, [
@@ -449,6 +546,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
     castShadow,
     receiveShadow,
     shadowDefinition,
+    excludeFromAutoCenter,
     textureLighting,
     textureQuality,
     textureLeafSizing,

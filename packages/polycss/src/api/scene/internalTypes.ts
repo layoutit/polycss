@@ -97,7 +97,8 @@ export interface MeshEntry {
    *  directions — perceived as flicker. With serialization, only one rebake
    *  runs at a time; intermediate ticks just update the queued target. */
   rebakeInFlight: boolean;
-  rebakeQueuedLightDir: Vec3 | null;
+  rebakeQueued: boolean;
+  rebakeQueuedLightDir: Vec3 | undefined;
   /** Cached light-visibility raytrace result. Keyed by the polygon array
    *  reference (changes on `setPolygons`) plus the quantized mesh-local
    *  light direction. Recomputed on cache miss only — not per frame. Forces

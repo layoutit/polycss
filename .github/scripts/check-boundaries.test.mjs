@@ -623,3 +623,28 @@ test("plain ranges, dist-tags and workspace ranges keep the declared key", () =>
     assert.equal(resolved.unresolved, undefined, spec);
   }
 });
+
+test("react and vue may only import @layoutit/polycss/runtime from @layoutit/polycss", () => {
+  const okRoot = makeRepo(
+    withManifests({
+      "packages/react/src/ok.ts": 'import { createPolyScene } from "@layoutit/polycss/runtime";\ncreatePolyScene;\n',
+      "packages/vue/src/ok.ts": 'import { createPolyScene } from "@layoutit/polycss/runtime";\ncreatePolyScene;\n',
+    }),
+  );
+  assert.deepEqual(runChecks(okRoot), []);
+  cleanup(okRoot);
+
+  const badRoot = makeRepo(
+    withManifests({
+      "packages/react/src/badRoot.ts": 'import { createPolyScene } from "@layoutit/polycss";\ncreatePolyScene;\n',
+      "packages/react/src/badEl.ts": 'import "@layoutit/polycss/elements";\n',
+      "packages/vue/src/badThree.ts": 'import { mountPolyThreeScene } from "@layoutit/polycss/three";\nmountPolyThreeScene;\n',
+    }),
+  );
+  const violations = runChecks(badRoot).sort();
+  assert.equal(violations.length, 3);
+  assert.match(violations[0], /badEl\.ts: disallowed subpath "@layoutit\/polycss\/elements"/);
+  assert.match(violations[1], /badRoot\.ts: disallowed subpath "@layoutit\/polycss"/);
+  assert.match(violations[2], /badThree\.ts: disallowed subpath "@layoutit\/polycss\/three"/);
+  cleanup(badRoot);
+});

@@ -818,11 +818,13 @@ export async function runVisualGate(cfg) {
             (c) => (!c.engines || c.engines.includes(engine)) && (!cfg.caseFilter || c.id.includes(cfg.caseFilter)),
           );
           const pmOpts = pixelmatchOpts(engine, "parity", cfg);
+          const strictPmOpts = pixelmatchOpts(engine, "strict", cfg);
           for (const c of cases) {
             const t0 = Date.now();
             const capA = await captureStaticCached(candSrv.port, c.pageA, c.queryA);
             const capB = await captureStaticCached(candSrv.port, c.pageB, c.queryB);
-            const diff = await diffPixelmatchTriptych(diffPage, `[${engine}] ${c.title}`, c.labelA, capA.buf, c.labelB, capB.buf, pmOpts);
+            const casePmOpts = c.strict ? strictPmOpts : pmOpts;
+            const diff = await diffPixelmatchTriptych(diffPage, `[${engine}] ${c.title}`, c.labelA, capA.buf, c.labelB, capB.buf, casePmOpts);
             const pngPath = resolve(cfg.outDir, `${engine}-${c.id}.png`);
             await writeFile(pngPath, diff.pngBuf);
             const errors = [...capA.errors, ...capB.errors];
