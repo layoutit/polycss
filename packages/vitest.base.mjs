@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { createWorkspaceSourceAliases } from "./workspace-aliases.mjs";
 
 export function createVitestConfig({
   environment,
@@ -7,8 +8,16 @@ export function createVitestConfig({
   coverageInclude = ["src/**/*.ts"],
   coverageExclude = ["src/**/*.test.ts", "src/**/index.ts", "src/**/*.d.ts"],
   thresholds = { statements: 80, branches: 75, functions: 80, lines: 80 },
+  workspaceAliases = false,
   alias,
 } = {}) {
+  const resolvedAlias =
+    workspaceAliases || alias
+      ? {
+          ...(workspaceAliases ? createWorkspaceSourceAliases() : {}),
+          ...(alias ?? {}),
+        }
+      : undefined;
   return defineConfig({
     test: {
       // Bound the worker pool: vitest defaults to one worker per CPU core,
@@ -26,6 +35,6 @@ export function createVitestConfig({
         thresholds,
       },
     },
-    ...(alias ? { resolve: { alias } } : {}),
+    ...(resolvedAlias ? { resolve: { alias: resolvedAlias } } : {}),
   });
 }

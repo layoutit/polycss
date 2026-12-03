@@ -1,12 +1,9 @@
 // @ts-check
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import sitemap from '@astrojs/sitemap';
 import react from '@astrojs/react';
-
-/** @param {string} path */
-const repoPath = (path) => fileURLToPath(new URL(path, import.meta.url));
+import { createViteWorkspaceSourceAliases } from '../packages/workspace-aliases.mjs';
 
 export default defineConfig({
   site: 'https://polycss.com',
@@ -14,28 +11,7 @@ export default defineConfig({
   vite: {
     resolve: {
       dedupe: ['react', 'react-dom'],
-      alias: [
-        {
-          find: /^@layoutit\/polycss\/runtime$/,
-          replacement: repoPath('../packages/polycss/src/runtime.ts'),
-        },
-        {
-          find: /^@layoutit\/polycss\/elements$/,
-          replacement: repoPath('../packages/polycss/src/elements/index.ts'),
-        },
-        {
-          find: /^@layoutit\/polycss-fonts$/,
-          replacement: repoPath('../packages/fonts/src/index.ts'),
-        },
-        {
-          find: /^@layoutit\/polycss-morph$/,
-          replacement: repoPath('../packages/morph/src/index.ts'),
-        },
-        {
-          find: /^@layoutit\/polycss$/,
-          replacement: repoPath('../packages/polycss/src/index.ts'),
-        },
-      ],
+      alias: createViteWorkspaceSourceAliases(),
     },
   },
   integrations: [
