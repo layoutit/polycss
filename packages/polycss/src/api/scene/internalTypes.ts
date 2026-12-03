@@ -11,11 +11,26 @@ import type {
   CameraCullNormalGroup,
   ParseResult,
   Polygon,
+  PolyTextureBackend,
+  PolyTextureImageRendering,
+  PolyTextureLeafSizing,
+  PolyTextureLightingMode,
+  PolyTextureProjection,
   Vec3,
 } from "@layoutit/polycss-core";
 import type { PolyVoxelRenderer } from "../../render/voxelRenderer";
-import type { RenderedPoly } from "../../render/textureAtlas";
+import type { PolySeamBleed, RenderedPoly, TextureQuality } from "../../render/textureAtlas";
 import type { PolyMeshHandle } from "./types";
+
+export interface MeshRenderOverrides {
+  textureLighting?: PolyTextureLightingMode;
+  textureQuality?: TextureQuality;
+  textureLeafSizing?: PolyTextureLeafSizing;
+  textureImageRendering?: PolyTextureImageRendering;
+  textureBackend?: PolyTextureBackend;
+  textureProjection?: PolyTextureProjection;
+  seamBleed?: PolySeamBleed;
+}
 
 /**
  * The per-mesh state record threaded through every scene operation. Owned by
@@ -26,6 +41,10 @@ import type { PolyMeshHandle } from "./types";
 export interface MeshEntry {
   handle: PolyMeshHandle;
   wrapper: HTMLDivElement;
+  /** True when `wrapper` was passed in by the caller (adopted, never removed on dispose). */
+  adoptedWrapper: boolean;
+  /** Engine-mounted child nodes inside `wrapper` so static caller/framework children are never touched. */
+  ownedNodes: Set<Node>;
   parseResult: ParseResult;
   rendered: RenderedPoly[];
   renderedByPolygonIndex: Array<RenderedPoly | undefined>;
@@ -39,6 +58,11 @@ export interface MeshEntry {
   voxelSource: ParseResult["voxelSource"];
   disposed: boolean;
   stableDom: boolean;
+  autoCenter: boolean;
+  atomicAtlas: boolean;
+  onFrameReady?: () => void;
+  atomicSwapVersion: number;
+  renderOverrides: MeshRenderOverrides;
   hasBuckets: boolean;
   skipBucketNormalCleanupOnce: boolean;
   excludeFromAutoCenter: boolean;

@@ -48,7 +48,7 @@ export function syncMountedRendered(ctx: SceneContext, entry: MeshEntry): void {
   // recomputes lambert per polygon every frame. Baked mode bakes lambert
   // into atlas pixels at parse time — no per-frame computation to save.
   const useBuckets =
-    ctx.options.current.textureLighting === "dynamic" && !entry.stableDom;
+    (entry.renderOverrides.textureLighting ?? ctx.options.current.textureLighting) === "dynamic" && !entry.stableDom;
 
   interface BucketGroup {
     vec: Vec3;
@@ -125,7 +125,7 @@ export async function syncMountedRenderedChunked(
 ): Promise<boolean> {
   const doc = ctx.doc;
   const useBuckets =
-    ctx.options.current.textureLighting === "dynamic" && !entry.stableDom;
+    (entry.renderOverrides.textureLighting ?? ctx.options.current.textureLighting) === "dynamic" && !entry.stableDom;
   if (useBuckets) {
     syncMountedRendered(ctx, entry);
     return !shouldCancel();

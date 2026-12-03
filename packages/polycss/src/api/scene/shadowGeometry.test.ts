@@ -8,7 +8,7 @@ import {
   groupReceiverFaceGroups,
   meshScaleVec3,
   worldCssForMesh,
-} from "./shadowGeometry";
+} from "@layoutit/polycss-core";
 import { DEFAULT_TILE } from "./transforms";
 
 describe("meshScaleVec3", () => {

@@ -31,17 +31,21 @@ export interface PolyPerspectiveCameraOptions extends PolyCameraOptions {
 
 export interface PolyOrthographicCameraOptions extends PolyCameraOptions {}
 
-/** Extends CameraHandle with projection info for the container element. */
+/** Extends CameraHandle with projection info and change subscriptions. */
 export interface PolyPerspectiveCameraHandle extends CameraHandle {
   readonly type: "perspective";
   /** CSS `perspective` value to set on the camera container element. */
   readonly perspectiveStyle: string;
+  /** Subscribe to camera state updates; returns an unsubscribe callback. */
+  subscribe(listener: (state: CameraState) => void): () => void;
 }
 
 export interface PolyOrthographicCameraHandle extends CameraHandle {
   readonly type: "orthographic";
   /** CSS `perspective` value to set on the camera container element ("none"). */
   readonly perspectiveStyle: "none";
+  /** Subscribe to camera state updates; returns an unsubscribe callback. */
+  subscribe(listener: (state: CameraState) => void): () => void;
 }
 
 /**
@@ -61,11 +65,20 @@ export function createPolyPerspectiveCamera(
 
   const inner: CameraHandle = createIsometricCamera(initial);
   const perspectiveValue = `${options.perspective ?? DEFAULT_PERSPECTIVE}px`;
+  const listeners = new Set<(state: CameraState) => void>();
 
   return {
     get state() { return inner.state; },
-    update(next: Partial<CameraState>): void { inner.update(next); },
+    update(next: Partial<CameraState>): void {
+      inner.update(next);
+      const snapshot = inner.state;
+      for (const fn of listeners) fn(snapshot);
+    },
     getStyle(input?: CameraStyleInput) { return inner.getStyle(input); },
+    subscribe(listener: (state: CameraState) => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     type: "perspective" as const,
     perspectiveStyle: perspectiveValue,
   };
@@ -87,11 +100,20 @@ export function createPolyOrthographicCamera(
   if (options.distance !== undefined) initial.distance = options.distance;
 
   const inner: CameraHandle = createIsometricCamera(initial);
+  const listeners = new Set<(state: CameraState) => void>();
 
   return {
     get state() { return inner.state; },
-    update(next: Partial<CameraState>): void { inner.update(next); },
+    update(next: Partial<CameraState>): void {
+      inner.update(next);
+      const snapshot = inner.state;
+      for (const fn of listeners) fn(snapshot);
+    },
     getStyle(input?: CameraStyleInput) { return inner.getStyle(input); },
+    subscribe(listener: (state: CameraState) => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     type: "orthographic" as const,
     perspectiveStyle: "none" as const,
   };

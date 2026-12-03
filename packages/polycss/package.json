@@ -27,6 +27,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js"
+    },
     "./elements": {
       "types": "./dist/elements.d.ts",
       "import": "./dist/elements.js"
@@ -38,6 +42,7 @@
   },
   "typesVersions": {
     "*": {
+      "runtime": ["dist/runtime.d.ts"],
       "three": ["dist/three.d.ts"],
       "elements": ["dist/elements.d.ts"]
     }

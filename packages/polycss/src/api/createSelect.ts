@@ -23,6 +23,9 @@ export interface PolySelectOptions {
   /** When true (default), clicking the background clears selection.
    *  Set false to keep the current selection on background clicks. */
   clearOnMiss?: boolean;
+  /** Optional DOM container restricting selection to meshes contained inside
+   *  this element. Meshes outside the scope are ignored on click & hit-test. */
+  scopeElement?: HTMLElement;
   /** Optional filter applied to every selection change — return the
    *  array that should become the new selection (drop / reorder). */
   filter?: (meshes: PolyMeshHandle[]) => PolyMeshHandle[];
@@ -112,16 +115,19 @@ export function createSelect(
     return selected.includes(mesh);
   }
 
+  function isSelectableMesh(mesh: PolyMeshHandle): boolean {
+    if (mesh.element.classList.contains("polycss-transform-gizmo")) return false;
+    if (options.scopeElement && !options.scopeElement.contains(mesh.element)) return false;
+    return true;
+  }
+
   function findMeshUnderPoint(clientX: number, clientY: number): PolyMeshHandle | null {
     return findMeshUnderPointInMeshes(
       scene.meshes(),
       clientX,
       clientY,
-      // Skip gizmo meshes — they're managed by transform-controls and
-      // shouldn't resolve as user-selectable content. The shared
-      // `polycss-transform-gizmo` class is set on every gizmo mesh
-      // (translate arrows + rotate rings).
-      (mesh) => !mesh.element.classList.contains("polycss-transform-gizmo"),
+      // Skip gizmo meshes and meshes outside `scopeElement`.
+      isSelectableMesh,
     );
   }
 
@@ -137,8 +143,9 @@ export function createSelect(
   const onClick = (event: MouseEvent): void => {
     const target = event.target as Element | null;
     if (target?.closest(".polycss-transform-gizmo")) return;
+    const direct = scene.findMeshByElement(target);
     const handle =
-      scene.findMeshByElement(target) ??
+      (direct && isSelectableMesh(direct) ? direct : null) ??
       findMeshUnderPoint(event.clientX, event.clientY);
     if (!handle) {
       if (options.onPointerMissed) options.onPointerMissed(event);

@@ -8,7 +8,7 @@
  * scene-handle glue (option resolution, listener registry, wheel handler,
  * rAF animate loop).
  */
-import type { PolySceneHandle } from "../createPolyScene";
+import type { PolyCameraControlTarget } from "../scene/types";
 import {
   ANIM_DT_CLAMP_MS,
   ANIM_FRAME_MS,
@@ -178,7 +178,7 @@ export function makeListenerRegistry(): {
   return { changeListeners, startListeners, endListeners, listenerArray, emitChange, emitInteraction };
 }
 
-export function makeCameraSnapshot(scene: PolySceneHandle): () => PolyControlsCamera {
+export function makeCameraSnapshot(scene: PolyCameraControlTarget): () => PolyControlsCamera {
   return (): PolyControlsCamera => {
     const state = scene.camera.state;
     const t = state.target ?? [0, 0, 0];
@@ -194,7 +194,7 @@ export function makeCameraSnapshot(scene: PolySceneHandle): () => PolyControlsCa
 
 // ── Shared wheel handler builder ──────────────────────────────────────────
 export function makeWheelHandler(
-  scene: PolySceneHandle,
+  scene: PolyCameraControlTarget,
   getOpts: () => ResolvedOptions,
   isStopped: () => boolean,
   snapshot: () => PolyControlsCamera,
@@ -248,7 +248,7 @@ export function makeWheelHandler(
 // ── Shared animate (rAF) loop builder ────────────────────────────────────
 export function makeAnimLoop(
   win: typeof globalThis,
-  scene: PolySceneHandle,
+  scene: PolyCameraControlTarget,
   getOpts: () => ResolvedOptions,
   isStopped: () => boolean,
   isAnimPaused: () => boolean,

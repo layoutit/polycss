@@ -24,6 +24,7 @@ import {
 } from "@layoutit/polycss-core";
 import type { RenderedPoly } from "../../render/textureAtlas";
 import { firstPreservedChild, mountRenderedFragment } from "./mountLifecycle";
+import { effectiveTextureLighting } from "./rebake";
 import type { SceneContext } from "./sceneContext";
 import type { MeshEntry } from "./internalTypes";
 
@@ -132,6 +133,12 @@ export function patchMountedRenderedForCamera(
   let removeEnd: HTMLElement | null = null;
   const flushRemove = () => {
     if (!removeStart || !removeEnd) return;
+    let cursor: ChildNode | null = removeStart;
+    while (cursor) {
+      entry.ownedNodes.delete(cursor);
+      if (cursor === removeEnd) break;
+      cursor = cursor.nextSibling;
+    }
     if (removeStart === removeEnd) {
       removeStart.remove();
     } else {
@@ -206,7 +213,7 @@ export function restoreInlineDynamicNormalVars(
   entry: MeshEntry,
   item: RenderedPoly,
 ): void {
-  if (ctx.options.current.textureLighting !== "dynamic") return;
+  if (effectiveTextureLighting(ctx, entry) !== "dynamic") return;
   const normal = dynamicNormalForRendered(entry, item);
   if (!normal) return;
   item.element.style.setProperty("--pnx", normal[0].toFixed(4));

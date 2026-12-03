@@ -111,6 +111,12 @@ export interface PolyTransformControlsOptions {
   showZ?: boolean;
   /** Disable interaction without unmounting. Default true. */
   enabled?: boolean;
+  /**
+   * When `true` (default), dragging directly mutates `target.setTransform(...)`
+   * and rebakes the atlas on rotate release. Set `false` for controlled
+   * framework wrappers (React/Vue) that commit transforms via `onObjectChange`.
+   */
+  applyTransform?: boolean;
   /** Fires for any transform change. Argument-less, mirrors three.js. */
   onChange?: () => void;
   /** Fires with the new transform during drag. The gizmo also calls
@@ -139,6 +145,10 @@ export interface PolyTransformControlsHandle {
    *  after mutating `target.setTransform` externally if you want the
    *  gizmo to follow. */
   update(): void;
+  /** Update options (size, snaps, visibility, callbacks, applyTransform)
+   *  in place without tearing down the controller. Rebuilds gizmo geometry
+   *  only when mode, size, or axis visibility changed. */
+  setOptions(partial: Partial<PolyTransformControlsOptions>): void;
   /** Remove all listeners + gizmo meshes from the scene. Idempotent. */
   destroy(): void;
 }
@@ -388,7 +398,7 @@ export function createTransformControls(
 ): PolyTransformControlsHandle {
   let target: PolyMeshHandle | null = null;
   let mode: Mode = options.mode ?? "translate";
-  const size = options.size ?? 1;
+  let size = options.size ?? 1;
   const opts: PolyTransformControlsOptions = { ...options };
 
   // No standalone wrapper element. The earlier draft appended a
@@ -586,6 +596,7 @@ export function createTransformControls(
         },
       );
       const classPrefix = classPrefixFor(spec);
+      handle.element.setAttribute("data-poly-transform-controls", "");
       handle.element.classList.add(
         "polycss-transform-gizmo",
         classPrefix,
@@ -671,8 +682,10 @@ export function createTransformControls(
     const worldStep = (t * sign) / SCENE_TILE_SIZE;
     const next = dragStartPosition.slice() as Vec3;
     next[worldAxis] = dragStartPosition[worldAxis] + worldStep;
-    target.setTransform({ position: next });
-    syncGizmoPositions();
+    if (opts.applyTransform !== false) {
+      target.setTransform({ position: next });
+      syncGizmoPositions();
+    }
     opts.onObjectChange?.({ object: target, position: next });
     opts.onChange?.();
   }
@@ -729,8 +742,10 @@ export function createTransformControls(
             const next = dragStartPosition.slice() as Vec3;
             next[worldAxisA] += (tA * signA) / SCENE_TILE_SIZE;
             next[worldAxisB] += (tB * signB) / SCENE_TILE_SIZE;
-            target.setTransform({ position: next });
-            syncGizmoPositions();
+            if (opts.applyTransform !== false) {
+              target.setTransform({ position: next });
+              syncGizmoPositions();
+            }
             opts.onObjectChange?.({ object: target, position: next });
             opts.onChange?.();
           },
@@ -854,8 +869,10 @@ export function createTransformControls(
               dragStartPosition[1] + scaleVal * (startC[1] - nextC[1]),
               dragStartPosition[2] + scaleVal * (startC[2] - nextC[2]),
             ];
-            target.setTransform({ rotation: nextRot, position: nextPos });
-            syncGizmoPositions();
+            if (opts.applyTransform !== false) {
+              target.setTransform({ rotation: nextRot, position: nextPos });
+              syncGizmoPositions();
+            }
             opts.onObjectChange?.({ object: target, rotation: nextRot, position: nextPos });
             opts.onChange?.();
           },
@@ -872,7 +889,9 @@ export function createTransformControls(
               // setTransform; rebakeAtlas() inverse-rotates the world light
               // into the mesh's new local frame and re-rasterizes the atlas
               // so baked Lambert shading is correct for the new orientation.
-              target?.rebakeAtlas();
+              if (opts.applyTransform !== false) {
+                target?.rebakeAtlas();
+              }
             }
             opts.onDraggingChanged?.(d);
           },
@@ -907,11 +926,32 @@ export function createTransformControls(
   };
   scene.host.addEventListener("pointermove", onPointerMove);
 
+  function setOptions(partial: Partial<PolyTransformControlsOptions>): void {
+    const prevMode = mode;
+    const prevSize = size;
+    const prevShowX = opts.showX !== false;
+    const prevShowY = opts.showY !== false;
+    const prevShowZ = opts.showZ !== false;
+    Object.assign(opts, partial);
+    if (partial.mode !== undefined) mode = partial.mode;
+    if (partial.size !== undefined) size = partial.size;
+    const needsRebuild =
+      mode !== prevMode ||
+      size !== prevSize ||
+      (opts.showX !== false) !== prevShowX ||
+      (opts.showY !== false) !== prevShowY ||
+      (opts.showZ !== false) !== prevShowZ;
+    if (needsRebuild && target) {
+      teardownGizmos();
+      buildGizmos();
+    }
+  }
+
   function destroy(): void {
     scene.host.removeEventListener("pointerdown", onPointerDown, { capture: true });
     scene.host.removeEventListener("pointermove", onPointerMove);
     teardownGizmos();
   }
 
-  return { attach, detach, setMode, update, destroy };
+  return { attach, detach, setMode, setOptions, update, destroy };
 }

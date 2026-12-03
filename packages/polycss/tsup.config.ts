@@ -3,6 +3,7 @@ import { createLibraryConfig } from "../tsup.base.mjs";
 export default createLibraryConfig({
   entry: {
     index: "src/index.ts",
+    runtime: "src/runtime.ts",
     elements: "src/elements/index.ts",
     three: "src/three.ts",
   },

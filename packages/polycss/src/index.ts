@@ -13,6 +13,8 @@
 // ── Imperative scene API ──────────────────────────────────────────
 export { createPolyScene } from "./api/createPolyScene";
 export type {
+  PolyCameraControlTarget,
+  PolySceneElements,
   PolySceneHandle,
   PolyMeshHandle,
   PolyMeshTransform,
@@ -94,6 +96,8 @@ export { PolySceneElement } from "./elements/PolySceneElement";
 export { PolyMeshElement } from "./elements/PolyMeshElement";
 export { PolyIframeElement } from "./elements/PolyIframeElement";
 export { PolyPolygonElement } from "./elements/PolyPolygonElement";
+export { PolyAxesHelperElement } from "./elements/PolyAxesHelperElement";
+export { PolyDirectionalLightHelperElement } from "./elements/PolyDirectionalLightHelperElement";
 export { PolyOrbitControlsElement } from "./elements/PolyOrbitControlsElement";
 export { PolyMapControlsElement } from "./elements/PolyMapControlsElement";
 export { PolyFirstPersonControlsElement } from "./elements/PolyFirstPersonControlsElement";

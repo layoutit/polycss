@@ -8,7 +8,7 @@
  * fallback paths here receive it as an explicit, typed function parameter —
  * the one genuine inversion in this module.
  */
-import type { PolyPointLight, Vec3 } from "@layoutit/polycss-core";
+import type { PolyPointLight, PolyTextureLightingMode, Vec3 } from "@layoutit/polycss-core";
 import { inverseRotateVec3 } from "@layoutit/polycss-core";
 import {
   renderPolygonsWithTextureAtlas,
@@ -17,6 +17,9 @@ import {
 import { applySolidPaintVars } from "./lightingVars";
 import { worldDirectionalLightToCss } from "./transforms";
 import { emitShadowLeaves } from "./shadowOrchestrator";
+import { clearMountedRendered, disposeRendered, setRendered } from "./mountLifecycle";
+import { recomputeCameraCullGroups } from "./cameraCull";
+import { syncMountedRendered } from "./mountSync";
 import type { SceneContext } from "./sceneContext";
 import type { MeshEntry } from "./internalTypes";
 
@@ -24,9 +27,44 @@ import type { MeshEntry } from "./internalTypes";
  *  into the rebake paths for their fallback cases. */
 export type RenderEntryFn = (entry: MeshEntry, lightDirectionOverride?: Vec3) => void;
 
+export function effectiveTextureLighting(
+  ctx: SceneContext,
+  entry: MeshEntry,
+): PolyTextureLightingMode | undefined {
+  return entry.renderOverrides.textureLighting ?? ctx.options.current.textureLighting;
+}
+
+export function resolveMeshRenderOptions(
+  ctx: SceneContext,
+  entry: MeshEntry,
+  lightDirectionOverride?: Vec3,
+) {
+  const currentOptions = ctx.options.current;
+  const ov = entry.renderOverrides;
+  const baseDirLight = currentOptions.directionalLight;
+  const userDirLight: typeof baseDirLight = lightDirectionOverride
+    ? { ...baseDirLight, direction: lightDirectionOverride }
+    : baseDirLight;
+  const lighting = effectiveTextureLighting(ctx, entry);
+  return {
+    doc: ctx.doc,
+    directionalLight: worldDirectionalLightToCss(userDirLight),
+    pointLights: localPointLightsForEntry(ctx, entry),
+    ambientLight: currentOptions.ambientLight,
+    textureLighting: lighting,
+    textureQuality: ov.textureQuality ?? currentOptions.textureQuality,
+    textureLeafSizing: ov.textureLeafSizing ?? currentOptions.textureLeafSizing,
+    textureImageRendering: ov.textureImageRendering ?? currentOptions.textureImageRendering,
+    textureBackend: ov.textureBackend ?? currentOptions.textureBackend,
+    textureProjection: ov.textureProjection ?? currentOptions.textureProjection,
+    seamBleed: ov.seamBleed ?? currentOptions.seamBleed,
+    strategies: currentOptions.strategies,
+  };
+}
+
 export function canRenderVoxelDirect(ctx: SceneContext, entry: MeshEntry): boolean {
   return !!entry.voxelSource &&
-    ctx.options.current.textureLighting !== "dynamic" &&
+    effectiveTextureLighting(ctx, entry) !== "dynamic" &&
     !entry.stableDom &&
     !entry.castShadow;
 }
@@ -93,26 +131,11 @@ export function rebakeRenderEntryInPlace(
     return;
   }
 
-  const baseDirLight = currentOptions.directionalLight;
-  const userDirLight: typeof baseDirLight = lightDirectionOverride
-    ? { ...baseDirLight, direction: lightDirectionOverride }
-    : baseDirLight;
-  const directionalLight = worldDirectionalLightToCss(userDirLight);
+  const baseRenderOptions = resolveMeshRenderOptions(ctx, entry, lightDirectionOverride);
   const renderOptions = {
-    doc: ctx.doc,
-    directionalLight,
-    pointLights: localPointLightsForEntry(ctx, entry),
-    ambientLight: currentOptions.ambientLight,
-    textureLighting: currentOptions.textureLighting,
-    textureQuality: currentOptions.textureQuality,
-    textureLeafSizing: currentOptions.textureLeafSizing,
-    textureImageRendering: currentOptions.textureImageRendering,
-    textureBackend: currentOptions.textureBackend,
-    textureProjection: currentOptions.textureProjection,
-    seamBleed: currentOptions.seamBleed,
-    strategies: currentOptions.strategies,
+    ...baseRenderOptions,
     computeSolidPaintDefaults: true,
-    skipDynamicNormalVars: currentOptions.textureLighting === "dynamic",
+    skipDynamicNormalVars: baseRenderOptions.textureLighting === "dynamic",
   };
   const newAtlas = renderPolygonsWithTextureAtlas(
     entry.polygons,
@@ -166,6 +189,7 @@ export function rebakeRenderEntryInPlace(
     }
     // <q> shadow leaves still need to follow the new light direction.
     emitShadowLeaves(ctx, entry);
+    if (entry.atomicAtlas) entry.onFrameReady?.();
     finish();
   };
 
@@ -213,7 +237,84 @@ export function requestRebakeAtlas(
   rebakeRenderEntryInPlace(ctx, entry, renderEntry, lightDir);
 }
 
-function collectAtlasUrlsFromRendered(
+/**
+ * Topology-safe atomic atlas render: builds the next geometry + atlas off-DOM,
+ * awaits `pagesReady` + `Image.decode()`, cancels superseded builds without
+ * leaking blob URLs, swaps the mounted DOM in one synchronous turn, and fires
+ * `entry.onFrameReady()` immediately after the swap (before the next paint).
+ */
+export function renderEntryAtomic(
+  ctx: SceneContext,
+  entry: MeshEntry,
+  lightDirectionOverride?: Vec3,
+): void {
+  const version = ++entry.atomicSwapVersion;
+  const baseRenderOptions = resolveMeshRenderOptions(ctx, entry, lightDirectionOverride);
+  const renderOptions = {
+    ...baseRenderOptions,
+    computeSolidPaintDefaults: true,
+    skipDynamicNormalVars: baseRenderOptions.textureLighting === "dynamic",
+  };
+  const newAtlas = renderPolygonsWithTextureAtlas(
+    entry.polygons,
+    renderOptions as Parameters<typeof renderPolygonsWithTextureAtlas>[1],
+  );
+
+  const commitSwap = (): void => {
+    if (entry.disposed || version !== entry.atomicSwapVersion) {
+      newAtlas.dispose();
+      return;
+    }
+    const previousRendered = entry.rendered.slice();
+    const previousDispose = entry.disposeAtlas;
+    entry.voxelRenderer?.dispose();
+    entry.voxelRenderer = undefined;
+    clearMountedRendered(entry);
+    entry.rendered.length = 0;
+
+    applySolidPaintVars(
+      entry.wrapper,
+      (newAtlas as { solidPaintDefaults?: SolidPaintDefaults }).solidPaintDefaults ?? {},
+    );
+    setRendered(entry, newAtlas.rendered, newAtlas.dispose, newAtlas.pagesReady);
+    entry.skipBucketNormalCleanupOnce =
+      baseRenderOptions.textureLighting === "dynamic" && !entry.stableDom;
+    recomputeCameraCullGroups(entry);
+    syncMountedRendered(ctx, entry);
+    emitShadowLeaves(ctx, entry);
+    entry.onFrameReady?.();
+
+    const revokePrevious = () => {
+      disposeRendered(previousRendered, previousDispose);
+    };
+    const schedule: (cb: () => void) => void =
+      typeof requestAnimationFrame === "function"
+        ? (cb) => { requestAnimationFrame(cb); }
+        : (cb) => { setTimeout(cb, 0); };
+    schedule(revokePrevious);
+  };
+
+  const ready = (newAtlas as { pagesReady?: Promise<void> }).pagesReady;
+  if (ready && typeof ready.then === "function") {
+    entry.textureReadyPromise = ready.catch(() => undefined);
+    ready
+      .then(() => {
+        if (entry.disposed || version !== entry.atomicSwapVersion) return;
+        return decodeAtlasUrls(collectAtlasUrlsFromRendered(newAtlas.rendered));
+      })
+      .then(commitSwap, () => {
+        if (entry.disposed || version !== entry.atomicSwapVersion) {
+          newAtlas.dispose();
+          return;
+        }
+        commitSwap();
+      });
+  } else {
+    commitSwap();
+  }
+}
+
+export function collectAtlasUrlsFromRendered(
   rendered: ReturnType<typeof renderPolygonsWithTextureAtlas>["rendered"],
 ): string[] {
   const urls = new Set<string>();
@@ -227,7 +328,7 @@ function collectAtlasUrlsFromRendered(
   return Array.from(urls);
 }
 
-function decodeAtlasUrls(urls: string[]): Promise<void> {
+export function decodeAtlasUrls(urls: string[]): Promise<void> {
   if (urls.length === 0 || typeof Image === "undefined") return Promise.resolve();
   return Promise.all(urls.map((url) => {
     const img = new Image();

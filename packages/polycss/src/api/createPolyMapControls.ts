@@ -10,7 +10,7 @@
  */
 
 import { applyOrbit, applyPan } from "@layoutit/polycss-core";
-import type { PolySceneHandle } from "./createPolyScene";
+import type { PolyCameraControlTarget } from "./scene/types";
 import {
   BASE_DEFAULTS,
   resolveOptions,
@@ -39,7 +39,7 @@ export type PolyMapControlsOptions = PolyControlsBaseOptions;
 export type PolyMapControlsHandle = PolyControlsHandle;
 
 export function createPolyMapControls(
-  scene: PolySceneHandle,
+  scene: PolyCameraControlTarget,
   options: PolyMapControlsOptions = {},
 ): PolyMapControlsHandle {
   let opts: ResolvedOptions = resolveOptions(BASE_DEFAULTS, options);
@@ -48,6 +48,7 @@ export function createPolyMapControls(
 
   let activePointerId: number | null = null;
   let pointer = { x: 0, y: 0 };
+  let dragStylesApplied = false;
   let animPaused = false;
   let stopped = false;
 
@@ -69,15 +70,31 @@ export function createPolyMapControls(
     emitChange,
   );
 
+  function syncDragStyles(): void {
+    if (!stopped && opts.drag) {
+      host.style.cursor = activePointerId !== null ? "grabbing" : "grab";
+      host.style.touchAction = "none";
+      host.style.userSelect = "none";
+      dragStylesApplied = true;
+    } else if (dragStylesApplied) {
+      host.style.cursor = "";
+      host.style.touchAction = "";
+      host.style.userSelect = "";
+      dragStylesApplied = false;
+    }
+  }
+
   // ── Left-drag: pan ────────────────────────────────────────────────────────
   const onPointerDown = (e: PointerEvent): void => {
     if (!opts.drag || stopped) return;
+    if (e.button === 2) return;
     if (activePointerId !== null) return;
     if (e.isPrimary === false) return;
     e.preventDefault();
     activePointerId = e.pointerId;
     pointer = { x: e.clientX, y: e.clientY };
     host.style.cursor = "grabbing";
+    dragStylesApplied = true;
     try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* ignore */ }
     if (opts.animate && opts.animate.pauseOnInteraction) {
       animPaused = true;
@@ -117,7 +134,7 @@ export function createPolyMapControls(
   const onPointerUp = (e: PointerEvent): void => {
     if (activePointerId !== e.pointerId) return;
     activePointerId = null;
-    host.style.cursor = opts.drag && !stopped ? "grab" : "";
+    syncDragStyles();
     try { (e.target as Element).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
     if (opts.animate && opts.animate.pauseOnInteraction) {
       animPaused = false;
@@ -126,9 +143,13 @@ export function createPolyMapControls(
   };
 
   // ── Right-drag: orbit ────────────────────────────────────────────────────
-  const onContextMenu = (e: Event): void => { e.preventDefault(); };
+  const onContextMenu = (e: Event): void => {
+    if (!opts.drag || stopped) return;
+    e.preventDefault();
+  };
 
   const onMouseDown = (e: MouseEvent): void => {
+    if (!opts.drag || stopped) return;
     if (e.button !== 2) return;
     rightDragActive = true;
     rightPointer = { x: e.clientX, y: e.clientY };
@@ -177,9 +198,7 @@ export function createPolyMapControls(
     host.addEventListener("mousedown", onMouseDown);
     host.addEventListener("mousemove", onMouseMove);
     host.addEventListener("mouseup", onMouseUp);
-    host.style.cursor = opts.drag ? "grab" : "";
-    host.style.touchAction = "none";
-    host.style.userSelect = "none";
+    syncDragStyles();
   }
 
   function detach(): void {
@@ -192,9 +211,12 @@ export function createPolyMapControls(
     host.removeEventListener("mousedown", onMouseDown);
     host.removeEventListener("mousemove", onMouseMove);
     host.removeEventListener("mouseup", onMouseUp);
-    host.style.cursor = "";
-    host.style.touchAction = "";
-    host.style.userSelect = "";
+    if (dragStylesApplied) {
+      host.style.cursor = "";
+      host.style.touchAction = "";
+      host.style.userSelect = "";
+      dragStylesApplied = false;
+    }
     wheelHandler.teardown();
   }
 
@@ -205,7 +227,7 @@ export function createPolyMapControls(
     const wasAnimating = !!opts.animate;
     opts = resolveOptions(opts, partial);
     if (!stopped && activePointerId === null) {
-      host.style.cursor = opts.drag ? "grab" : "";
+      syncDragStyles();
     }
     const isAnimating = !!opts.animate;
     if (wasAnimating && !isAnimating) {

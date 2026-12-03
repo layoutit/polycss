@@ -52,8 +52,8 @@ export interface SceneContext {
   // Host + scene element handles. Static for the scene's lifetime.
   host: HTMLElement;
   doc: Document;
-  cameraEl: HTMLDivElement;
-  sceneEl: HTMLDivElement;
+  cameraEl: HTMLElement;
+  sceneEl: HTMLElement;
 
   // Camera handle the scene is bound to.
   camera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
@@ -106,8 +106,8 @@ export interface SceneContext {
 export function createSceneContext(input: {
   host: HTMLElement;
   doc: Document;
-  cameraEl: HTMLDivElement;
-  sceneEl: HTMLDivElement;
+  cameraEl: HTMLElement;
+  sceneEl: HTMLElement;
   camera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
   layoutScale: number;
   options: Omit<PolySceneOptions, "camera">;

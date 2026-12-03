@@ -92,8 +92,12 @@ import {
 } from "./scene/mountSync";
 import {
   canRenderVoxelDirect,
-  localPointLightsForEntry,
+  collectAtlasUrlsFromRendered,
+  decodeAtlasUrls,
+  effectiveTextureLighting,
+  renderEntryAtomic,
   requestRebakeAtlas,
+  resolveMeshRenderOptions,
 } from "./scene/rebake";
 import {
   applyMeshLightVarOverride,
@@ -104,6 +108,7 @@ import {
 import { tryUpdatePolygonLeafOnly } from "./scene/polygonPatch";
 import { disposeReceiverShadowMounts } from "./scene/receiverShadow";
 import {
+  clearAllSceneShadows,
   clearCasterItemsCache as clearCasterItemsCacheImpl,
   clearReceiverShadowCache as clearReceiverShadowCacheImpl,
 } from "./scene/shadowCache";
@@ -120,20 +125,46 @@ import type {
   InternalPolyMeshHandle,
   InternalSetPolygonsOptions,
   PolyAnimationTriangleFrame,
+  PolyCameraControlTarget,
   PolyMeshHandle,
   PolyMeshTransform,
+  PolySceneElements,
   PolySceneHandle,
   PolySceneOptions,
 } from "./scene/types";
 import { POLY_ANIMATION_TRIANGLE_FRAME_TARGET } from "./scene/types";
 
 export type {
+  PolyCameraControlTarget,
   PolyMeshHandle,
   PolyMeshTransform,
+  PolySceneElements,
   PolySceneHandle,
   PolySceneOptions,
   PolyShadowOptions,
 } from "./scene/types";
+
+function recenterPolygons(polygons: Polygon[]): Polygon[] {
+  if (polygons.length === 0) return polygons;
+  const bbox = computeSceneBbox(polygons);
+  const cx = (bbox.min[0] + bbox.max[0]) / 2;
+  const cy = (bbox.min[1] + bbox.max[1]) / 2;
+  const cz = (bbox.min[2] + bbox.max[2]) / 2;
+  if (cx === 0 && cy === 0 && cz === 0) return polygons;
+  const shift = (v: Vec3): Vec3 => [v[0] - cx, v[1] - cy, v[2] - cz];
+  return polygons.map((p) => ({
+    ...p,
+    vertices: p.vertices.map(shift),
+    ...(p.textureTriangles?.length
+      ? {
+          textureTriangles: p.textureTriangles.map((tri) => ({
+            ...tri,
+            vertices: [shift(tri.vertices[0]), shift(tri.vertices[1]), shift(tri.vertices[2])] as [Vec3, Vec3, Vec3],
+          })),
+        }
+      : {}),
+  }));
+}
 
 function normalizeSceneOptions<T extends Partial<Omit<PolySceneOptions, "camera">>>(options: T): T {
   if (!Object.prototype.hasOwnProperty.call(options, "seamBleed") || options.seamBleed !== undefined) {
@@ -159,6 +190,8 @@ export function createPolyScene(
 
   const camera = options.camera;
 
+  const adoptedElements = !!options.elements;
+
   // Inject base styles into the host's owning document so .polycss-scene
   // has perspective + preserve-3d defaults.
   if (host.ownerDocument) injectPolyBaseStyles(host.ownerDocument);
@@ -167,44 +200,43 @@ export function createPolyScene(
   // be a positioned ancestor or the offsets resolve against the document.
   // Force `position: relative` only if the host has no positioning yet, so
   // we don't clobber a deliberate `absolute`/`fixed`/`sticky` from the user.
-  if (host.ownerDocument?.defaultView) {
+  if (!adoptedElements && host.ownerDocument?.defaultView) {
     const computed = host.ownerDocument.defaultView.getComputedStyle(host);
     if (computed.position === "static") host.style.position = "relative";
   }
 
   // currentOptions holds non-camera scene options only.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { camera: _cameraOption, ...nonCameraOptions } = options;
+  const { camera: _cameraOption, elements: _elementsOption, ...nonCameraOptions } = options;
   let currentOptions: Omit<PolySceneOptions, "camera"> = normalizeSceneOptions({
     seamBleed: DEFAULT_SEAM_BLEED,
     ...nonCameraOptions,
   });
   const layoutScale = effectiveCssZoom(host);
 
-  // Bbox-center of all live meshes (helpers opt out). Auto-managed by
-  // `recomputeAutoCenter`. Folded into the scene transform alongside
-  // `target` so the camera orbits the model's visible center without
-  // shifting the mesh DOM. Independent of `target` so user pan survives
-  // mesh add/remove. Declared here (above the first `applySceneStyle`
-  // call) so it's initialized before the closure reads it.
+  // Bbox-center of all live meshes (helpers opt out), or explicit polygons
+  // when `autoCenterSource === "explicit"`. Folded into the scene transform
+  // alongside `target` so the camera orbits the model's visible center without
+  // shifting the mesh DOM.
   let autoCenterOffset: Vec3 = [0, 0, 0];
+  let explicitCenterPolygons: readonly Polygon[] | null = null;
 
   const doc = host.ownerDocument ?? document;
   // Camera wrapper: carries the CSS `perspective` so it foreshortens the
-  // scene's direct 3D children correctly. Matches React/Vue's
-  // `<div class="polycss-camera">` wrapper emitted by PolyPerspectiveCamera.
-  const cameraEl = doc.createElement("div");
-  cameraEl.className = "polycss-camera";
+  // scene's direct 3D children correctly. When `options.elements` is passed,
+  // adopt caller-owned elements without creating duplicate wrappers.
+  const cameraEl = options.elements ? options.elements.cameraEl : doc.createElement("div");
+  cameraEl.classList.add("polycss-camera");
   applyCameraStyle(cameraEl, currentOptions);
-  host.appendChild(cameraEl);
+  if (!adoptedElements) host.appendChild(cameraEl);
 
-  const sceneEl = doc.createElement("div");
-  sceneEl.className = "polycss-scene";
-  sceneEl.setAttribute("aria-hidden", "true");
+  const sceneEl = options.elements ? options.elements.sceneEl : doc.createElement("div");
+  sceneEl.classList.add("polycss-scene");
+  if (!adoptedElements) sceneEl.setAttribute("aria-hidden", "true");
   // 0×0 anchor at the host's visible center. Polygons render around it.
   applySceneStyle(sceneEl, currentOptions);
 
-  cameraEl.appendChild(sceneEl);
+  if (!adoptedElements) cameraEl.appendChild(sceneEl);
 
   // Bundle every mutable scene-state field into a SceneContext. Extracted
   // scene/* helpers take this object as their first arg instead of capturing
@@ -374,23 +406,15 @@ export function createPolyScene(
         renderer.render(cameraCullRotation(ctx, entry));
         entry.cameraCullSignature = "voxel-direct";
         entry.textureReadyPromise = TEXTURES_READY;
+        if (entry.atomicAtlas && entry.onFrameReady) entry.onFrameReady();
         return;
       }
     }
 
+    const resolvedRenderOptions = resolveMeshRenderOptions(ctx, entry, lightDirectionOverride);
+    const entryLighting = resolvedRenderOptions.textureLighting;
     const renderOptions = {
-      doc,
-      directionalLight,
-      pointLights: localPointLightsForEntry(ctx, entry),
-      ambientLight: currentOptions.ambientLight,
-      textureLighting: currentOptions.textureLighting,
-      textureQuality: currentOptions.textureQuality,
-      textureLeafSizing: currentOptions.textureLeafSizing,
-      textureImageRendering: currentOptions.textureImageRendering,
-      textureBackend: currentOptions.textureBackend,
-      textureProjection: currentOptions.textureProjection,
-      seamBleed: currentOptions.seamBleed,
-      strategies: currentOptions.strategies,
+      ...resolvedRenderOptions,
       lightOccludedPolyIndices,
     };
     const atlas = entry.stableDom
@@ -408,7 +432,7 @@ export function createPolyScene(
       : renderPolygonsWithTextureAtlas(entry.polygons, {
           ...renderOptions,
           computeSolidPaintDefaults: true,
-          skipDynamicNormalVars: currentOptions.textureLighting === "dynamic",
+          skipDynamicNormalVars: entryLighting === "dynamic",
         } as typeof renderOptions & { computeSolidPaintDefaults: true });
     if (!entry.stableDom) {
       applySolidPaintVars(
@@ -418,10 +442,28 @@ export function createPolyScene(
     }
     setRendered(entry, atlas.rendered, atlas.dispose, atlas.pagesReady);
     entry.skipBucketNormalCleanupOnce =
-      currentOptions.textureLighting === "dynamic" && !entry.stableDom;
+      entryLighting === "dynamic" && !entry.stableDom;
     recomputeCameraCullGroups(entry);
     syncMountedRendered(ctx, entry);
     emitShadowLeaves(ctx, entry);
+    if (entry.atomicAtlas && entry.onFrameReady) {
+      const version = entry.atomicSwapVersion;
+      const ready = (atlas as { pagesReady?: Promise<void> }).pagesReady;
+      if (ready && typeof ready.then === "function") {
+        ready
+          .then(() => {
+            if (entry.disposed || version !== entry.atomicSwapVersion) return;
+            return decodeAtlasUrls(collectAtlasUrlsFromRendered(atlas.rendered));
+          })
+          .then(() => {
+            if (!entry.disposed && version === entry.atomicSwapVersion) entry.onFrameReady?.();
+          }, () => {
+            if (!entry.disposed && version === entry.atomicSwapVersion) entry.onFrameReady?.();
+          });
+      } else {
+        entry.onFrameReady();
+      }
+    }
   }
 
   async function renderEntryChunked(
@@ -429,20 +471,10 @@ export function createPolyScene(
     shouldCancel: () => boolean,
   ): Promise<boolean> {
     clearRendered(ctx, entry);
-    const directionalLight = worldDirectionalLightToCss(currentOptions.directionalLight);
+    const resolvedRenderOptions = resolveMeshRenderOptions(ctx, entry);
+    const entryLighting = resolvedRenderOptions.textureLighting;
     const renderOptions = {
-      doc,
-      directionalLight,
-      pointLights: localPointLightsForEntry(ctx, entry),
-      ambientLight: currentOptions.ambientLight,
-      textureLighting: currentOptions.textureLighting,
-      textureQuality: currentOptions.textureQuality,
-      textureLeafSizing: currentOptions.textureLeafSizing,
-      textureImageRendering: currentOptions.textureImageRendering,
-      textureBackend: currentOptions.textureBackend,
-      textureProjection: currentOptions.textureProjection,
-      seamBleed: currentOptions.seamBleed,
-      strategies: currentOptions.strategies,
+      ...resolvedRenderOptions,
       // Per-light raytrace occlusion (task #121) disabled — see renderEntry.
       lightOccludedPolyIndices: undefined as ReadonlySet<number> | undefined,
     };
@@ -463,7 +495,7 @@ export function createPolyScene(
       entry.polygons,
       {
         ...renderOptions,
-        skipDynamicNormalVars: currentOptions.textureLighting === "dynamic",
+        skipDynamicNormalVars: entryLighting === "dynamic",
       } as typeof renderOptions & { skipDynamicNormalVars: boolean },
       shouldCancel,
     );
@@ -474,7 +506,7 @@ export function createPolyScene(
     applySolidPaintVars(entry.wrapper, asyncAtlas.solidPaintDefaults);
     setRendered(entry, asyncAtlas.rendered, asyncAtlas.dispose, asyncAtlas.pagesReady);
     entry.skipBucketNormalCleanupOnce =
-      currentOptions.textureLighting === "dynamic" && !entry.stableDom;
+      entryLighting === "dynamic" && !entry.stableDom;
     recomputeCameraCullGroups(entry);
     const mounted = await syncMountedRenderedChunked(ctx, entry, shouldCancel);
     if (mounted) emitShadowLeaves(ctx, entry);
@@ -491,8 +523,14 @@ export function createPolyScene(
     let next: Vec3 = [0, 0, 0];
     if (currentOptions.autoCenter) {
       const all: Polygon[] = [];
-      for (const m of meshes) {
-        if (!m.disposed && !m.excludeFromAutoCenter) all.push(...m.polygons);
+      if (currentOptions.autoCenterSource === "explicit") {
+        if (explicitCenterPolygons && explicitCenterPolygons.length > 0) {
+          all.push(...explicitCenterPolygons);
+        }
+      } else {
+        for (const m of meshes) {
+          if (!m.disposed && !m.excludeFromAutoCenter) all.push(...m.polygons);
+        }
       }
       if (all.length > 0) {
         const bbox = computeSceneBbox(all);
@@ -507,12 +545,18 @@ export function createPolyScene(
     autoCenterOffset = next;
     ctx.autoCenter.offset = next;
     applySceneStyle(sceneEl, currentOptions);
+    currentOptions.onAutoCenterOffsetChange?.(next);
   }
 
   function add(parseResult: ParseResult, transformIn: PolyMeshTransform = {}): PolyMeshHandle {
     const mountDoc = sceneEl.ownerDocument ?? document;
-    const wrapper = mountDoc.createElement("div");
-    wrapper.className = "polycss-mesh";
+    const adoptedWrapper = !!transformIn.wrapper;
+    const wrapper = transformIn.wrapper ?? mountDoc.createElement("div");
+    if (adoptedWrapper) {
+      wrapper.classList.add("polycss-mesh");
+    } else {
+      wrapper.className = "polycss-mesh";
+    }
     if (transformIn.id) wrapper.setAttribute("data-poly-mesh-id", transformIn.id);
     const autoMeshId = `polycss-mesh-${ctx.meshAutoCounter.next++}`;
     wrapper.setAttribute("data-poly-mesh-index", autoMeshId);
@@ -520,43 +564,18 @@ export function createPolyScene(
     let transform: PolyMeshTransform = { ...transformIn };
     let mergeOnUpdate = transformIn.merge !== false;
     let stableDomOnUpdate = !!transformIn.stableDom;
+    let autoCenterOnUpdate = !!transformIn.autoCenter;
     let polygonUpdateVersion = 0;
     const css = buildMeshTransform(transform);
     if (css) wrapper.style.transform = css;
 
-    // Static meshes use the full optimizer by default; meshResolution selects
-    // the quality intent. Explicit merge:false remains the escape hatch for
-    // animated topology updates and helper meshes that are already prepared.
-    //
-    // Interior culling is applied independently of `merge`. It removes
-    // polygons that are fully enclosed by other geometry of the same
-    // mesh (e.g. cottage interior walls, doors, frames) — those serve
-    // no rendering purpose and they generate phantom shadow casts on
-    // any receiver the ray-test would project them onto. Three.js gets
-    // this for free from its depth pass; PolyCSS needs the explicit
-    // cull. Skipped on voxel-source meshes (every voxel face is
-    // visible by construction) and on stable-DOM meshes (animation
-    // frame topology must stay constant).
     const preparePolygons = (polygons: Polygon[], merge: boolean): Polygon[] => {
-      if (parseResult.voxelSource) return polygons;
-      if (merge) return optimizeMeshPolygons(polygons, { meshResolution: transformIn.meshResolution });
-      if (stableDomOnUpdate) return polygons;
-      // Helpers (axes, lights, transform gizmos) are author-curated
-      // tiny meshes whose polygons are all meant to be visible — they
-      // commonly have faces that point "inward" toward the helper's
-      // bbox center (arrow heads, axis crosses) which the interior
-      // cull would falsely drop. `excludeFromAutoCenter` is the
-      // existing flag library helpers set on themselves; reuse it as
-      // the "skip topology pruning" signal.
-      if (transformIn.excludeFromAutoCenter) return polygons;
-      // No automatic interior cull for merge:false meshes — callers
-      // commonly use that flag to preserve raw author-curated geometry
-      // (the bench parity E is 4 overlapping boxes; cull falsely
-      // identifies some box-junction faces as enclosed). Building OBJs
-      // that DO want interior cull go through optimizeMeshPolygons
-      // via merge:true (the default), which already runs cull as part
-      // of its preprocess.
-      return polygons;
+      const centered = autoCenterOnUpdate ? recenterPolygons(polygons) : polygons;
+      if (parseResult.voxelSource) return centered;
+      if (merge) return optimizeMeshPolygons(centered, { meshResolution: transform.meshResolution });
+      if (stableDomOnUpdate) return centered;
+      if (transform.excludeFromAutoCenter) return centered;
+      return centered;
     };
     const sourcePolygons = preparePolygons(parseResult.polygons, mergeOnUpdate);
 
@@ -608,11 +627,13 @@ export function createPolyScene(
     let entryRef: MeshEntry | null = null;
     applyTransformOrigin(sourcePolygons);
 
-    sceneEl.appendChild(wrapper);
+    if (!adoptedWrapper) sceneEl.appendChild(wrapper);
 
     const entry: MeshEntry = {
       handle: undefined as unknown as PolyMeshHandle,
       wrapper,
+      adoptedWrapper,
+      ownedNodes: new Set(),
       parseResult,
       rendered: [],
       renderedByPolygonIndex: [],
@@ -621,6 +642,19 @@ export function createPolyScene(
       voxelSource: parseResult.voxelSource,
       disposed: false,
       stableDom: stableDomOnUpdate,
+      autoCenter: autoCenterOnUpdate,
+      atomicAtlas: !!transformIn.atomicAtlas,
+      onFrameReady: transformIn.onFrameReady,
+      atomicSwapVersion: 0,
+      renderOverrides: {
+        textureLighting: transformIn.textureLighting,
+        textureQuality: transformIn.textureQuality,
+        textureLeafSizing: transformIn.textureLeafSizing,
+        textureImageRendering: transformIn.textureImageRendering,
+        textureBackend: transformIn.textureBackend,
+        textureProjection: transformIn.textureProjection,
+        seamBleed: transformIn.seamBleed,
+      },
       hasBuckets: false,
       skipBucketNormalCleanupOnce: false,
       excludeFromAutoCenter: !!transformIn.excludeFromAutoCenter,
@@ -770,7 +804,8 @@ export function createPolyScene(
       get transform() { return transform; },
       remove() {
         polygonUpdateVersion++;
-        if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+        entry.atomicSwapVersion++;
+        if (!entry.adoptedWrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
         // Removing from DOM doesn't auto-dispose generated atlas/blob URLs.
         clearRendered(ctx, entry);
         meshes.delete(entry);
@@ -797,7 +832,11 @@ export function createPolyScene(
         // current frame's geometry here; the caster-item cache was just cleared.
         maybeEmitAnimationShadow(ctx, entry);
         if (applyStableTopologyUpdate(options, shouldRecomputeAutoCenter)) return;
-        renderEntry(entry);
+        if (entry.atomicAtlas && (entry.rendered.length > 0 || entry.voxelRenderer)) {
+          renderEntryAtomic(ctx, entry);
+        } else {
+          renderEntry(entry);
+        }
         if (shouldRecomputeAutoCenter) recomputeAutoCenter();
       },
       [POLY_ANIMATION_TRIANGLE_FRAME_TARGET](
@@ -988,14 +1027,46 @@ export function createPolyScene(
         const prevCastShadow = entry.castShadow;
         const prevReceiveShadow = entry.receiveShadow;
         const prevShadowDef = entry.shadowDefinition;
+        const prevExclude = entry.excludeFromAutoCenter;
         if (t.castShadow !== undefined) entry.castShadow = !!t.castShadow;
         if (t.receiveShadow !== undefined) entry.receiveShadow = !!t.receiveShadow;
         if (t.shadowDefinition !== undefined) entry.shadowDefinition = t.shadowDefinition;
+        if (t.excludeFromAutoCenter !== undefined) entry.excludeFromAutoCenter = !!t.excludeFromAutoCenter;
+        if (t.autoCenter !== undefined) {
+          autoCenterOnUpdate = !!t.autoCenter;
+          entry.autoCenter = autoCenterOnUpdate;
+        }
+        if (t.atomicAtlas !== undefined) entry.atomicAtlas = !!t.atomicAtlas;
+        if (Object.prototype.hasOwnProperty.call(t, "onFrameReady")) entry.onFrameReady = t.onFrameReady;
+        let renderOverrideChanged = false;
+        const overrideKeys = [
+          "textureLighting",
+          "textureQuality",
+          "textureLeafSizing",
+          "textureImageRendering",
+          "textureBackend",
+          "textureProjection",
+          "seamBleed",
+        ] as const;
+        for (const key of overrideKeys) {
+          if (Object.prototype.hasOwnProperty.call(t, key) && entry.renderOverrides[key] !== t[key]) {
+            (entry.renderOverrides as Record<string, unknown>)[key] = t[key];
+            renderOverrideChanged = true;
+          }
+        }
         transform = { ...transform, ...t };
         const css2 = buildMeshTransform(transform);
         wrapper.style.transform = css2 ?? "";
         applyMeshLightVarOverride(ctx, entry, transform.rotation);
+        if (renderOverrideChanged) {
+          if (entry.atomicAtlas && (entry.rendered.length > 0 || entry.voxelRenderer)) {
+            renderEntryAtomic(ctx, entry);
+          } else {
+            renderEntry(entry);
+          }
+        }
         if (t.rotation !== undefined) syncMountedRenderedForCameraChange(ctx, entry, true);
+        if (entry.excludeFromAutoCenter !== prevExclude) recomputeAutoCenter();
         if (entry.castShadow !== prevCastShadow) {
           // Voxel-eligible meshes use the direct-matrix fast path only when
           // castShadow is false (canRenderVoxelDirect). Toggling castShadow
@@ -1045,7 +1116,8 @@ export function createPolyScene(
         if (entry.disposed) return;
         entry.disposed = true;
         polygonUpdateVersion++;
-        if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+        entry.atomicSwapVersion++;
+        if (!entry.adoptedWrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
         clearRendered(ctx, entry);
         try { parseResult.dispose(); } catch { /* ignore */ }
         meshes.delete(entry);
@@ -1099,6 +1171,7 @@ export function createPolyScene(
 
   function setOptions(partial: Partial<Omit<PolySceneOptions, "camera">>): void {
     const prevAutoCenter = !!currentOptions.autoCenter;
+    const prevAutoCenterSource = currentOptions.autoCenterSource;
     const prevStrategies = currentOptions.strategies;
     const prevSeamBleed = currentOptions.seamBleed;
     const prevTextureLeafSizing = currentOptions.textureLeafSizing;
@@ -1109,6 +1182,8 @@ export function createPolyScene(
     const prevLightDir = currentOptions.directionalLight?.direction;
     const prevDirIntensity = currentOptions.directionalLight?.intensity;
     const prevDirColor = currentOptions.directionalLight?.color;
+    const prevAmbIntensity = currentOptions.ambientLight?.intensity;
+    const prevAmbColor = currentOptions.ambientLight?.color;
     const prevShadow = currentOptions.shadow;
     const prevPointLights = currentOptions.pointLights;
     const normalizedPartial = normalizeSceneOptions(partial);
@@ -1164,34 +1239,45 @@ export function createPolyScene(
     ) {
       for (const entry of meshes) renderEntry(entry);
     }
-    if (prevAutoCenter !== nextAutoCenter) recomputeAutoCenter();
-    // Shadows now use the same per-mesh SVG path in both lighting modes,
-    // so any of these changes require explicit re-emission:
-    //  - lighting mode toggled (the regular leaves change)
-    //  - light direction changed (projection is CPU-baked into each path)
-    //  - shadow color/opacity/lift changed (color/opacity are inline on the
-    //    <path>; lift shifts the ground plane and rebuilds geometry)
+    if (prevAutoCenter !== nextAutoCenter || prevAutoCenterSource !== currentOptions.autoCenterSource) {
+      recomputeAutoCenter();
+    }
     const textureLightingChanged = partial.textureLighting !== undefined &&
       prevTextureLighting !== currentOptions.textureLighting;
     const nextDirLight = currentOptions.directionalLight;
-    // ANY directional change re-emits shadows — not just direction, but also
-    // intensity and color: the shadow only emits for intensity > 0 (and its
-    // shaded fill depends on intensity/color), so toggling a light off or
-    // sliding its intensity must re-project. The emit short-circuit key is
-    // keyed on direction only, so intensity/color changes also bust the cache
-    // below (otherwise emitSceneShadows would no-op).
     const directionalChanged = partial.directionalLight !== undefined && (
       !vec3Equal(prevLightDir, nextDirLight?.direction) ||
       (prevDirIntensity ?? 1) !== (nextDirLight?.intensity ?? 1) ||
       (prevDirColor ?? "#ffffff") !== (nextDirLight?.color ?? "#ffffff")
     );
+    const nextAmbLight = currentOptions.ambientLight;
+    const ambientChanged = partial.ambientLight !== undefined && (
+      (prevAmbIntensity ?? 0.4) !== (nextAmbLight?.intensity ?? 0.4) ||
+      (prevAmbColor ?? "#ffffff") !== (nextAmbLight?.color ?? "#ffffff")
+    );
     const nextShadow = currentOptions.shadow;
     const shadowAppearanceChanged = partial.shadow !== undefined
       && !shadowOptsEqual(prevShadow, nextShadow);
-    // Point-light changes also re-emit: the emit short-circuit key folds in
-    // each shadow point light's CSS position, so a moved/toggled point light
-    // produces a different key and re-projects its radial shadow.
-    const shadowReemitNeeded = directionalChanged || shadowAppearanceChanged || pointLightsChanged;
+    const shadowReemitNeeded = directionalChanged || shadowAppearanceChanged || pointLightsChanged ||
+      (ambientChanged && currentOptions.bakedLightPolicy === "auto");
+    if (
+      !textureLightingChanged &&
+      currentOptions.bakedLightPolicy === "auto" &&
+      (directionalChanged || ambientChanged) &&
+      !strategiesChanged &&
+      !seamBleedChanged &&
+      !textureLeafSizingChanged &&
+      !textureImageRenderingChanged &&
+      !textureBackendChanged &&
+      !textureProjectionChanged &&
+      !pointLightsChanged
+    ) {
+      for (const entry of meshes) {
+        if (effectiveTextureLighting(ctx, entry) !== "dynamic") {
+          entry.handle.rebakeAtlas();
+        }
+      }
+    }
     if (textureLightingChanged) {
       // Every mesh needs a full re-render to swap baked/dynamic leaf
       // emission. Baked leaves carry inline `color: rgb(...)`; dynamic
@@ -1272,6 +1358,15 @@ export function createPolyScene(
     return null;
   }
 
+  function setCenterPolygons(polygons: readonly Polygon[] | null): void {
+    explicitCenterPolygons = polygons;
+    if (currentOptions.autoCenterSource === "explicit") recomputeAutoCenter();
+  }
+
+  function getAutoCenterOffset(): Vec3 {
+    return autoCenterOffset;
+  }
+
   function destroy(): void {
     if (ctx.shadowRefineTimer) { clearTimeout(ctx.shadowRefineTimer); ctx.shadowRefineTimer = null; }
     if (ctx.animationShadowTrailingTimer) {
@@ -1284,9 +1379,10 @@ export function createPolyScene(
     for (const m of snapshot) {
       try { m.handle.dispose(); } catch { /* ignore */ }
     }
-    // Remove the camera wrapper (cameraEl is the host-level child; sceneEl is
-    // inside it, so removing the wrapper also removes the scene element).
-    if (cameraEl.parentNode) cameraEl.parentNode.removeChild(cameraEl);
+    clearAllSceneShadows(ctx);
+    // Remove the camera wrapper only when we created it (adopted elements are
+    // owned by the caller, e.g. React/Vue <PolyCamera> / <PolyScene>).
+    if (!adoptedElements && cameraEl.parentNode) cameraEl.parentNode.removeChild(cameraEl);
   }
 
   const handle = {
@@ -1302,6 +1398,8 @@ export function createPolyScene(
     meshes: listMeshes,
     whenTexturesReady,
     findMeshByElement,
+    setCenterPolygons,
+    getAutoCenterOffset,
     previewBakedSolidLighting: (next: Parameters<typeof previewBakedSolidLighting>[1]) =>
       previewBakedSolidLighting(ctx, next),
     commitBakedSolidLighting: () => commitBakedSolidLighting(ctx, renderEntry),
