@@ -35,6 +35,8 @@ function PolyPerspectiveCameraInner({
   const {
     store,
     cameraRef,
+    runtimeCameraRef,
+    runtimeSceneRef,
     sceneElRef,
     cameraElRef,
     applyTransformDirect,
@@ -49,8 +51,16 @@ function PolyPerspectiveCameraInner({
   });
 
   const contextValue = useMemo(
-    () => ({ store, cameraRef, sceneElRef, cameraElRef, applyTransformDirect }),
-    [store, cameraRef, sceneElRef, cameraElRef, applyTransformDirect]
+    () => ({
+      store,
+      cameraRef,
+      runtimeCameraRef,
+      runtimeSceneRef,
+      sceneElRef,
+      cameraElRef,
+      applyTransformDirect,
+    }),
+    [store, cameraRef, runtimeCameraRef, runtimeSceneRef, sceneElRef, cameraElRef, applyTransformDirect]
   );
 
   const cameraStyle: React.CSSProperties = {

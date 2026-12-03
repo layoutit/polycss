@@ -27,26 +27,40 @@ export function clearRendered(ctx: SceneContext, entry: MeshEntry): void {
   entry.solidLightingPreviewActive = false;
   clearShadowLeaves(ctx, entry);
   for (const child of Array.from(entry.wrapper.children)) {
-    if (child instanceof HTMLElement && child.classList.contains("polycss-bucket")) {
+    if (
+      child instanceof HTMLElement &&
+      child.classList.contains("polycss-bucket") &&
+      (entry.ownedNodes.size === 0 || entry.ownedNodes.has(child))
+    ) {
       child.remove();
+      entry.ownedNodes.delete(child);
     }
   }
+  entry.ownedNodes.clear();
   entry.hasBuckets = false;
 }
 
 export function firstPreservedChild(entry: MeshEntry): ChildNode | null {
   for (const child of Array.from(entry.wrapper.childNodes)) {
+    if (entry.ownedNodes.has(child)) continue;
     if (!(child instanceof HTMLElement)) return child;
-    if (child.classList.contains("polycss-bucket")) continue;
-    if (child.classList.contains("polycss-shadow")) continue;
-    const tag = child.tagName.toLowerCase();
-    if (tag === "b" || tag === "i" || tag === "s" || tag === "u" || tag === "q") continue;
+    if (entry.ownedNodes.size === 0) {
+      if (child.classList.contains("polycss-bucket")) continue;
+      if (child.classList.contains("polycss-shadow")) continue;
+      const tag = child.tagName.toLowerCase();
+      if (tag === "b" || tag === "i" || tag === "s" || tag === "u" || tag === "q") continue;
+    } else if (child.classList.contains("polycss-voxel-face")) {
+      continue;
+    }
     return child;
   }
   return null;
 }
 
 export function mountRenderedFragment(entry: MeshEntry, fragment: DocumentFragment, before: ChildNode | null): void {
+  for (const node of Array.from(fragment.childNodes)) {
+    entry.ownedNodes.add(node);
+  }
   if (before?.parentNode === entry.wrapper) {
     entry.wrapper.insertBefore(fragment, before);
   } else {
@@ -95,6 +109,10 @@ export function setRendered(
 }
 
 export function clearMountedRendered(entry: MeshEntry): void {
+  for (const node of Array.from(entry.ownedNodes)) {
+    if (node.parentNode === entry.wrapper) entry.wrapper.removeChild(node);
+  }
+  entry.ownedNodes.clear();
   for (const child of Array.from(entry.wrapper.children)) {
     if (child instanceof HTMLElement && child.classList.contains("polycss-bucket")) {
       child.remove();

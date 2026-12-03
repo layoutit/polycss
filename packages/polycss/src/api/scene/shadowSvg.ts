@@ -76,6 +76,12 @@ export function disposeGroundShadow(state: ShadowSvgState): void {
   state.groundVisible = false;
 }
 
+/** Remove the shared `.polycss-shadows` wrapper from the DOM. Idempotent. */
+export function disposeShadowRoot(state: ShadowSvgState): void {
+  if (state.shadowRoot?.parentNode) state.shadowRoot.parentNode.removeChild(state.shadowRoot);
+  state.shadowRoot = null;
+}
+
 /** Hide the ground-shadow SVG by toggling `display: none` (keeps it in the
  *  DOM so the layer stays warm). Idempotent. */
 export function hideGroundShadow(state: ShadowSvgState): void {

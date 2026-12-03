@@ -9,7 +9,7 @@
  */
 
 import { applyOrbit, applyPan } from "@layoutit/polycss-core";
-import type { PolySceneHandle } from "./createPolyScene";
+import type { PolyCameraControlTarget } from "./scene/types";
 import {
   BASE_DEFAULTS,
   resolveOptions,
@@ -38,7 +38,7 @@ export type PolyOrbitControlsOptions = PolyControlsBaseOptions;
 export type PolyOrbitControlsHandle = PolyControlsHandle;
 
 export function createPolyOrbitControls(
-  scene: PolySceneHandle,
+  scene: PolyCameraControlTarget,
   options: PolyOrbitControlsOptions = {},
 ): PolyOrbitControlsHandle {
   let opts: ResolvedOptions = resolveOptions(BASE_DEFAULTS, options);
@@ -47,6 +47,9 @@ export function createPolyOrbitControls(
 
   let activePointerId: number | null = null;
   let pointer = { x: 0, y: 0 };
+  let rightDragActive = false;
+  let rightPointer = { x: 0, y: 0 };
+  let dragStylesApplied = false;
   let animPaused = false;
   let stopped = false;
 
@@ -64,15 +67,31 @@ export function createPolyOrbitControls(
     emitChange,
   );
 
+  function syncDragStyles(): void {
+    if (!stopped && opts.drag) {
+      host.style.cursor = activePointerId !== null ? "grabbing" : "grab";
+      host.style.touchAction = "none";
+      host.style.userSelect = "none";
+      dragStylesApplied = true;
+    } else if (dragStylesApplied) {
+      host.style.cursor = "";
+      host.style.touchAction = "";
+      host.style.userSelect = "";
+      dragStylesApplied = false;
+    }
+  }
+
   // ── Pointer drag (orbit) ─────────────────────────────────────────────────
   const onPointerDown = (e: PointerEvent): void => {
     if (!opts.drag || stopped) return;
+    if (e.button === 2) return;
     if (activePointerId !== null) return;
     if (e.isPrimary === false) return;
     e.preventDefault();
     activePointerId = e.pointerId;
     pointer = { x: e.clientX, y: e.clientY };
     host.style.cursor = "grabbing";
+    dragStylesApplied = true;
     try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* ignore */ }
     if (opts.animate && opts.animate.pauseOnInteraction) {
       animPaused = true;
@@ -119,13 +138,60 @@ export function createPolyOrbitControls(
   const onPointerUp = (e: PointerEvent): void => {
     if (activePointerId !== e.pointerId) return;
     activePointerId = null;
-    host.style.cursor = opts.drag && !stopped ? "grab" : "";
+    syncDragStyles();
     try { (e.target as Element).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
     if (opts.animate && opts.animate.pauseOnInteraction) {
       animPaused = false;
       // Reset lastTime to avoid a catch-up jump equal to drag duration.
     }
     emitInteraction("end", snapshot);
+  };
+
+  // ── Right-drag: pan ──────────────────────────────────────────────────────
+  const onContextMenu = (e: Event): void => {
+    if (!opts.drag || stopped) return;
+    e.preventDefault();
+  };
+
+  const onMouseDown = (e: MouseEvent): void => {
+    if (!opts.drag || stopped) return;
+    if (e.button !== 2) return;
+    rightDragActive = true;
+    rightPointer = { x: e.clientX, y: e.clientY };
+    if (opts.animate && opts.animate.pauseOnInteraction) {
+      animPaused = true;
+    }
+    emitInteraction("start", snapshot);
+  };
+
+  const onMouseMove = (e: MouseEvent): void => {
+    if (!rightDragActive || !opts.drag || stopped) return;
+    const dx = e.clientX - rightPointer.x;
+    const dy = e.clientY - rightPointer.y;
+    rightPointer = { x: e.clientX, y: e.clientY };
+    const cameraState = scene.camera.state;
+    const { targetD0, targetD1 } = applyPan(
+      dx,
+      dy,
+      cameraState.zoom ?? 1,
+      cameraState.rotX ?? 65,
+      cameraState.rotY ?? 45,
+    );
+    const t = cameraState.target ?? [0, 0, 0];
+    scene.camera.update({ target: [t[0] + targetD0, t[1] + targetD1, t[2]] });
+    scene.applyCamera();
+    emitChange(snapshot);
+  };
+
+  const onMouseUp = (e: MouseEvent): void => {
+    if (e.button !== 2) return;
+    if (rightDragActive) {
+      rightDragActive = false;
+      if (opts.animate && opts.animate.pauseOnInteraction) {
+        animPaused = false;
+      }
+      emitInteraction("end", snapshot);
+    }
   };
 
   const wheelHandler = makeWheelHandler(
@@ -143,9 +209,11 @@ export function createPolyOrbitControls(
     host.addEventListener("pointerup", onPointerUp);
     host.addEventListener("pointercancel", onPointerUp);
     host.addEventListener("wheel", wheelHandler.onWheel, { passive: false });
-    host.style.cursor = opts.drag ? "grab" : "";
-    host.style.touchAction = "none";
-    host.style.userSelect = "none";
+    host.addEventListener("contextmenu", onContextMenu);
+    host.addEventListener("mousedown", onMouseDown);
+    host.addEventListener("mousemove", onMouseMove);
+    host.addEventListener("mouseup", onMouseUp);
+    syncDragStyles();
   }
 
   function detach(): void {
@@ -154,9 +222,16 @@ export function createPolyOrbitControls(
     host.removeEventListener("pointerup", onPointerUp);
     host.removeEventListener("pointercancel", onPointerUp);
     host.removeEventListener("wheel", wheelHandler.onWheel);
-    host.style.cursor = "";
-    host.style.touchAction = "";
-    host.style.userSelect = "";
+    host.removeEventListener("contextmenu", onContextMenu);
+    host.removeEventListener("mousedown", onMouseDown);
+    host.removeEventListener("mousemove", onMouseMove);
+    host.removeEventListener("mouseup", onMouseUp);
+    if (dragStylesApplied) {
+      host.style.cursor = "";
+      host.style.touchAction = "";
+      host.style.userSelect = "";
+      dragStylesApplied = false;
+    }
     wheelHandler.teardown();
   }
 
@@ -167,7 +242,7 @@ export function createPolyOrbitControls(
     const wasAnimating = !!opts.animate;
     opts = resolveOptions(opts, partial);
     if (!stopped && activePointerId === null) {
-      host.style.cursor = opts.drag ? "grab" : "";
+      syncDragStyles();
     }
     const isAnimating = !!opts.animate;
     if (wasAnimating && !isAnimating) {
@@ -190,6 +265,7 @@ export function createPolyOrbitControls(
     detach();
     animLoop.stop();
     activePointerId = null;
+    rightDragActive = false;
     animPaused = false;
     wheelHandler.teardown();
   }

@@ -1,26 +1,15 @@
 /**
- * <PolyOrbitControls> — Three.js-style orbit controls for polycss.
- *
- * Left-drag: rotates rotX/rotY (orbit).
- * Right-drag or Shift+left-drag: pans target along world ground plane.
- * Wheel: zooms (wheel up = zoom in).
- *
- *   <PolyCamera rotX={65} rotY={45} zoom={0.65}>
- *     <PolyScene>
- *       <PolyOrbitControls />
- *       <PolyMesh polygons={...} />
- *     </PolyScene>
- *   </PolyCamera>
+ * <PolyOrbitControls> — thin React wrapper over `createPolyOrbitControls`
+ * from `@layoutit/polycss/runtime`.
  */
 import { useEffect, useRef } from "react";
-import { useCameraContext } from "../camera/context";
 import {
-  orbitCamera,
-  panCamera,
-  type SharedControlsProps,
-  type PolyControlsCamera,
-} from "./sharedControls";
-import { makeWheelEffect, makeAnimateEffect } from "./controlsEffects";
+  createPolyOrbitControls,
+  type PolyCameraControlTarget,
+  type PolyOrbitControlsHandle,
+} from "@layoutit/polycss/runtime";
+import { useCameraContext } from "../camera/context";
+import type { SharedControlsProps, PolyControlsCamera } from "./sharedControls";
 
 export type { PolyControlsCamera as PolyOrbitControlsCamera };
 export interface PolyOrbitControlsProps extends SharedControlsProps {}
@@ -39,179 +28,64 @@ export function PolyOrbitControls({
   onInteractionStart,
   onInteractionEnd,
 }: PolyOrbitControlsProps): null {
-  const { store, cameraRef, cameraElRef, applyTransformDirect } = useCameraContext();
+  const { store, cameraRef, runtimeCameraRef, cameraElRef, applyTransformDirect } = useCameraContext();
+  const controlsRef = useRef<PolyOrbitControlsHandle | null>(null);
 
-  const dragRef = useRef(drag);
-  const wheelRef = useRef(wheel);
-  const dollyRef = useRef(dolly);
-  const invertRef = useRef(invert);
-  const zoomMinRef = useRef(minZoom);
-  const zoomMaxRef = useRef(maxZoom);
-  const distanceMinRef = useRef(minDistance);
-  const distanceMaxRef = useRef(maxDistance);
-  const animateRef = useRef(animate);
   const onChangeRef = useRef(onChange);
-  const onInteractionStartRef = useRef(onInteractionStart);
-  const onInteractionEndRef = useRef(onInteractionEnd);
+  const onStartRef = useRef(onInteractionStart);
+  const onEndRef = useRef(onInteractionEnd);
+  onChangeRef.current = onChange;
+  onStartRef.current = onInteractionStart;
+  onEndRef.current = onInteractionEnd;
+
   useEffect(() => {
-    dragRef.current = drag;
-    wheelRef.current = wheel;
-    dollyRef.current = dolly;
-    invertRef.current = invert;
-    zoomMinRef.current = minZoom;
-    zoomMaxRef.current = maxZoom;
-    distanceMinRef.current = minDistance;
-    distanceMaxRef.current = maxDistance;
-    animateRef.current = animate;
-    onChangeRef.current = onChange;
-    onInteractionStartRef.current = onInteractionStart;
-    onInteractionEndRef.current = onInteractionEnd;
-  });
-
-  const cameraSnapshot = (): PolyControlsCamera => {
-    const s = cameraRef.current.state;
-    return { rotX: s.rotX, rotY: s.rotY, zoom: s.zoom, target: s.target, distance: s.distance };
-  };
-  const fireChange = (): void => {
-    const fn = onChangeRef.current;
-    if (!fn) return;
-    try { fn(cameraSnapshot()); } catch (err) { console.error("[polycss/react] PolyOrbitControls onChange threw:", err); }
-  };
-  const fireStart = (): void => {
-    const fn = onInteractionStartRef.current;
-    if (!fn) return;
-    try { fn(cameraSnapshot()); } catch (err) { console.error("[polycss/react] PolyOrbitControls onInteractionStart threw:", err); }
-  };
-  const fireEnd = (): void => {
-    const fn = onInteractionEndRef.current;
-    if (!fn) return;
-    try { fn(cameraSnapshot()); } catch (err) { console.error("[polycss/react] PolyOrbitControls onInteractionEnd threw:", err); }
-  };
-
-  const animationPausedShared = useRef({ value: false }).current;
-
-  // ── Pointer drag: left=orbit, right/shift+left=pan ─────────────────────
-  useEffect(() => {
-    if (!drag) return;
     const el = cameraElRef.current;
     if (!el) return;
-
-    let activePointerId: number | null = null;
-    let pointer = { x: 0, y: 0 };
-    let animationPaused = false;
-    let rightDragActive = false;
-    let rightPointer = { x: 0, y: 0 };
-
-    const onDown = (e: PointerEvent): void => {
-      if (!dragRef.current) return;
-      if (activePointerId !== null) return;
-      if (e.isPrimary === false) return;
-      e.preventDefault();
-      activePointerId = e.pointerId;
-      pointer = { x: e.clientX, y: e.clientY };
-      el.style.cursor = "grabbing";
-      try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      const a = animateRef.current;
-      if (a && (a as { pauseOnInteraction?: boolean }).pauseOnInteraction !== false) {
-        animationPaused = true;
-        animationPausedShared.value = true;
-      }
-      fireStart();
+    const target: PolyCameraControlTarget = {
+      host: el,
+      cameraEl: el,
+      camera: (runtimeCameraRef?.current ?? cameraRef.current) as PolyCameraControlTarget["camera"],
+      applyCamera: () => {
+        applyTransformDirect();
+        store.updateCameraFromRef(cameraRef.current);
+      },
     };
-
-    const onMove = (e: PointerEvent): void => {
-      if (activePointerId === null || e.pointerId !== activePointerId) return;
-      if (!dragRef.current) return;
-      e.preventDefault();
-      const dx = e.clientX - pointer.x;
-      const dy = e.clientY - pointer.y;
-      pointer = { x: e.clientX, y: e.clientY };
-      const handle = cameraRef.current;
-      if (e.shiftKey) {
-        panCamera(dx, dy, handle);
-      } else {
-        orbitCamera(dx, dy, handle, invertRef.current);
-      }
-      applyTransformDirect();
-      store.updateCameraFromRef(handle);
-      fireChange();
-    };
-
-    const onUp = (e: PointerEvent): void => {
-      if (activePointerId !== e.pointerId) return;
-      activePointerId = null;
-      el.style.cursor = dragRef.current ? "grab" : "";
-      try { (e.target as Element).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-      if (animationPaused) {
-        animationPaused = false;
-        animationPausedShared.value = false;
-      }
-      fireEnd();
-    };
-
-    const onContextMenu = (e: Event): void => { e.preventDefault(); };
-
-    const onMouseDown = (e: MouseEvent): void => {
-      if (e.button !== 2) return;
-      rightDragActive = true;
-      rightPointer = { x: e.clientX, y: e.clientY };
-    };
-    const onMouseMove = (e: MouseEvent): void => {
-      if (!rightDragActive || !dragRef.current) return;
-      const dx = e.clientX - rightPointer.x;
-      const dy = e.clientY - rightPointer.y;
-      rightPointer = { x: e.clientX, y: e.clientY };
-      const handle = cameraRef.current;
-      panCamera(dx, dy, handle);
-      applyTransformDirect();
-      store.updateCameraFromRef(handle);
-      fireChange();
-    };
-    const onMouseUp = (e: MouseEvent): void => {
-      if (e.button !== 2) return;
-      if (rightDragActive) { rightDragActive = false; fireEnd(); }
-    };
-
-    el.style.cursor = "grab";
-    el.style.touchAction = "none";
-    el.style.userSelect = "none";
-    el.addEventListener("pointerdown", onDown);
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onUp);
-    el.addEventListener("contextmenu", onContextMenu);
-    el.addEventListener("mousedown", onMouseDown);
-    el.addEventListener("mousemove", onMouseMove);
-    el.addEventListener("mouseup", onMouseUp);
-
+    const controls = createPolyOrbitControls(target, {
+      drag,
+      wheel,
+      dolly,
+      invert,
+      minZoom,
+      maxZoom,
+      minDistance,
+      maxDistance,
+      animate,
+    });
+    controls.addEventListener("change", (ev) => onChangeRef.current?.(ev.camera));
+    controls.addEventListener("start", (ev) => onStartRef.current?.(ev.camera));
+    controls.addEventListener("end", (ev) => onEndRef.current?.(ev.camera));
+    controlsRef.current = controls;
     return () => {
-      el.removeEventListener("pointerdown", onDown);
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onUp);
-      el.removeEventListener("contextmenu", onContextMenu);
-      el.removeEventListener("mousedown", onMouseDown);
-      el.removeEventListener("mousemove", onMouseMove);
-      el.removeEventListener("mouseup", onMouseUp);
-      el.style.cursor = "";
-      el.style.touchAction = "";
-      el.style.userSelect = "";
+      controlsRef.current = null;
+      controls.destroy();
     };
-  }, [drag, applyTransformDirect, cameraElRef, cameraRef, store]);
-
-  // ── Wheel zoom / dolly ─────────────────────────────────────────────────
-  useEffect(
-    () => makeWheelEffect({ wheel, dollyRef, wheelRef, zoomMinRef, zoomMaxRef, distanceMinRef, distanceMaxRef, cameraElRef, cameraRef, applyTransformDirect, store, fireStart, fireChange, fireEnd }),
+    // Lifecycle bound to camera context; option updates flow through controls.update().
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [wheel, applyTransformDirect, cameraElRef, cameraRef, store]
-  );
+  }, [cameraElRef, cameraRef, runtimeCameraRef, applyTransformDirect, store]);
 
-  // ── Animate (autorotate) ────────────────────────────────────────────────
-  useEffect(
-    () => makeAnimateEffect({ animateOn: !!animate, animateRef, animationPausedShared, applyTransformDirect, cameraRef, store, fireChange }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [!!animate, animationPausedShared, applyTransformDirect, cameraRef, store]
-  );
+  useEffect(() => {
+    controlsRef.current?.update({
+      drag,
+      wheel,
+      dolly,
+      invert,
+      minZoom,
+      maxZoom,
+      minDistance,
+      maxDistance,
+      animate,
+    });
+  }, [drag, wheel, dolly, invert, minZoom, maxZoom, minDistance, maxDistance, animate]);
 
   return null;
 }

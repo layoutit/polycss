@@ -75,13 +75,15 @@ export const PolyThreePerspectiveCamera = defineComponent({
     const {
       store,
       cameraRef,
+      runtimeCameraRef,
+      runtimeSceneRef,
       sceneElRef,
       cameraElRef,
       autoCenterOffset,
       applyTransformDirect,
     } = usePolyCamera(cameraOptions);
 
-    provide(PolyCameraContextKey, { store, cameraRef, sceneElRef, cameraElRef, autoCenterOffset, applyTransformDirect });
+    provide(PolyCameraContextKey, { store, cameraRef, runtimeCameraRef, runtimeSceneRef, sceneElRef, cameraElRef, autoCenterOffset, applyTransformDirect });
 
     watch(cameraElRef, (el, _prev, onCleanup) => {
       if (props.viewportHeight !== undefined || !el) return;

@@ -15,6 +15,7 @@ import {
 } from "vue";
 import type { CameraHandle } from "@layoutit/polycss-core";
 import { PolyCamera } from "../camera/PolyCamera";
+import { PolyPerspectiveCamera } from "../camera/PolyPerspectiveCamera";
 import { PolyScene } from "../scene/PolyScene";
 import { PolyCameraContextKey } from "../camera/context";
 import { PolyFirstPersonControls } from "./PolyFirstPersonControls";
@@ -89,10 +90,12 @@ function mount(
     },
   });
 
+  const CameraComp =
+    typeof cameraProps.perspective === "number" ? PolyPerspectiveCamera : PolyCamera;
   const app = createApp({
     setup() {
       return () =>
-        h(PolyCamera, cameraProps, {
+        h(CameraComp, cameraProps, {
           default: () =>
             h(PolyScene, {}, {
               default: () => [

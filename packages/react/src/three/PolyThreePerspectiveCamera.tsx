@@ -81,6 +81,8 @@ function PolyThreePerspectiveCameraInner({
   const {
     store,
     cameraRef,
+    runtimeCameraRef,
+    runtimeSceneRef,
     sceneElRef,
     cameraElRef,
     applyTransformDirect,
@@ -110,8 +112,8 @@ function PolyThreePerspectiveCameraInner({
   }, [cameraElRef, viewportHeight]);
 
   const contextValue = useMemo(
-    () => ({ store, cameraRef, sceneElRef, cameraElRef, applyTransformDirect }),
-    [store, cameraRef, sceneElRef, cameraElRef, applyTransformDirect],
+    () => ({ store, cameraRef, runtimeCameraRef, runtimeSceneRef, sceneElRef, cameraElRef, applyTransformDirect }),
+    [store, cameraRef, runtimeCameraRef, runtimeSceneRef, sceneElRef, cameraElRef, applyTransformDirect],
   );
 
   return (

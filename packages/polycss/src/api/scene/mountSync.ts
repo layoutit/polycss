@@ -14,7 +14,6 @@ import type { RenderedPoly } from "../../render/textureAtlas";
 import { quantizeNormalKey } from "./transforms";
 import {
   clearMountedRendered,
-  clearShadowLeaves,
   firstPreservedChild,
   mountRenderedFragment,
 } from "./mountLifecycle";
@@ -27,7 +26,6 @@ import {
   restoreInlineDynamicNormalVars,
   syncCameraCullSignature,
 } from "./cameraCull";
-import { emitShadowLeaves } from "./shadowOrchestrator";
 import type { SceneContext } from "./sceneContext";
 import type { MeshEntry } from "./internalTypes";
 
@@ -48,7 +46,7 @@ export function syncMountedRendered(ctx: SceneContext, entry: MeshEntry): void {
   // recomputes lambert per polygon every frame. Baked mode bakes lambert
   // into atlas pixels at parse time — no per-frame computation to save.
   const useBuckets =
-    ctx.options.current.textureLighting === "dynamic" && !entry.stableDom;
+    (entry.renderOverrides.textureLighting ?? ctx.options.current.textureLighting) === "dynamic" && !entry.stableDom;
 
   interface BucketGroup {
     vec: Vec3;
@@ -125,7 +123,7 @@ export async function syncMountedRenderedChunked(
 ): Promise<boolean> {
   const doc = ctx.doc;
   const useBuckets =
-    ctx.options.current.textureLighting === "dynamic" && !entry.stableDom;
+    (entry.renderOverrides.textureLighting ?? ctx.options.current.textureLighting) === "dynamic" && !entry.stableDom;
   if (useBuckets) {
     syncMountedRendered(ctx, entry);
     return !shouldCancel();
@@ -178,9 +176,8 @@ export function syncMountedRenderedForCameraChange(
   const nextSignature = cameraCullSignature(ctx, entry);
   if (!force && nextSignature === entry.cameraCullSignature) return;
 
-  const changed = patchMountedRenderedForCamera(ctx, entry, CAMERA_BACKFACE_CULL_EPS);
+  patchMountedRenderedForCamera(ctx, entry, CAMERA_BACKFACE_CULL_EPS);
   entry.cameraCullSignature = nextSignature;
-  if (changed) emitShadowLeaves(ctx, entry);
 }
 
 export function remountEntryIfCullSignatureChanged(
@@ -201,7 +198,5 @@ export function remountEntry(ctx: SceneContext, entry: MeshEntry): void {
     entry.cameraCullSignature = "voxel-direct";
     return;
   }
-  clearShadowLeaves(ctx, entry);
   syncMountedRendered(ctx, entry);
-  emitShadowLeaves(ctx, entry);
 }

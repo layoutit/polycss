@@ -8,6 +8,8 @@ export default createLibraryConfig({
   external: [
     "react",
     "react-dom",
+    "@layoutit/polycss",
+    "@layoutit/polycss/runtime",
     "@layoutit/polycss-core",
     "@layoutit/polycss-core/three",
   ],

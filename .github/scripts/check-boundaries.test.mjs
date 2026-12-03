@@ -168,7 +168,7 @@ test("a forbidden import hidden behind a comment is still a violation", () => {
     withManifests(
       {
         "packages/react/src/sneak.ts":
-          'import { createPolyScene } from /* not a comment escape */ "@layoutit/polycss";\n',
+          'import { PolyScene } from /* not a comment escape */ "@layoutit/polycss-vue";\n',
       },
       {
         react: {
@@ -182,7 +182,7 @@ test("a forbidden import hidden behind a comment is still a violation", () => {
   assert.equal(violations.length, 1);
   assert.match(
     violations[0],
-    /sneak\.ts: disallowed dependency "@layoutit\/polycss"/,
+    /sneak\.ts: disallowed dependency "@layoutit\/polycss-vue"/,
   );
   cleanup(root);
 });
@@ -192,8 +192,8 @@ test("a commented-out forbidden import is not a violation", () => {
     withManifests(
       {
         "packages/react/src/clean.ts":
-          '// import { createPolyScene } from "@layoutit/polycss";\n' +
-          'const doc = `import "@layoutit/polycss";`;\nexport { doc };\n',
+          '// import { PolyScene } from "@layoutit/polycss-vue";\n' +
+          'const doc = `import "@layoutit/polycss-vue";`;\nexport { doc };\n',
       },
       {
         react: {
@@ -210,13 +210,13 @@ test("a commented-out forbidden import is not a violation", () => {
 test("manifest check rejects a forbidden dependency in every shipped field", () => {
   for (const field of MANIFEST_DEPENDENCY_FIELDS) {
     const violations = checkManifestDependencies(
-      { name: "react", [field]: { "@layoutit/polycss": "workspace:^" } },
+      { name: "react", [field]: { "@layoutit/polycss-vue": "workspace:^" } },
       "react",
       PACKAGE_RULES.react,
     );
     assert.equal(violations.length, 1, field);
     assert.match(violations[0], new RegExp(`disallowed ${field} entry`));
-    assert.match(violations[0], /@layoutit\/polycss"/);
+    assert.match(violations[0], /@layoutit\/polycss-vue"/);
   }
 });
 
@@ -224,7 +224,10 @@ test("manifest check accepts allowed dependencies and ignores devDependencies", 
   const violations = checkManifestDependencies(
     {
       name: "react",
-      dependencies: { "@layoutit/polycss-core": "workspace:^" },
+      dependencies: {
+        "@layoutit/polycss-core": "workspace:^",
+        "@layoutit/polycss": "workspace:^",
+      },
       peerDependencies: { react: "^19", "react-dom": "^19" },
       devDependencies: { vitest: "^3", "happy-dom": "^15" },
     },
@@ -234,7 +237,7 @@ test("manifest check accepts allowed dependencies and ignores devDependencies", 
   assert.deepEqual(violations, []);
 });
 
-test("a react package depending on @layoutit/polycss fails end to end", () => {
+test("a react package depending on @layoutit/polycss-vue fails end to end", () => {
   const root = makeRepo(
     withManifests(
       { "packages/react/src/index.ts": "export const a = 1;\n" },
@@ -243,7 +246,7 @@ test("a react package depending on @layoutit/polycss fails end to end", () => {
           name: "@layoutit/polycss-react",
           dependencies: {
             "@layoutit/polycss-core": "workspace:^",
-            "@layoutit/polycss": "workspace:^",
+            "@layoutit/polycss-vue": "workspace:^",
           },
         },
       },
@@ -253,8 +256,41 @@ test("a react package depending on @layoutit/polycss fails end to end", () => {
   assert.equal(violations.length, 1);
   assert.match(
     violations[0],
-    /packages\/react\/package\.json: disallowed dependencies entry "@layoutit\/polycss"/,
+    /packages\/react\/package\.json: disallowed dependencies entry "@layoutit\/polycss-vue"/,
   );
+  cleanup(root);
+});
+
+test("react and vue may depend on @layoutit/polycss/runtime", () => {
+  const root = makeRepo(
+    withManifests(
+      {
+        "packages/react/src/index.ts":
+          'import { createPolyScene } from "@layoutit/polycss/runtime";\nexport { createPolyScene };\n',
+        "packages/vue/src/index.ts":
+          'import { createPolyScene } from "@layoutit/polycss/runtime";\nexport { createPolyScene };\n',
+      },
+      {
+        react: {
+          name: "@layoutit/polycss-react",
+          dependencies: {
+            "@layoutit/polycss-core": "workspace:^",
+            "@layoutit/polycss": "workspace:^",
+          },
+          peerDependencies: { react: "^19", "react-dom": "^19" },
+        },
+        vue: {
+          name: "@layoutit/polycss-vue",
+          dependencies: {
+            "@layoutit/polycss-core": "workspace:^",
+            "@layoutit/polycss": "workspace:^",
+          },
+          peerDependencies: { vue: "^3" },
+        },
+      },
+    ),
+  );
+  assert.deepEqual(runChecks(root), []);
   cleanup(root);
 });
 
@@ -330,7 +366,7 @@ test("a .js deep import outside packages/ is caught", () => {
 });
 
 test("generated and built output is not scanned", () => {
-  const bad = 'import { x } from "@layoutit/polycss";\nx;\n';
+  const bad = 'import { x } from "@layoutit/polycss-vue";\nx;\n';
   const root = makeRepo(
     withManifests({
       "packages/react/dist/index.js": bad,
@@ -381,7 +417,7 @@ test("an npm alias to a forbidden package is caught", () => {
         react: {
           name: "@layoutit/polycss-react",
           // Allowed KEY, forbidden install target.
-          dependencies: { "@layoutit/polycss-core": "npm:@layoutit/polycss@0.2.0" },
+          dependencies: { "@layoutit/polycss-core": "npm:@layoutit/polycss-vue@0.2.0" },
         },
       },
     ),
@@ -390,7 +426,7 @@ test("an npm alias to a forbidden package is caught", () => {
   assert.equal(violations.length, 1);
   assert.match(
     violations[0],
-    /resolves to disallowed package "@layoutit\/polycss" via npm alias/,
+    /resolves to disallowed package "@layoutit\/polycss-vue" via npm alias/,
   );
   cleanup(root);
 });
@@ -403,9 +439,9 @@ test("a link:/file: dependency is validated against the package it points at", (
         {
           react: {
             name: "@layoutit/polycss-react",
-            dependencies: { "@layoutit/polycss-core": `${protocol}:../polycss` },
+            dependencies: { "@layoutit/polycss-core": `${protocol}:../vue` },
           },
-          polycss: { name: "@layoutit/polycss" },
+          vue: { name: "@layoutit/polycss-vue" },
         },
       ),
     );
@@ -414,7 +450,7 @@ test("a link:/file: dependency is validated against the package it points at", (
     assert.match(
       violations[0],
       new RegExp(
-        `resolves to disallowed package "@layoutit/polycss" via ${protocol}: target`,
+        `resolves to disallowed package "@layoutit/polycss-vue" via ${protocol}: target`,
       ),
     );
     cleanup(root);
@@ -474,9 +510,9 @@ test("a workspace: relative path resolves to the package it points at", () => {
           name: "@layoutit/polycss-react",
           // Allowed KEY, forbidden install target, and no `@range` anywhere
           // for the alias parser to notice.
-          dependencies: { "@layoutit/polycss-core": "workspace:../polycss" },
+          dependencies: { "@layoutit/polycss-core": "workspace:../vue" },
         },
-        polycss: { name: "@layoutit/polycss" },
+        vue: { name: "@layoutit/polycss-vue" },
       },
     ),
   );
@@ -484,13 +520,13 @@ test("a workspace: relative path resolves to the package it points at", () => {
   assert.equal(violations.length, 1);
   assert.match(
     violations[0],
-    /resolves to disallowed package "@layoutit\/polycss" via workspace path target/,
+    /resolves to disallowed package "@layoutit\/polycss-vue" via workspace path target/,
   );
   cleanup(root);
 });
 
 test("an un-versioned workspace alias is resolved, not treated as a range", () => {
-  for (const spec of ["workspace:@layoutit/polycss", "workspace:@layoutit/polycss@*"]) {
+  for (const spec of ["workspace:@layoutit/polycss-react", "workspace:@layoutit/polycss-react@*"]) {
     const root = makeRepo(
       withManifests(
         {},
@@ -506,7 +542,7 @@ test("an un-versioned workspace alias is resolved, not treated as a range", () =
     assert.equal(violations.length, 1, spec);
     assert.match(
       violations[0],
-      /resolves to disallowed package "@layoutit\/polycss" via workspace alias/,
+      /resolves to disallowed package "@layoutit\/polycss-react" via workspace alias/,
       spec,
     );
     cleanup(root);
@@ -586,4 +622,29 @@ test("plain ranges, dist-tags and workspace ranges keep the declared key", () =>
     assert.equal(resolved.name, "@layoutit/polycss-core", spec);
     assert.equal(resolved.unresolved, undefined, spec);
   }
+});
+
+test("react and vue may only import @layoutit/polycss/runtime from @layoutit/polycss", () => {
+  const okRoot = makeRepo(
+    withManifests({
+      "packages/react/src/ok.ts": 'import { createPolyScene } from "@layoutit/polycss/runtime";\ncreatePolyScene;\n',
+      "packages/vue/src/ok.ts": 'import { createPolyScene } from "@layoutit/polycss/runtime";\ncreatePolyScene;\n',
+    }),
+  );
+  assert.deepEqual(runChecks(okRoot), []);
+  cleanup(okRoot);
+
+  const badRoot = makeRepo(
+    withManifests({
+      "packages/react/src/badRoot.ts": 'import { createPolyScene } from "@layoutit/polycss";\ncreatePolyScene;\n',
+      "packages/react/src/badEl.ts": 'import "@layoutit/polycss/elements";\n',
+      "packages/vue/src/badThree.ts": 'import { mountPolyThreeScene } from "@layoutit/polycss/three";\nmountPolyThreeScene;\n',
+    }),
+  );
+  const violations = runChecks(badRoot).sort();
+  assert.equal(violations.length, 3);
+  assert.match(violations[0], /badEl\.ts: disallowed subpath "@layoutit\/polycss\/elements"/);
+  assert.match(violations[1], /badRoot\.ts: disallowed subpath "@layoutit\/polycss"/);
+  assert.match(violations[2], /badThree\.ts: disallowed subpath "@layoutit\/polycss\/three"/);
+  cleanup(badRoot);
 });

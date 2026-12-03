@@ -10,7 +10,7 @@
  * semantics use `createPolyMapControls`.
  */
 
-import type { PolySceneHandle } from "./createPolyScene";
+import type { PolyCameraControlTarget } from "./scene/types";
 import {
   BASE_TILE,
   FIRST_PERSON_DEFAULTS,
@@ -81,7 +81,7 @@ export interface PolyFirstPersonControlsHandle {
 }
 
 export function createPolyFirstPersonControls(
-  scene: PolySceneHandle,
+  scene: PolyCameraControlTarget,
   options: PolyFirstPersonControlsOptions = {},
 ): PolyFirstPersonControlsHandle {
   let opts: PolyFirstPersonResolvedOptions = resolveFirstPersonOptions(FIRST_PERSON_DEFAULTS, options);
@@ -99,6 +99,7 @@ export function createPolyFirstPersonControls(
   const keysHeld = new Set<string>();
   let pointerLocked = false;
   let stopped = false;
+  let cursorApplied = false;
 
   // Vertical state (separate from origin.z so we can stack crouch + jump).
   // verticalVel is non-zero only mid-air; jumpOffset accumulates from gravity.
@@ -317,6 +318,16 @@ export function createPolyFirstPersonControls(
     fpvHost.style.removeProperty("--polycss-fpv-perspective");
   }
 
+  function syncCursor(): void {
+    if (!stopped && opts.lookEnabled) {
+      host.style.cursor = "crosshair";
+      cursorApplied = true;
+    } else if (cursorApplied) {
+      host.style.cursor = "";
+      cursorApplied = false;
+    }
+  }
+
   function attach(): void {
     host.addEventListener("click", onHostClick);
     doc.addEventListener("pointerlockchange", onPointerLockChange);
@@ -324,7 +335,7 @@ export function createPolyFirstPersonControls(
     win.addEventListener("keydown", onKeyDown);
     win.addEventListener("keyup", onKeyUp);
     win.addEventListener("blur", onBlur);
-    host.style.cursor = opts.lookEnabled ? "crosshair" : "";
+    syncCursor();
     applyFpvHostPerspective();
   }
 
@@ -335,7 +346,10 @@ export function createPolyFirstPersonControls(
     win.removeEventListener("keydown", onKeyDown);
     win.removeEventListener("keyup", onKeyUp);
     win.removeEventListener("blur", onBlur);
-    host.style.cursor = "";
+    if (cursorApplied) {
+      host.style.cursor = "";
+      cursorApplied = false;
+    }
     keysHeld.clear();
     if (pointerLocked) {
       try { doc.exitPointerLock(); } catch { /* ignore */ }
@@ -351,7 +365,7 @@ export function createPolyFirstPersonControls(
     const prevHeight = opts.eyeHeight;
     const prevGround = opts.groundZ;
     opts = resolveFirstPersonOptions(opts, partial);
-    if (!stopped) host.style.cursor = opts.lookEnabled ? "crosshair" : "";
+    syncCursor();
     if (opts.eyeHeight !== prevHeight || opts.groundZ !== prevGround) {
       // Re-snap the camera's vertical position when the floor or standing
       // height changes (e.g. slider drag). Horizontal position is preserved.

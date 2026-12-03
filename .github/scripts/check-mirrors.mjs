@@ -1,10 +1,8 @@
 /**
- * Enforces the three-way renderer copy discipline from AGENTS.md
- * ("Renderer-owned browser glue"): the canvas atlas pipeline, feature
- * detection, voxel renderer, base styles, and a few pure helpers exist as
- * independent copies in packages/polycss, packages/react, and packages/vue.
- * A fix in one copy MUST land in the others — historically that rule lived
- * only in a PR checklist, and it failed silently (unmirrored fixes shipped).
+ * Enforces the React↔Vue mirror discipline from AGENTS.md:
+ * `@layoutit/polycss/runtime` owns the single DOM renderer, while React and Vue
+ * stay thin, semantically mirrored Adopt-DOM bindings over it. A public API or
+ * adapter change in one binding MUST land in the other.
  *
  * Two enforcement modes (no static hash lock):
  *
@@ -56,45 +54,17 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Files that must be byte-identical. First entry is the reference copy. */
 export const IDENTICAL_GROUPS = [
   {
-    name: "voxel-renderer (react↔vue)",
+    name: "base-styles re-export (react↔vue)",
     files: [
-      "packages/react/src/scene/voxelRenderer.ts",
-      "packages/vue/src/scene/voxelRenderer.ts",
+      "packages/react/src/styles/styles.ts",
+      "packages/vue/src/styles/styles.ts",
     ],
   },
   {
-    name: "atlas buildAtlasPages (react↔vue)",
+    name: "renderStats re-export (react↔vue)",
     files: [
-      "packages/react/src/scene/atlas/buildAtlasPages.ts",
-      "packages/vue/src/scene/atlas/buildAtlasPages.ts",
-    ],
-  },
-  {
-    name: "atlas detection (react↔vue)",
-    files: [
-      "packages/react/src/scene/atlas/detection.ts",
-      "packages/vue/src/scene/atlas/detection.ts",
-    ],
-  },
-  {
-    name: "atlas filterPlans (react↔vue)",
-    files: [
-      "packages/react/src/scene/atlas/filterPlans.ts",
-      "packages/vue/src/scene/atlas/filterPlans.ts",
-    ],
-  },
-  {
-    name: "atlas packing (react↔vue)",
-    files: [
-      "packages/react/src/scene/atlas/packing.ts",
-      "packages/vue/src/scene/atlas/packing.ts",
-    ],
-  },
-  {
-    name: "atlas paintDefaults (react↔vue)",
-    files: [
-      "packages/react/src/scene/atlas/paintDefaults.ts",
-      "packages/vue/src/scene/atlas/paintDefaults.ts",
+      "packages/react/src/renderStats.ts",
+      "packages/vue/src/renderStats.ts",
     ],
   },
   {
@@ -150,225 +120,10 @@ export const IDENTICAL_GROUPS = [
  */
 export const SYNC_SETS = [
   {
-    name: "atlas-pipeline",
-    // react↔vue only: the vanilla lane splits this work into different files
-    // (plan.ts, strategy.ts, renderPolygons.ts), so its same-named members are
-    // not per-file counterparts. See derivePairs. The vanilla↔framework
-    // correspondence is declared explicitly in `crossLaneGroups` below.
-    pairLanes: ["react", "vue"],
-    /**
-     * The explicit vanilla↔framework mapping. Same-name pairing cannot express
-     * this lane: the vanilla copy splits and merges the work differently, and
-     * two of the shared basenames are FALSE friends. Each group was derived by
-     * reading the files; the evidence is on each entry.
-     */
-    crossLaneGroups: [
-      {
-        name: "rasterisation",
-        // Same 15 exports in the same order (TEXTURE_IMAGE_CACHE …
-        // buildAtlasPages); the framework header names rasterise.ts as source.
-        files: [
-          "packages/polycss/src/render/atlas/rasterise.ts",
-          "packages/react/src/scene/atlas/buildAtlasPages.ts",
-          "packages/vue/src/scene/atlas/buildAtlasPages.ts",
-        ],
-      },
-      {
-        name: "capability-detection-and-plan-filtering",
-        // detection.ts is a verbatim copy of strategy.ts's capability half
-        // (isBorderShapeSupported, resolveSolidTrianglePrimitive,
-        // projectiveQuadSupported …); filterPlans.ts is strategy.ts's
-        // filterAtlasPlans split into its own file, same 7-arg signature.
-        files: [
-          "packages/polycss/src/render/atlas/strategy.ts",
-          "packages/react/src/scene/atlas/detection.ts",
-          "packages/react/src/scene/atlas/filterPlans.ts",
-          "packages/vue/src/scene/atlas/detection.ts",
-          "packages/vue/src/scene/atlas/filterPlans.ts",
-        ],
-      },
-      {
-        name: "packing",
-        // Genuine same-name counterparts: identical isMobileDocument and
-        // packTextureAtlasPlansWithScale wrappers over the core packer.
-        files: [
-          "packages/polycss/src/render/atlas/packing.ts",
-          "packages/react/src/scene/atlas/packing.ts",
-          "packages/vue/src/scene/atlas/packing.ts",
-        ],
-      },
-      {
-        name: "leaf-emission-and-solid-paint",
-        // 1:many. vanilla emit.ts owns every create*Element; the framework
-        // splits them per component (createAtlasElement ↔ TextureAtlasPoly,
-        // createProjectiveSolidElement ↔ TextureProjectiveSolidPoly,
-        // createSolidElement + createBorderShapeSolidElement ↔ the one
-        // TextureBorderShapePoly that branches fullRect → <b> else <i>).
-        // vanilla paintDefaults.ts is the paint half: cornerShapeSolid's
-        // formatPaintCss is a transcription of formatInitialSolidPaintStyle,
-        // and borderShape/projectiveSolid inline the same --pn*/--ps* logic.
-        files: [
-          "packages/polycss/src/render/atlas/emit.ts",
-          "packages/polycss/src/render/atlas/paintDefaults.ts",
-          "packages/react/src/scene/atlas/atlasPoly.tsx",
-          "packages/react/src/scene/atlas/borderShape.tsx",
-          "packages/react/src/scene/atlas/cornerShapeSolid.tsx",
-          "packages/react/src/scene/atlas/projectiveSolid.tsx",
-          "packages/vue/src/scene/atlas/atlasPoly.ts",
-          "packages/vue/src/scene/atlas/borderShape.ts",
-          "packages/vue/src/scene/atlas/cornerShapeSolid.ts",
-          "packages/vue/src/scene/atlas/projectiveSolid.ts",
-        ],
-      },
-      {
-        name: "solid-triangle-leaf",
-        // many:many, and deliberately NOT split finer. The plan/style/DOM cut
-        // falls in a different place per lane: vanilla keeps triangle ELEMENT
-        // creation (createSolidTriangleElement) in stableTriangle.ts while the
-        // framework puts it in triangle.tsx, and vanilla's
-        // SOLID_TRIANGLE_BORDER_WIDTH ("0 48px 96px 48px") lives in
-        // stableTriangle.ts against the framework's solidTriangleStyle.ts.
-        // Vanilla's solidTrianglePlan.ts delegates formatting directly to
-        // packages/core/src/atlas/solidTrianglePlan.ts.
-        coreDelegations: {
-          polycss: ["packages/core/src/atlas/solidTrianglePlan.ts"],
-        },
-        files: [
-          "packages/polycss/src/render/atlas/solidTrianglePlan.ts",
-          "packages/polycss/src/render/atlas/stableTriangle.ts",
-          "packages/react/src/scene/atlas/solidTriangleStyle.ts",
-          "packages/react/src/scene/atlas/stableTriangleDom.ts",
-          "packages/react/src/scene/atlas/triangle.tsx",
-          "packages/vue/src/scene/atlas/solidTriangleStyle.ts",
-          "packages/vue/src/scene/atlas/stableTriangleDom.ts",
-          "packages/vue/src/scene/atlas/triangle.ts",
-        ],
-      },
-      {
-        name: "plan-construction-and-orchestration",
-        // many:many, and the merge is load-bearing rather than lazy. Both
-        // sides run plans → filterAtlasPlans → packTextureAtlasPlansWithScale
-        // → buildAtlasPages and own the blob-URL lifecycle, but the
-        // projective-quad guard defaults sit on DIFFERENT sides of each lane's
-        // file split: vanilla resolves them in `renderPolygons.ts`
-        // (projectiveQuadGuardDefaults) through the thin `plan.ts` wrapper,
-        // while the framework inlines the identical resolution into
-        // `paintDefaults.ts`'s computeTextureAtlasPlan ("Mirrors vanilla's
-        // resolveProjectiveQuadGuards wrapper"). Splitting plan construction
-        // out would fail correctly-mirrored guard work, as the seam-bleed
-        // change on this branch demonstrates.
-        //
-        // FALSE FRIEND, worth naming: the framework `paintDefaults.ts` mirrors
-        // vanilla `plan.ts`/`renderPolygons.ts`, NOT vanilla `paintDefaults.ts`
-        // (which is inline-style paint — see leaf-emission-and-solid-paint).
-        //
-        // Partial by construction: the framework's leaf DISPATCH half lives in
-        // PolyMesh.tsx, outside this set's roots, so a dispatch-only change is
-        // not covered here.
-        files: [
-          "packages/polycss/src/render/atlas/plan.ts",
-          "packages/polycss/src/render/atlas/renderPolygons.ts",
-          "packages/react/src/scene/atlas/paintDefaults.ts",
-          "packages/react/src/scene/atlas/useTextureAtlas.ts",
-          "packages/vue/src/scene/atlas/paintDefaults.ts",
-          "packages/vue/src/scene/atlas/useTextureAtlas.ts",
-        ],
-      },
-      {
-        name: "barrel",
-        // All three re-export the same core types plus their own surface.
-        files: [
-          "packages/polycss/src/render/atlas/index.ts",
-          "packages/react/src/scene/atlas/index.tsx",
-          "packages/vue/src/scene/atlas/index.ts",
-        ],
-      },
-    ],
-    unmirrored: {
-      "packages/polycss/src/render/atlas/types.ts":
-        "the imperative render contract (RenderTextureAtlasOptions, " +
-        "SolidTriangleElement, RenderedPoly). React/Vue have no imperative " +
-        "render call: they take option types from core and declare props " +
-        "inline, so no framework file is a translation of this one.",
-    },
-    laneRoots: [
-      "packages/polycss/src/render/atlas",
-      "packages/react/src/scene/atlas",
-      "packages/vue/src/scene/atlas",
-    ],
-    hint:
-      "The canvas atlas pipeline is copied per renderer (AGENTS.md). A change " +
-      "to any of these files must be mirrored into the other two renderers.",
-    files: [
-      "packages/polycss/src/render/atlas/emit.ts",
-      "packages/polycss/src/render/atlas/index.ts",
-      "packages/polycss/src/render/atlas/packing.ts",
-      "packages/polycss/src/render/atlas/paintDefaults.ts",
-      "packages/polycss/src/render/atlas/plan.ts",
-      "packages/polycss/src/render/atlas/rasterise.ts",
-      "packages/polycss/src/render/atlas/renderPolygons.ts",
-      "packages/polycss/src/render/atlas/solidTrianglePlan.ts",
-      "packages/polycss/src/render/atlas/stableTriangle.ts",
-      "packages/polycss/src/render/atlas/strategy.ts",
-      "packages/react/src/scene/atlas/atlasPoly.tsx",
-      "packages/react/src/scene/atlas/borderShape.tsx",
-      "packages/react/src/scene/atlas/buildAtlasPages.ts",
-      "packages/react/src/scene/atlas/cornerShapeSolid.tsx",
-      "packages/react/src/scene/atlas/detection.ts",
-      "packages/react/src/scene/atlas/filterPlans.ts",
-      "packages/react/src/scene/atlas/index.tsx",
-      "packages/react/src/scene/atlas/packing.ts",
-      "packages/react/src/scene/atlas/paintDefaults.ts",
-      "packages/react/src/scene/atlas/projectiveSolid.tsx",
-      "packages/react/src/scene/atlas/solidTriangleStyle.ts",
-      "packages/react/src/scene/atlas/stableTriangleDom.ts",
-      "packages/react/src/scene/atlas/triangle.tsx",
-      "packages/react/src/scene/atlas/useTextureAtlas.ts",
-      "packages/vue/src/scene/atlas/atlasPoly.ts",
-      "packages/vue/src/scene/atlas/borderShape.ts",
-      "packages/vue/src/scene/atlas/buildAtlasPages.ts",
-      "packages/vue/src/scene/atlas/cornerShapeSolid.ts",
-      "packages/vue/src/scene/atlas/detection.ts",
-      "packages/vue/src/scene/atlas/filterPlans.ts",
-      "packages/vue/src/scene/atlas/index.ts",
-      "packages/vue/src/scene/atlas/packing.ts",
-      "packages/vue/src/scene/atlas/paintDefaults.ts",
-      "packages/vue/src/scene/atlas/projectiveSolid.ts",
-      "packages/vue/src/scene/atlas/solidTriangleStyle.ts",
-      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
-      "packages/vue/src/scene/atlas/triangle.ts",
-      "packages/vue/src/scene/atlas/useTextureAtlas.ts",
-    ],
-  },
-  {
-    name: "voxel-renderer",
-    // One file per renderer, same name, genuine per-file copies.
-    pairLanes: ["polycss", "react", "vue"],
-    // The voxel renderer shares its directory with unrelated modules, so the
-    // roots are filtered to the `voxel*` basenames the set owns.
-    laneRoots: [
-      "packages/polycss/src/render",
-      "packages/react/src/scene",
-      "packages/vue/src/scene",
-    ],
-    rootMatch: /^voxel/,
-    hint:
-      "The direct voxel renderer is copied per renderer (AGENTS.md). A change " +
-      "to one copy must land in the other two in the same PR.",
-    files: [
-      "packages/polycss/src/render/voxelRenderer.ts",
-      "packages/react/src/scene/voxelRenderer.ts",
-      "packages/vue/src/scene/voxelRenderer.ts",
-    ],
-  },
-  // Deliberately two lanes only. The vanilla counterparts in
-  // packages/polycss/src/api/scene/* are not per-file copies of these
-  // composables — they are an imperative orchestration split (mountSync,
-  // shadowOrchestrator, shadowCache) with no 1:1 mapping to a hook. Listing
-  // them as a third lane would fire on every vanilla-only refactor.
-  {
     name: "mesh-modules",
-    // Exact 1:1 hook↔composable counterparts, differing only in extension.
+    // Exact 1:1 hook↔composable counterparts under scene/mesh/. Rendering,
+    // atlas, shadows, lighting, and voxel fast paths now live once in
+    // `@layoutit/polycss/runtime`.
     pairLanes: ["react", "vue"],
     laneRoots: [
       "packages/react/src/scene/mesh",
@@ -376,62 +131,38 @@ export const SYNC_SETS = [
     ],
     hint:
       "The React hooks and Vue composables under scene/mesh/ are mirrored " +
-      "pairs (AGENTS.md → Cross-package discipline). They hold the shadow " +
-      "caches, receiver/caster registration, the followAnimation throttle, " +
-      "atlas and stable-DOM state — a fix in one lane must land in the other.",
+      "pairs (AGENTS.md → Cross-package discipline).",
     files: [
-      "packages/react/src/scene/mesh/useGroundShadow.tsx",
-      "packages/react/src/scene/mesh/useMeshAtlas.ts",
       "packages/react/src/scene/mesh/useMeshEvents.ts",
       "packages/react/src/scene/mesh/useMeshGeometry.ts",
-      "packages/react/src/scene/mesh/useMeshLighting.ts",
-      "packages/react/src/scene/mesh/useReceiverShadows.tsx",
-      "packages/react/src/scene/mesh/useStableDom.ts",
-      "packages/react/src/scene/mesh/useVoxelFastPath.ts",
-      "packages/vue/src/scene/mesh/useGroundShadow.ts",
-      "packages/vue/src/scene/mesh/useMeshAtlas.ts",
       "packages/vue/src/scene/mesh/useMeshEvents.ts",
       "packages/vue/src/scene/mesh/useMeshGeometry.ts",
-      "packages/vue/src/scene/mesh/useMeshLighting.ts",
-      "packages/vue/src/scene/mesh/useReceiverShadows.ts",
-      "packages/vue/src/scene/mesh/useStableDom.ts",
-      "packages/vue/src/scene/mesh/useVoxelFastPath.ts",
     ],
   },
   {
     name: "base-styles",
-    // One styles.ts per renderer, same name, genuine per-file copies.
-    pairLanes: ["polycss", "react", "vue"],
+    // React and Vue re-export base styles from `@layoutit/polycss/runtime`.
+    pairLanes: ["react", "vue"],
     laneRoots: [
-      "packages/polycss/src/styles",
       "packages/react/src/styles",
       "packages/vue/src/styles",
     ],
     hint:
-      "The injected .polycss-scene/.polycss-camera base styles exist per " +
-      "renderer. CSS rules must cover every emitted tag for both lighting " +
-      "modes in all three copies (AGENTS.md checklist).",
+      "React and Vue style barrels re-export `@layoutit/polycss/runtime` " +
+      "and must stay mirrored.",
     files: [
-      "packages/polycss/src/styles/styles.ts",
+      "packages/react/src/styles/index.ts",
       "packages/react/src/styles/styles.ts",
+      "packages/vue/src/styles/index.ts",
       "packages/vue/src/styles/styles.ts",
     ],
-    unmirrored: {
-      "packages/react/src/styles/index.ts":
-        "Framework-local barrel. The vanilla lane has no styles/ barrel — it " +
-        "re-exports styles.ts from its own api surface — so there is no third " +
-        "counterpart to pair this against.",
-      "packages/vue/src/styles/index.ts":
-        "Framework-local barrel; same reason as the React one.",
-    },
   },
   {
     name: "scene-components",
-    // Top-level React↔Vue scene components and hooks/composables. Subdirectories
-    // (`atlas/`, `mesh/`) and `voxelRenderer.ts` are owned by dedicated sets.
+    // Top-level React↔Vue scene components and hooks/composables. `mesh/` is
+    // owned by the dedicated `mesh-modules` set.
     pairLanes: ["react", "vue"],
     shallow: true,
-    rootMatch: /^(?!voxel)/,
     laneRoots: [
       "packages/react/src/scene",
       "packages/vue/src/scene",
@@ -533,7 +264,6 @@ export const SYNC_SETS = [
         files: [
           "packages/react/src/controls/PolyOrbitControls.tsx",
           "packages/react/src/controls/PolyMapControls.tsx",
-          "packages/react/src/controls/controlsEffects.ts",
           "packages/react/src/controls/sharedControls.ts",
           "packages/vue/src/controls/PolyOrbitControls.ts",
           "packages/vue/src/controls/PolyMapControls.ts",
@@ -566,7 +296,6 @@ export const SYNC_SETS = [
       "packages/react/src/controls/PolyMapControls.tsx",
       "packages/react/src/controls/PolyOrbitControls.tsx",
       "packages/react/src/controls/TransformControls.tsx",
-      "packages/react/src/controls/controlsEffects.ts",
       "packages/react/src/controls/index.ts",
       "packages/react/src/controls/sharedControls.ts",
       "packages/vue/src/controls/PolyFirstPersonControls.ts",

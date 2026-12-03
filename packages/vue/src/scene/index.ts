@@ -1,5 +1,6 @@
 export { PolyScene } from "./PolyScene";
 export type { PolySceneProps } from "./PolyScene";
+export type { PolyRenderStrategy, PolyRenderStrategiesOption } from "@layoutit/polycss-core";
 export { PolyMesh } from "./PolyMesh";
 export type { PolyMeshProps } from "./PolyMesh";
 export { PolyIframe } from "./PolyIframe";

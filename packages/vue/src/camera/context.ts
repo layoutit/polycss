@@ -1,10 +1,19 @@
-import type { InjectionKey, Ref } from "vue";
+import type { InjectionKey, Ref, ShallowRef } from "vue";
 import type { CameraHandle, Vec3 } from "@layoutit/polycss-core";
+import type {
+  PolyOrthographicCameraHandle,
+  PolyPerspectiveCameraHandle,
+  PolySceneHandle,
+} from "@layoutit/polycss/runtime";
 import type { SceneStore } from "../store";
 
 export interface PolyCameraContextValue {
   store: SceneStore;
   cameraRef: Ref<CameraHandle>;
+  runtimeCameraRef?: ShallowRef<
+    PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle
+  >;
+  runtimeSceneRef?: ShallowRef<PolySceneHandle | null>;
   sceneElRef: Ref<HTMLElement | null>;
   /**
    * Camera root element ref. Exposed so layered components like
@@ -13,16 +22,12 @@ export interface PolyCameraContextValue {
   cameraElRef: Ref<HTMLElement | null>;
   /**
    * Bbox-center of all centerable meshes in world coords, written by
-   * <PolyScene> when `autoCenter` is enabled. `applyTransformDirect`
-   * folds this into the innermost translate3d alongside `target` so the
-   * camera orbits the model's visible center without adding a DOM wrapper.
-   * Kept separate from `target` so user pan survives mesh add/remove.
+   * <PolyScene> when `autoCenter` is enabled.
    */
   autoCenterOffset: Ref<Vec3>;
   /**
    * Apply the current camera state (from cameraRef.value.state) directly
-   * to sceneEl.style.transform. Layered components call this after
-   * mutating cameraRef.value to make the DOM reflect the new state.
+   * to sceneEl.style.transform.
    */
   applyTransformDirect: () => void;
 }

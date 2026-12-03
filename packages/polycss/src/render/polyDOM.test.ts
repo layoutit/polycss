@@ -1,11 +1,31 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { renderPoly } from "./polyDOM";
 import {
   renderPolygonsWithTextureAtlas,
   renderPolygonsWithTextureAtlasAsync,
   updatePolygonsWithStableTopology,
+  type RenderedPoly,
+  type RenderTextureAtlasOptions,
 } from "./textureAtlas";
 import type { Polygon } from "@layoutit/polycss-core";
+
+function renderPoly(
+  polygon: Polygon,
+  options: RenderTextureAtlasOptions = {},
+): RenderedPoly | null {
+  const result = renderPolygonsWithTextureAtlas([polygon], options);
+  const rendered = result.rendered[0];
+  if (!rendered) {
+    result.dispose();
+    return null;
+  }
+  return {
+    polygonIndex: 0,
+    element: rendered.element,
+    dispose() {
+      try { rendered.dispose(); } finally { result.dispose(); }
+    },
+  };
+}
 
 const ATLAS_CANONICAL_SIZE_EXPLICIT = 64;
 const ATLAS_CANONICAL_SIZE_AUTO_DESKTOP = 128;

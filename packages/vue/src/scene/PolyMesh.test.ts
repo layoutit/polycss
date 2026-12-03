@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { createApp, h, nextTick } from "vue";
+import { createApp, h, nextTick, ref } from "vue";
 import type { VNode } from "vue";
 import { PolyCamera } from "../camera/PolyCamera";
 import { PolyScene } from "./PolyScene";
@@ -503,6 +503,37 @@ describe("PolyMesh (Vue) — direct voxel fast path", () => {
 
     expect(container.querySelector(".polycss-mesh > .polycss-voxel-face")).toBeNull();
     expect(container.querySelector(".polycss-mesh > b,.polycss-mesh > i,.polycss-mesh > s,.polycss-mesh > u")).not.toBeNull();
+  });
+
+  it("preserves polycss-voxel-mesh when class changes on an adopted direct-voxel wrapper", async () => {
+    mockFetchVox();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const cls = ref("idle");
+    const app = createApp({
+      render: () =>
+        h(PolyCamera, null, () =>
+          h(PolyScene, null, () =>
+            h(PolyMesh, { src: "https://example.com/model.vox", class: cls.value }),
+          ),
+        ),
+    });
+    app.mount(container);
+
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await nextTick();
+
+    const mesh = container.querySelector(".polycss-mesh") as HTMLElement | null;
+    expect(mesh?.classList.contains("polycss-voxel-mesh")).toBe(true);
+    expect(mesh?.classList.contains("idle")).toBe(true);
+
+    cls.value = "selected";
+    await nextTick();
+    expect(mesh?.classList.contains("polycss-voxel-mesh")).toBe(true);
+    expect(mesh?.classList.contains("selected")).toBe(true);
+
+    app.unmount();
   });
 });
 

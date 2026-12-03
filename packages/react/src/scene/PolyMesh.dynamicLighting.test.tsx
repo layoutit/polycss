@@ -139,9 +139,9 @@ describe("PolyMesh — dynamic lighting override", () => {
 
   it("emits correct values for a Z-axis rotation", () => {
     // directionalLight [0, 1, 0], mesh rotateZ(90deg).
-    // inverseRotateVec3([0,1,0], [0,0,90]) = rotateZ(-90) of [0,1,0]
-    // rotateZ(-90): x'=x*0 - y*(-1)=1, y'=x*(-1)+y*0=0  → [1, 0, 0]
-    // after normalization: lx=1.0000, ly=0.0000, lz=0.0000
+    // inverseRotateVec3([0,1,0], [0,0,90]) = [1, 0, 0] in user world frame.
+    // worldDirectionToCss swaps X↔Y → CSS-frame [0, 1, 0] so the dot product
+    // matches CSS-frame leaf normals (--pnx/--pny/--pnz).
     const container = renderScene(
       {
         textureLighting: "dynamic",
@@ -159,8 +159,8 @@ describe("PolyMesh — dynamic lighting override", () => {
     const lz = mesh.style.getPropertyValue("--plz");
 
     // H10: --plx/y/z quantized to 0.01 (toFixed(2))
-    expect(lx).toBe("1.00");
-    expect(ly).toBe("0.00");
+    expect(lx).toBe("0.00");
+    expect(ly).toBe("1.00");
     expect(lz).toBe("0.00");
   });
 

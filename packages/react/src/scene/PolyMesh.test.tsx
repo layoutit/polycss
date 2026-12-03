@@ -509,6 +509,41 @@ describe("PolyMesh — direct voxel fast path", () => {
     expect(container.querySelector(".polycss-mesh > .polycss-voxel-face")).toBeNull();
     expect(container.querySelector(".polycss-mesh > b,.polycss-mesh > i,.polycss-mesh > s,.polycss-mesh > u")).not.toBeNull();
   });
+
+  it("preserves polycss-voxel-mesh when className changes on an adopted direct-voxel wrapper", async () => {
+    mockFetchVox();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const renderWithClass = (cls: string) =>
+      React.createElement(
+        PolyCamera,
+        null,
+        React.createElement(
+          PolyScene,
+          null,
+          React.createElement(PolyMesh, { src: "https://example.com/model.vox", className: cls }),
+        ),
+      );
+
+    await act(async () => {
+      root.render(renderWithClass("idle"));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    const mesh = container.querySelector(".polycss-mesh") as HTMLElement | null;
+    expect(mesh?.classList.contains("polycss-voxel-mesh")).toBe(true);
+    expect(mesh?.classList.contains("idle")).toBe(true);
+
+    await act(async () => {
+      root.render(renderWithClass("selected"));
+    });
+    expect(mesh?.classList.contains("polycss-voxel-mesh")).toBe(true);
+    expect(mesh?.classList.contains("selected")).toBe(true);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });
 
 describe("PolyMesh — rebakeAtlas", () => {

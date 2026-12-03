@@ -148,7 +148,7 @@ export function applyDynamicLightVars(el: HTMLElement, opts: Omit<PolySceneOptio
  * Clears each var when its slot in `defaults` is empty so leaves don't
  * stay stuck on previously-applied values.
  */
-export function applySolidPaintVars(wrapper: HTMLDivElement, defaults: SolidPaintDefaults): void {
+export function applySolidPaintVars(wrapper: HTMLElement, defaults: SolidPaintDefaults): void {
   if (defaults.paintColor) {
     wrapper.style.setProperty("--polycss-paint", defaults.paintColor);
   } else if (wrapper.style.getPropertyValue("--polycss-paint")) {

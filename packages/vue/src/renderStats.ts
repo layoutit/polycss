@@ -2,15 +2,15 @@ export {
   collectPolyRenderStats,
   collectPolyTextureReadiness,
   queryPolyLeaves,
-} from "@layoutit/polycss-core";
+} from "@layoutit/polycss/runtime";
 export type {
+  PolyCameraSnapshotStats,
   PolyLeafInfo,
   PolyRenderLeafStrategy,
   PolyRenderStats,
   PolyRenderStatsOptions,
   PolyRenderSurfaceLeafCounts,
-  PolyCameraSnapshotStats,
   PolySnapshotRenderStats,
-  PolyTextureRenderStats,
   PolyTextureReadiness,
-} from "@layoutit/polycss-core";
+  PolyTextureRenderStats,
+} from "@layoutit/polycss/runtime";

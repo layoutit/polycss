@@ -47,6 +47,7 @@ const ALIASES = {
   "@layoutit/polycss-core":       resolve(packagesRoot, "core/src/index.ts"),
   "@layoutit/polycss-core/three": resolve(packagesRoot, "core/src/three/index.ts"),
   "@layoutit/polycss":            resolve(packagesRoot, "polycss/src/index.ts"),
+  "@layoutit/polycss/runtime":    resolve(packagesRoot, "polycss/src/runtime.ts"),
   "@layoutit/polycss/elements":   resolve(packagesRoot, "polycss/src/elements/index.ts"),
   "@layoutit/polycss/three":      resolve(packagesRoot, "polycss/src/three.ts"),
   "@layoutit/polycss-react":      resolve(packagesRoot, "react/src/index.ts"),
@@ -125,11 +126,26 @@ const targets = [
     out: resolve(bundleDir, "polycss-vue.js"),
     gate: true,
   },
+  {
+    label: "lifecycle gate entry (dev React StrictMode + Vue)",
+    entry: resolve(__dirname, "entries/lifecycle.tsx"),
+    out: resolve(bundleDir, "polycss-lifecycle.js"),
+    gate: false,
+    lifecycle: true,
+    define: {
+      "process.env.NODE_ENV": "\"development\"",
+    },
+  },
 ];
 
-const selected = group === "gate" ? targets.filter((t) => t.gate) : targets;
-if (group !== "all" && group !== "gate") {
-  throw new Error(`Unknown --group "${group}" (expected "all" or "gate")`);
+const selected =
+  group === "gate"
+    ? targets.filter((t) => t.gate)
+    : group === "lifecycle"
+      ? targets.filter((t) => t.lifecycle)
+      : targets;
+if (group !== "all" && group !== "gate" && group !== "lifecycle") {
+  throw new Error(`Unknown --group "${group}" (expected "all", "gate", or "lifecycle")`);
 }
 
 const t0 = performance.now();
@@ -137,7 +153,12 @@ await mkdir(bundleDir, { recursive: true });
 await Promise.all(
   selected.map(async (t) => {
     const start = performance.now();
-    await build({ ...COMMON, entryPoints: [t.entry], outfile: t.out });
+    await build({
+      ...COMMON,
+      define: t.define ?? COMMON.define,
+      entryPoints: [t.entry],
+      outfile: t.out,
+    });
     console.log(`[bench/build] bundled ${t.label} … ${(performance.now() - start).toFixed(0)}ms`);
   }),
 );

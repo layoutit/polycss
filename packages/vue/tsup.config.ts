@@ -6,5 +6,11 @@ export default createLibraryConfig({
     three: "src/three/index.ts",
   },
   tsconfig: "tsconfig.build.json",
-  external: ["vue", "@layoutit/polycss-core", "@layoutit/polycss-core/three"],
+  external: [
+    "vue",
+    "@layoutit/polycss",
+    "@layoutit/polycss/runtime",
+    "@layoutit/polycss-core",
+    "@layoutit/polycss-core/three",
+  ],
 });

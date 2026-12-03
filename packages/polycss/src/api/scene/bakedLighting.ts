@@ -20,7 +20,7 @@ import {
   setStylePropertyIfChanged,
 } from "./lightingVars";
 import { worldDirectionToCss } from "./transforms";
-import { rebakeRenderEntryInPlace, type RenderEntryFn } from "./rebake";
+import { effectiveTextureLighting, rebakeRenderEntryInPlace, type RenderEntryFn } from "./rebake";
 import {
   emitSceneShadows,
   invalidateShadowLightCache,
@@ -40,7 +40,7 @@ export function applyMeshLightVarOverride(
   rotation: Vec3 | undefined,
 ): void {
   const currentOptions = ctx.options.current;
-  const isDynamic = currentOptions.textureLighting === "dynamic";
+  const isDynamic = effectiveTextureLighting(ctx, entry) === "dynamic";
   const dir = currentOptions.directionalLight?.direction;
   const hasNonZeroRotation = rotation && (rotation[0] !== 0 || rotation[1] !== 0 || rotation[2] !== 0);
 

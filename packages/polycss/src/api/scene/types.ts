@@ -28,6 +28,21 @@ import type {
   TextureQuality,
 } from "../../render/textureAtlas";
 
+export interface PolySceneElements {
+  /** Existing `.polycss-camera` container owned by the caller (e.g. React/Vue `<PolyCamera>`). */
+  cameraEl: HTMLElement;
+  /** Existing `.polycss-scene` container owned by the caller (e.g. React/Vue `<PolyScene>`). */
+  sceneEl: HTMLElement;
+}
+
+/** Minimal scene surface required by camera controls (`PolySceneHandle` satisfies this). */
+export interface PolyCameraControlTarget {
+  readonly host: HTMLElement;
+  readonly cameraEl: HTMLElement;
+  readonly camera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
+  applyCamera(): void;
+}
+
 export interface PolySceneOptions {
   /**
    * Camera handle created by `createPolyCamera`, `createPolyOrthographicCamera`,
@@ -35,6 +50,12 @@ export interface PolySceneOptions {
    * this field is missing.
    */
   camera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
+  /**
+   * Adopt caller-owned `.polycss-camera` and `.polycss-scene` elements instead
+   * of creating new wrappers under `host`. Adopted elements are not removed
+   * when `destroy()` runs — only engine-owned leaves and shadow SVGs are cleaned.
+   */
+  elements?: PolySceneElements;
   directionalLight?: PolyDirectionalLight;
   /** Point lights (world-space positions). Direction-only per-face Lambert
    *  shading (no distance falloff). Baked-mode only. */
@@ -42,6 +63,22 @@ export interface PolySceneOptions {
   ambientLight?: PolyAmbientLight;
   /** Textured polygon lighting mode. Defaults to "baked". */
   textureLighting?: PolyTextureLightingMode;
+  /**
+   * How baked-mode meshes respond to `setOptions({ directionalLight, ambientLight })`.
+   * - `"manual"` (default): freezes baked leaves until explicit `mesh.rebakeAtlas()`.
+   * - `"auto"`: automatically rebakes baked meshes in place when directional or
+   *   ambient light options change (used by declarative React/Vue adapters).
+   */
+  bakedLightPolicy?: "manual" | "auto";
+  /**
+   * Source geometry for `autoCenter` bbox calculation.
+   * - `"meshes"` (default): union bbox of all non-excluded added meshes.
+   * - `"explicit"`: bbox of `setCenterPolygons(polygons)` only (matches React/Vue
+   *   `<PolyScene polygons={...} centerPolygons={...} autoCenter>`).
+   */
+  autoCenterSource?: "meshes" | "explicit";
+  /** Optional callback fired synchronously whenever the resolved `autoCenterOffset` changes. */
+  onAutoCenterOffsetChange?: (offset: Vec3) => void;
   /** Atlas bitmap budget and CSS sprite size. `"auto"` uses a
    *  device-appropriate memory budget (~4 MB mobile / ~16 MB desktop) and
    *  desktop/mobile sprite sizing. Numeric values 0.1..1 force an explicit
@@ -73,6 +110,13 @@ export interface PolySceneOptions {
    * renderers).
    */
   autoCenter?: boolean;
+  /**
+   * When `true`, casters emit a compound ground-plane SVG shadow whenever no
+   * `receiveShadow: true` mesh exists in the scene. As soon as any receiver
+   * mesh is added, the fallback hides and receivers own all shadow rendering.
+   * Default: `false` (vanilla Three.js parity requires an explicit receiver).
+   */
+  groundShadowFallback?: boolean;
   /**
    * Shadow appearance for meshes with `castShadow: true`. Both lighting
    * modes use the same CPU-projected SVG path; dynamic-mode shadows are
@@ -229,6 +273,37 @@ export interface PolyMeshTransform {
    * scene definition.
    */
   shadowDefinition?: number;
+  /**
+   * Adopt a caller-owned `.polycss-mesh` wrapper element instead of creating
+   * and appending a new `<div>` to `sceneElement`. Preserves caller DOM nesting
+   * (user transform wrappers, nested child meshes, framework synthetic events)
+   * and is not removed from the DOM on `remove()`/`dispose()`.
+   */
+  wrapper?: HTMLElement;
+  /** Recenter this mesh's polygons around its own bbox center before rendering. */
+  autoCenter?: boolean;
+  /** Per-mesh override of scene `textureLighting`. */
+  textureLighting?: PolyTextureLightingMode;
+  /** Per-mesh override of scene `textureQuality`. */
+  textureQuality?: TextureQuality;
+  /** Per-mesh override of scene `textureLeafSizing`. */
+  textureLeafSizing?: PolyTextureLeafSizing;
+  /** Per-mesh override of scene `textureImageRendering`. */
+  textureImageRendering?: PolyTextureImageRendering;
+  /** Per-mesh override of scene `textureBackend`. */
+  textureBackend?: PolyTextureBackend;
+  /** Per-mesh override of scene `textureProjection`. */
+  textureProjection?: PolyTextureProjection;
+  /** Per-mesh override of scene `seamBleed`. */
+  seamBleed?: PolySeamBleed;
+  /**
+   * When `true`, `setPolygons()` builds the next atlas off-DOM, awaits
+   * `pagesReady` + `Image.decode()`, swaps the mounted leaves atomically in
+   * one synchronous turn, and calls `onFrameReady()` immediately after swap.
+   */
+  atomicAtlas?: boolean;
+  /** Fires synchronously right after an atomic frame swap lands in the DOM. */
+  onFrameReady?: () => void;
 }
 
 export interface PolyMeshHandle {
@@ -348,6 +423,10 @@ export interface PolySceneHandle {
   /** Resolve a `.polycss-mesh` element back to its handle, or `null` if
    *  the element doesn't belong to this scene. */
   findMeshByElement(element: Element | null): PolyMeshHandle | null;
+  /** Override explicit polygons used when `autoCenterSource === "explicit"`. */
+  setCenterPolygons(polygons: readonly Polygon[] | null): void;
+  /** Current resolved auto-center bbox offset in world units. */
+  getAutoCenterOffset(): Vec3;
 }
 
 /** Symbol-keyed extension point on `PolyMeshHandle` for the animation mixer.

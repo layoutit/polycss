@@ -1,11 +1,7 @@
 import { memo, useMemo, useRef } from "react";
-import {
-  computeSceneBbox,
-} from "@layoutit/polycss-core";
 import type {
   LoadMeshOptions,
   Polygon,
-  Vec3,
 } from "@layoutit/polycss-core";
 import {
   Object3D,
@@ -15,6 +11,7 @@ import type { Vector3Tuple } from "@layoutit/polycss-core/three";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshProps } from "../scene/PolyMesh";
 import { usePolyMesh } from "../scene/useMesh";
+import { recenterPolygons } from "../scene/mesh/useMeshGeometry";
 
 export interface PolyThreeMeshProps extends Omit<
   PolyMeshProps,
@@ -45,30 +42,6 @@ function applyObjectProps(
   if (typeof scale === "number") object.scale.set(scale, scale, scale);
   else if (scale) object.scale.set(scale[0], scale[1], scale[2]);
   return object;
-}
-
-function recenterPolygons(polygons: Polygon[]): Polygon[] {
-  if (polygons.length === 0) return polygons;
-  const bbox = computeSceneBbox(polygons);
-  const center: Vec3 = [
-    (bbox.min[0] + bbox.max[0]) / 2,
-    (bbox.min[1] + bbox.max[1]) / 2,
-    (bbox.min[2] + bbox.max[2]) / 2,
-  ];
-  if (center[0] === 0 && center[1] === 0 && center[2] === 0) return polygons;
-  const shift = (v: Vec3): Vec3 => [v[0] - center[0], v[1] - center[1], v[2] - center[2]];
-  return polygons.map((polygon) => ({
-    ...polygon,
-    vertices: polygon.vertices.map(shift),
-    ...(polygon.textureTriangles?.length
-      ? {
-          textureTriangles: polygon.textureTriangles.map((triangle) => ({
-            ...triangle,
-            vertices: triangle.vertices.map(shift) as typeof triangle.vertices,
-          })),
-        }
-      : null),
-  }));
 }
 
 function PolyThreeMeshInner({

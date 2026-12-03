@@ -11,9 +11,9 @@ Monorepo layout (pnpm workspaces):
 | Package | npm name | Role |
 |---|---|---|
 | `packages/core` | `@layoutit/polycss-core` | Pure math: Vec3, Polygon, scene, camera, mesh ops, atlas planning. Zero browser globals (`lib: ES2020` only). |
-| `packages/polycss` | `@layoutit/polycss` | Vanilla renderer + custom elements (`<poly-scene>`, etc.). Depends on `core` only. |
-| `packages/react` | `@layoutit/polycss-react` | React components + hooks. Owns its own copy of atlas rasterisation. Depends on `core` only — **NOT on `polycss`.** |
-| `packages/vue` | `@layoutit/polycss-vue` | Vue 3 mirror of React. Owns its own copy of atlas rasterisation. Depends on `core` only. |
+| `packages/polycss` | `@layoutit/polycss` | Single DOM/CSS renderer (`createPolyScene`, atlas, voxels, shadows, styles, controls) + custom elements (`<poly-scene>`, etc.) + side-effect-free `@layoutit/polycss/runtime` subpath. Depends on `core` only. |
+| `packages/react` | `@layoutit/polycss-react` | Thin Adopt-DOM React components + hooks over `@layoutit/polycss/runtime`. Depends on `core` and `@layoutit/polycss/runtime`. |
+| `packages/vue` | `@layoutit/polycss-vue` | Vue 3 mirror of React over `@layoutit/polycss/runtime`. Depends on `core` and `@layoutit/polycss/runtime`. |
 | `packages/fonts` | `@layoutit/polycss-fonts` | Fonts + text → extruded 3D `Polygon[]`. Framework-agnostic. Depends on `core` + `earcut`. |
 | `packages/morph` | `@layoutit/polycss-morph` | Framework-agnostic prepared-model contracts, Node preparation (`./prepare`), browser loading, retained DOM mounting, sparse deformation, skinning, and playback. No React/Vue mirrors. |
 | `packages/domformat` | `@layoutit/polycss-domformat` | Private strict-TypeScript `domformat@0` writer, reader, validator, CLI, and browser mount. Producer-neutral wire contract. Not published. |
@@ -33,8 +33,8 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
   - `<i>` — Border-shape clipped solids (Chromium + `pointer:fine` + `hover:hover`). Zero atlas memory.
   - `<s>` — Atlas texture slices, direct `textureImageSource` image leaves, and universal fallback (cannot be disabled).
 - **No JS in the render loop.** Never run `requestAnimationFrame` to paint or update per-polygon DOM nodes when a scene/mesh/camera/light CSS variable can carry the change. The only exceptions are imported glTF/GLB skeletal skinning and the closed `domformat` prepared-runtime scheduler.
-- **Lighting modes:** `"baked"` computes Lambert (directional + point lights + ambient) once on CPU (vanilla freezes lit surface on `directionalLight` change until `rebakeAtlas()`; React/Vue auto-rebake). `"dynamic"` evaluates directional + ambient Lambert in CSS `calc()` using scene/leaf custom properties; point lights are baked-only.
-- **Cast shadows** are CPU-projected SVG overlays (`computeMergedReceiverShadows` in core), not strategy leaf tags. Known divergence: vanilla emits no shadow without a receiver; React/Vue still emit a per-mesh ground shadow when no receiver exists.
+- **Lighting modes:** `"baked"` computes Lambert (directional + point lights + ambient) once on CPU (vanilla defaults to `bakedLightPolicy: "manual"`, freezing lit surface on `directionalLight` change until `rebakeAtlas()`; React/Vue pass `bakedLightPolicy: "auto"` to auto-rebake). `"dynamic"` evaluates directional + ambient Lambert in CSS `calc()` using scene/leaf custom properties; point lights are baked-only.
+- **Cast shadows** are CPU-projected SVG overlays (`computeMergedReceiverShadows` in core), not strategy leaf tags. Vanilla defaults to `groundShadowFallback: false` (no shadow without a receiver); React/Vue pass `groundShadowFallback: true` to emit a compound ground-plane shadow when no receiver exists.
 - **Voxel meshes** (≤ 6 axis-aligned face normals) are the only exception to "all polygons stay mounted" (camera-facing face culling).
 
 ## Package & subsystem boundaries
@@ -47,11 +47,11 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
 
 **For full `check-boundaries.mjs` and `check-mirrors.mjs` mechanics, read [.github/architecture/cross-package-and-mirrors.md](.github/architecture/cross-package-and-mirrors.md).**
 
-- React and Vue are mirror images: any public API or renderer fix in one must land in the other (and vanilla/core when applicable) in the same PR.
-- Renderer-owned browser glue (`atlas/`, `voxelRenderer.ts`, `styles.ts`, `scene/mesh/`, `scene/`, `three/`) exists as independent copies across renderers (React/Vue never import `@layoutit/polycss`).
+- **Single DOM renderer:** `@layoutit/polycss/runtime` owns the single atlas pipeline, feature detection, direct voxel renderer, shadow orchestrator, base stylesheet (`styles.ts`), and camera/control engines. React and Vue are thin Adopt-DOM bindings (`createPolyScene(..., { elements, wrapper })`) with zero duplicated renderer glue.
+- React and Vue are mirror images: any public API or adapter fix in one must land in the other (and vanilla/core when applicable) in the same PR.
 - Automated guards enforced in CI, `pnpm check:guards`, and `pnpm verify`:
   - `pnpm check:boundaries` — lexical import + manifest dependency enforcement (`DEEP_IMPORT_ALLOWLIST` is empty).
-  - `pnpm check:mirrors --require-base` — identical react↔vue clones, 14 mirror sets covering all of `packages/{react,vue}/src` plus vanilla copies, per-pair & cross-lane-group diff parity (with `coreDelegations`) against base ref, and fail-closed tamper-evident waivers (`.github/mirror-waivers.json`). Note: touch parity ≠ semantic parity.
+  - `pnpm check:mirrors --require-base` — identical react↔vue files, 12 mirror sets covering all of `packages/{react,vue}/src`, per-pair & cross-lane-group diff parity against base ref, and fail-closed tamper-evident waivers (`.github/mirror-waivers.json`). Note: touch parity ≠ semantic parity.
   - `pnpm check:exports` — React↔Vue root and `./three` barrel value/type export parity (block, direct, and namespace exports; fails closed on bare `export *`).
   - `pnpm check:ir` — zero-browser cross-renderer DOM/CSS IR conformance across compiled `polycss`, `react`, and `vue` `dist/index.js` in `happy-dom` (real lighting/normal/albedo vars, baked paint, transforms, shadows, and `*/three`).
   - `pnpm check:packs` — read-only parallel `pnpm pack` verification for all 7 publishable packages (all declared entries + `typesVersions` + `README.md`, zero `workspace:` leaks, zero test files).
@@ -82,8 +82,10 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
   - `pnpm bench:gate:ci -- --base-ref <ref>` (or `--mode strict,parity`) — runs both suites in a single browser session with a shared per-engine static capture cache and emits `report.html` alongside `report.json`.
   - `--mode oracle` / `--mode video-oracle` — base-anchored `mode=baked` comparison (`threshold: 0.05, includeAA: false`, zero regressions and absolute cap; pass `--oracle-from-cand` only when the PR itself fixes baked lighting).
   - `--browsers chromium,firefox,webkit` — adds headless WebKit via Playwright `recordVideo` + compositor flush (`threshold: 0.1, includeAA: false`, max 10 px). Never bump `playwright` (`1.58.2` is pinned for macOS Gallery `domformat` certification).
-  - Shared browser and `ffmpeg` discovery lives in `bench/browser-discovery.mjs`. Gate fail-closed invariants are unit-tested in `bench/visual-gate.test.mjs` (`pnpm test:scripts`).
-- **CI (`.github/workflows/ci.yml`)** runs `test-and-build` (`check:guards`, unified `test:coverage`, `build:packages`, `typecheck`, `check:packs`, `check:ir`, website/bench/examples), path-filtered PR `visual-gate` (single-pass `--mode ci` on Chromium + Firefox with `report.html` + triptych failure uploads), and `certify-domformat-browser` / `certify-gallery-domformat-corpus` (path-filtered on PRs, unconditional on `push: main`). `.github/workflows/publish-packages.yml` runs `check:guards`, `test`, `build:packages`, `typecheck`, `check:ir`, `check:packs`, and `morph test:package` before publishing.
+  - `pnpm bench:gate:perf -- --base-ref <ref>` — fail-closed A/B perf gate (`bench/perf-gate.mjs`): enforces active motion, 0 per-frame descendant DOM mutations, exact leaf counts, no non-bucket DOM/style/`<s>`/layout regressions, and paired p50/p95/JS-per-frame/bimodal budgets on Chromium.
+  - `pnpm bench:gate:lifecycle` — fail-closed Node SSR + Chromium lifecycle gate (`bench/lifecycle-gate.mjs`): verifies pure Node SSR (zero DOM globals), React `<StrictMode>` remounts and textured `<Poly>` blob URLs, `setOptions` / 3× rebake / `undefined` clears, real `.vox` class updates, stable-topology overrides, dynamic shadow emits, Vue async `src` single-mount, and controls interaction.
+  - Shared browser and `ffmpeg` discovery lives in `bench/browser-discovery.mjs`. Gate fail-closed invariants are unit-tested in `bench/{visual,perf,lifecycle}-gate.test.mjs` (`pnpm test:scripts`).
+- **CI (`.github/workflows/ci.yml`)** runs `test-and-build` (`check:guards`, unified `test:coverage`, `build:packages`, `typecheck`, `check:packs`, `check:ir`, website/bench/examples), path-filtered PR `visual-gate` (Chromium + Firefox), `perf-gate` (paired A/B on Chromium), `lifecycle-gate` (Node SSR + Chromium), and `certify-domformat-browser` / `certify-gallery-domformat-corpus` (path-filtered on PRs, unconditional on `push: main`). `.github/workflows/publish-packages.yml` runs `check:guards`, `test`, `build:packages`, `typecheck`, `check:ir`, `check:packs`, and `morph test:package` before publishing.
 
 ## Style / process
 
