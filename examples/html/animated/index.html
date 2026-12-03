@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>animated — PolyCSS HTML</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111; }
+    poly-scene { display: block; width: 100%; height: 100%; }
+    poly-perspective-camera { display: block; width: 100%; height: 100vh; }
+  </style>
+</head>
+<body>
+  <poly-perspective-camera rot-x="65" rot-y="45" zoom="5">
+    <poly-scene id="scene" auto-center>
+      <poly-orbit-controls animate-speed="0.3"></poly-orbit-controls>
+    </poly-scene>
+  </poly-perspective-camera>
+  <script type="module">
+    import "@layoutit/polycss/elements";
+    import { createPolyAnimationMixer, loadMesh } from "@layoutit/polycss";
+
+    (async () => {
+      await customElements.whenDefined("poly-scene");
+      const sceneEl = document.getElementById("scene");
+      const scene = sceneEl?.getScene?.();
+      if (!scene) return;
+      const result = await loadMesh("https://polycss.com/gallery/glb/AnimatedWizard.glb");
+      const mesh = scene.add(result, { merge: false, stableDom: true });
+      if (result.animation && result.animation.clips.length > 0) {
+        const mixer = createPolyAnimationMixer(mesh, result.animation);
+        mixer.clipAction(result.animation.clips[0].name).play();
+        let lastTime = null;
+        function tick(now) {
+          if (lastTime === null) lastTime = now;
+          mixer.update((now - lastTime) / 1000);
+          lastTime = now;
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+    })();
+  </script>
+</body>
+</html>

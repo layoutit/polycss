@@ -17,6 +17,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { PackedTextureAtlasEntry, Polygon } from "@layoutit/polycss-core";
 import { computeTextureAtlasPlanPublic, expandClipPoints, TEXTURE_TRIANGLE_BLEED } from "@layoutit/polycss-core";
 import { buildAtlasPages, drawTexturedAtlasEntry, packTextureAtlasPlansWithScale } from "./index";
+import { applyTextureTint, drawImageCover, drawImageUvSample, traceOffsetPolygonPath } from "./buildAtlasPages";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -283,5 +284,65 @@ describe("drawTexturedAtlasEntry — textured-triangle clip bleed", () => {
   it("defaults a missing bleedRatio to the full triangle bleed", () => {
     expect(tracedPoints(triangleClipEntry(undefined))).toEqual(expectedPoints(1));
     expect(tracedPoints(triangleClipEntry(undefined))).not.toEqual(expectedPoints(0));
+  });
+});
+
+describe("buildAtlasPages — canvas tint, cover, UV sample, and offset path helpers", () => {
+  it("applyTextureTint multiplies opaque pixels in linear light and leaves transparent pixels untouched", () => {
+    // Pixel 0: opaque mid-gray (128, 128, 128, 255); Pixel 1: fully transparent (200, 100, 50, 0);
+    // Pixel 2: very dark sRGB (5, 5, 5, 255) exercising the linear segment <= 0.04045 / 0.0031308.
+    const data = new Uint8ClampedArray([
+      128, 128, 128, 255,
+      200, 100, 50, 0,
+      5, 5, 5, 255,
+    ]);
+    const putImageData = vi.fn();
+    const ctx = {
+      getImageData: vi.fn(() => ({ data })),
+      putImageData,
+    } as unknown as CanvasRenderingContext2D;
+
+    applyTextureTint(ctx, 2, 4, 3, 1, { r: 0.5, g: 1.0, b: 0.25 }, 2);
+    expect(putImageData).toHaveBeenCalledTimes(1);
+    // Linear 0.5 on sRGB 128 (~0.2159 linear -> 0.1079 -> ~93 sRGB), g unchanged (128), b darker than r.
+    expect(data[0]).toBeGreaterThan(80);
+    expect(data[0]).toBeLessThan(110);
+    expect(data[1]).toBe(128);
+    expect(data[2]).toBeLessThan(data[0]);
+    // Transparent pixel must remain untouched.
+    expect(Array.from(data.slice(4, 8))).toEqual([200, 100, 50, 0]);
+    // Dark pixel linear branch stays clamped in [0, 255].
+    expect(data[8]).toBeLessThanOrEqual(5);
+    expect(data[9]).toBe(5);
+  });
+
+  it("drawImageCover scales and centers an image to cover target dimensions", () => {
+    const { ctx, drawImage } = makeCtx();
+    const img = { naturalWidth: 100, naturalHeight: 50 } as HTMLImageElement;
+    drawImageCover(ctx, img, 10, 20, 40, 40, 2);
+    expect(drawImage).toHaveBeenCalledWith(img, -10, 20, 80, 40);
+  });
+
+  it("drawImageUvSample samples sub-rects and clamps degenerate 0-width/0-height UVs to 1px", () => {
+    const { ctx, drawImage } = makeCtx();
+    const img = { naturalWidth: 100, naturalHeight: 100 } as HTMLImageElement;
+    drawImageUvSample(ctx, img, { minU: 0.25, maxU: 0.75, minV: 0.1, maxV: 0.6 }, 5, 6, 20, 30, 1);
+    expect(drawImage).toHaveBeenCalledWith(img, 25, 10, 50, 50, 5, 6, 20, 30);
+
+    drawImage.mockClear();
+    drawImageUvSample(ctx, img, { minU: 0.5, maxU: 0.5, minV: 0.5, maxV: 0.5 }, 0, 0, 10, 10, 1);
+    expect(drawImage).toHaveBeenCalledWith(img, 50, 50, 1, 1, 0, 0, 10, 10);
+  });
+
+  it("traceOffsetPolygonPath applies offsetX and offsetY to every vertex", () => {
+    const moveTo = vi.fn();
+    const lineTo = vi.fn();
+    const closePath = vi.fn();
+    const ctx = { moveTo, lineTo, closePath } as unknown as CanvasRenderingContext2D;
+    traceOffsetPolygonPath(ctx, 10, 20, [0, 0, 4, 0, 0, 6], 2, -3);
+    expect(moveTo).toHaveBeenCalledWith(12, 17);
+    expect(lineTo).toHaveBeenNthCalledWith(1, 16, 17);
+    expect(lineTo).toHaveBeenNthCalledWith(2, 12, 23);
+    expect(closePath).toHaveBeenCalledTimes(1);
   });
 });

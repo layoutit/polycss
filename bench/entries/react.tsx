@@ -178,7 +178,7 @@ function PerfApp({ cfg, parseResult }: { cfg: CfgShape; parseResult: ParseResult
               castShadow={cfg.castShadow} receiveShadow={cfg.selfShadow}
               position={objPosition} scale={objScale} rotation={objRotation} />
           : cfg.preset.url
-            ? <PolyMesh src={cfg.preset.url} mtlUrl={cfg.preset.mtlUrl}
+            ? <PolyMesh src={cfg.preset.url} mtl={cfg.preset.mtlUrl}
                 castShadow={cfg.castShadow} receiveShadow={cfg.selfShadow}
                 position={objPosition} scale={objScale} rotation={objRotation} />
             : null}

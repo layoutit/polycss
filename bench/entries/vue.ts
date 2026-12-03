@@ -171,7 +171,7 @@ const PerfApp = defineComponent({
                 : cfg.preset.url
                   ? h(PolyMesh, {
                       src: cfg.preset.url,
-                      mtlUrl: cfg.preset.mtlUrl,
+                      mtl: cfg.preset.mtlUrl,
                       castShadow: cfg.castShadow,
                       receiveShadow: cfg.selfShadow,
                       position: objPosition.value,

@@ -21,8 +21,6 @@ import {
   checkIdenticalGroups,
   checkLaneParity,
   checkSetDeclarations,
-  checkSyncSets,
-  computeSyncHashes,
   derivePairs,
   listLaneRootFiles,
   loadWaivers,
@@ -141,54 +139,14 @@ test("identical groups fail on missing files", () => {
   cleanup(root);
 });
 
-test("sync sets pass against a fresh pin and fail after an edit", () => {
-  const root = makeRepo({ "a/x.ts": "one", "b/x.ts": "two" });
-  const sets = [{ name: "s", hint: "h", files: ["a/x.ts", "b/x.ts"] }];
-  const lock = computeSyncHashes(root, sets);
-  assert.deepEqual(checkSyncSets(root, sets, lock), []);
-
-  writeFileSync(resolve(root, "a/x.ts"), "edited");
-  const failures = checkSyncSets(root, sets, lock);
-  assert.equal(failures.length, 1);
-  assert.deepEqual(failures[0].files, ["a/x.ts"]);
-  cleanup(root);
-});
-
-test("sync sets fail when a set is not pinned at all", () => {
-  const root = makeRepo({ "a/x.ts": "one" });
-  const failures = checkSyncSets(
-    root,
-    [{ name: "s", hint: "h", files: ["a/x.ts"] }],
-    {},
-  );
-  assert.equal(failures.length, 1);
-  assert.match(failures[0].reason, /not pinned/);
-  cleanup(root);
-});
-
-test("sync sets flag stale pins for files no longer in the set", () => {
-  const root = makeRepo({ "a/x.ts": "one" });
-  const sets = [{ name: "s", hint: "h", files: ["a/x.ts"] }];
-  const lock = computeSyncHashes(root, sets);
-  lock.s["a/removed.ts"] = "deadbeef";
-  const failures = checkSyncSets(root, sets, lock);
-  assert.equal(failures.length, 1);
-  assert.deepEqual(failures[0].stale, ["a/removed.ts"]);
-  cleanup(root);
-});
-
-test("configured groups reference files that exist in this repo", () => {
+test("configured groups and sets reference files that exist in this repo", () => {
   const repoRoot = resolve(import.meta.dirname, "..", "..");
   const missing = [];
-  const allSets = [
-    ...IDENTICAL_GROUPS.map((g) => ({ name: g.name, files: g.files })),
-    ...SYNC_SETS.map((s) => ({ name: s.name, files: s.files })),
-  ];
-  const lock = computeSyncHashes(repoRoot, allSets);
-  for (const set of Object.values(lock)) {
-    for (const [file, hash] of Object.entries(set)) {
-      if (hash === "<missing>") missing.push(file);
-    }
+  for (const file of [
+    ...IDENTICAL_GROUPS.flatMap((g) => g.files),
+    ...SYNC_SETS.flatMap((s) => s.files),
+  ]) {
+    if (!existsSync(resolve(repoRoot, file))) missing.push(file);
   }
   assert.deepEqual(missing, []);
 });
@@ -384,7 +342,6 @@ test("a bare-string waiver fails the run with a validation error", () => {
     resolve(root, ".github", "mirror-waivers.json"),
     `${JSON.stringify({ s: "react is catching up to vanilla" }, null, 2)}\n`,
   );
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   const result = runFixture(root);
   assert.equal(result.code, 1);
@@ -393,7 +350,7 @@ test("a bare-string waiver fails the run with a validation error", () => {
   cleanup(root);
 });
 
-test("base resolution prefers --base, then GITHUB_BASE_REF, then merge-base", () => {
+test("base resolution prefers --base, then GITHUB_BASE_REF, then origin/main, then local main", () => {
   const root = makeGitRepo();
   const head = git(root, ["rev-parse", "HEAD"]);
 
@@ -408,9 +365,16 @@ test("base resolution prefers --base, then GITHUB_BASE_REF, then merge-base", ()
   assert.match(resolveBaseRef(root, ["--base"], {}).error, /without a ref/);
   assert.deepEqual(resolveBaseRef(root, [], { GITHUB_BASE_REF: "main" }), {
     base: head,
-    source: "origin/main",
+    source: "merge-base(HEAD, origin/main)",
   });
   assert.equal(resolveBaseRef(root, [], {}).source, "merge-base(HEAD, origin/main)");
+
+  // Delete origin/main to exercise local main fallback.
+  git(root, ["update-ref", "-d", "refs/remotes/origin/main"]);
+  assert.deepEqual(resolveBaseRef(root, [], {}), {
+    base: head,
+    source: "merge-base(HEAD, main)",
+  });
   cleanup(root);
 });
 
@@ -422,7 +386,6 @@ test("a local run with no base and no remote skips loudly and exits 0", () => {
   assert.equal(resolved.skip, true);
   assert.match(resolved.reason, /no base ref could be resolved/);
 
-  assert.equal(runFixture(root, ["--update"]).code, 0);
   const result = runFixture(root);
   assert.equal(result.code, 0);
   assert.match(result.out, /MIRROR LANE CHECK SKIPPED/);
@@ -434,7 +397,6 @@ test("a local run with no base and no remote skips loudly and exits 0", () => {
 
 test("an explicitly requested base that cannot be resolved is an error", () => {
   const root = makeGitRepo();
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   const result = runFixture(root, ["--base", "does-not-exist"]);
   assert.equal(result.code, 1, "an unresolvable --base must never skip");
@@ -447,7 +409,6 @@ test("an explicitly requested base that cannot be resolved is an error", () => {
 test("--require-base turns an unresolvable base into an error", () => {
   const root = makeRepo(LANE_FILES);
   mkdirSync(resolve(root, ".github"), { recursive: true });
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   assert.match(resolveBaseRef(root, ["--require-base"], {}).error, /no base ref/);
 
@@ -460,7 +421,6 @@ test("--require-base turns an unresolvable base into an error", () => {
 
 test("a git diff failure against a resolved base is an error, not a skip", () => {
   const root = makeGitRepo();
-  assert.equal(runFixture(root, ["--update"]).code, 0);
   const head = git(root, ["rev-parse", "HEAD"]);
   const tree = git(root, ["rev-parse", "HEAD^{tree}"]);
   // The commit still resolves, but its tree is gone: `git diff` fails while
@@ -477,26 +437,17 @@ test("a git diff failure against a resolved base is an error, not a skip", () =>
   cleanup(root);
 });
 
-test("end to end: a single-lane change fails even after re-pinning the lock", () => {
-  // The reviewer's exact reproduction: the hash lock alone lets a one-renderer
-  // fix pass as soon as the author re-pins. Lane parity must still fail.
+test("end to end: a single-lane change fails immediately without any hash lock", () => {
   const root = makeGitRepo();
-  assert.equal(runFixture(root, ["--update"]).code, 0);
   assert.equal(runFixture(root).code, 0, "clean tree passes");
 
   edit(root, "packages/react/src/scene/x.ts", "react v2\n");
 
-  const beforeRepin = runFixture(root);
-  assert.equal(beforeRepin.code, 1);
-  assert.match(beforeRepin.err, /pinned mirror sets changed/);
-
-  assert.equal(runFixture(root, ["--update"]).code, 0);
-  const afterRepin = runFixture(root);
-  assert.equal(afterRepin.code, 1, "re-pinning must not launder an unmirrored fix");
-  assert.doesNotMatch(afterRepin.err, /pinned mirror sets changed/);
-  assert.match(afterRepin.err, /lanes changed unevenly/);
-  assert.match(afterRepin.err, /changed lane\(s\):\s+react/);
-  assert.match(afterRepin.err, /unchanged lane\(s\):\s+polycss, vue/);
+  const result = runFixture(root);
+  assert.equal(result.code, 1);
+  assert.match(result.err, /lanes changed unevenly/);
+  assert.match(result.err, /changed lane\(s\):\s+react/);
+  assert.match(result.err, /unchanged lane\(s\):\s+polycss, vue/);
   cleanup(root);
 });
 
@@ -505,7 +456,6 @@ test("end to end: changing every lane passes", () => {
   edit(root, "packages/polycss/src/render/x.ts", "vanilla v2\n");
   edit(root, "packages/react/src/scene/x.ts", "react v2\n");
   edit(root, "packages/vue/src/scene/x.ts", "vue v2\n");
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   const result = runFixture(root);
   assert.equal(result.code, 0);
@@ -515,7 +465,6 @@ test("end to end: changing every lane passes", () => {
 
 test("end to end: an unchanged set passes without a waiver", () => {
   const root = makeGitRepo();
-  assert.equal(runFixture(root, ["--update"]).code, 0);
   const result = runFixture(root);
   assert.equal(result.code, 0);
   assert.doesNotMatch(result.out, /MIRROR WAIVER/);
@@ -532,7 +481,6 @@ test("end to end: a waived set passes and echoes the reason loudly", () => {
       expectedLanes: ["react"],
     }),
   });
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   const result = runFixture(root);
   assert.equal(result.code, 0);
@@ -551,10 +499,7 @@ test("end to end: a waiver does not cover a later, different divergence", () => 
       expectedLanes: ["react"],
     }),
   });
-  // The next PR changes vue alone. Same set, same stale waiver, different
-  // divergence — it must fail.
   edit(root, "packages/vue/src/scene/x.ts", "vue v2\n");
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   const result = runFixture(root);
   assert.equal(result.code, 1);
@@ -564,31 +509,41 @@ test("end to end: a waiver does not cover a later, different divergence", () => 
   cleanup(root);
 });
 
-test("--update never creates or refreshes waivers", () => {
+test("end to end: an already-merged waiver warns without breaking main, while an invalid newly-added waiver fails closed", () => {
   const root = makeGitRepo();
-  const waiverPath = resolve(root, ".github", "mirror-waivers.json");
-  edit(root, "packages/react/src/scene/x.ts", "react v2\n");
-
-  assert.equal(runFixture(root, ["--update"]).code, 0);
-  assert.equal(existsSync(waiverPath), false, "--update must not author a waiver");
-
   writeWaivers(root, {
     s: waiverEntry(root, {
-      reason: "declared",
+      reason: "old waiver that already merged",
       files: ["packages/react/src/scene/x.ts"],
       expectedLanes: ["react"],
     }),
   });
-  const before = readFileSync(waiverPath, "utf8");
-  edit(root, "packages/vue/src/scene/x.ts", "vue v2\n");
-  assert.equal(runFixture(root, ["--update"]).code, 0);
-  assert.equal(readFileSync(waiverPath, "utf8"), before);
+  git(root, ["add", "."]);
+  git(root, ["commit", "--quiet", "-m", "merge waiver"]);
+  git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+  // Push-to-main / unrelated PR with no divergence: warns instead of bricking main.
+  const mergedResult = runFixture(root, ["--require-base"]);
+  assert.equal(mergedResult.code, 0);
+  assert.match(mergedResult.err, /MIRROR WAIVER IGNORED \(already merged at base/);
+
+  // Newly modified waiver with mismatched baseHashes still fails closed even without divergence.
+  writeWaivers(root, {
+    s: {
+      reason: "new waiver with wrong hash",
+      files: ["packages/react/src/scene/x.ts"],
+      expectedLanes: ["react"],
+      baseHashes: { "packages/react/src/scene/x.ts": "0".repeat(64) },
+    },
+  });
+  const invalidResult = runFixture(root, ["--require-base"]);
+  assert.equal(invalidResult.code, 1);
+  assert.match(invalidResult.err, /invalid or mismatched waiver/);
   cleanup(root);
 });
 
 test("a waiver naming an unknown set fails", () => {
   const root = makeGitRepo();
-  assert.equal(runFixture(root, ["--update"]).code, 0);
   writeFileSync(
     resolve(root, ".github", "mirror-waivers.json"),
     `${JSON.stringify(
@@ -657,7 +612,7 @@ test("mesh-modules covers every react↔vue scene/mesh pair on both lanes", () =
   );
 });
 
-test("mesh-modules: a one-lane edit fails even after re-pinning", () => {
+test("mesh-modules: a one-lane edit fails", () => {
   const meshSet = SYNC_SETS.find((entry) => entry.name === "mesh-modules");
   const root = makeGitRepo(
     Object.fromEntries(meshSet.files.map((file) => [file, `${file} v1\n`])),
@@ -665,12 +620,10 @@ test("mesh-modules: a one-lane edit fails even after re-pinning", () => {
   const sets = [meshSet];
   const withMeshSet = { sets };
 
-  assert.equal(runFixture(root, ["--update"], withMeshSet).code, 0);
   assert.equal(runFixture(root, [], withMeshSet).code, 0, "clean tree passes");
 
   const reactFile = "packages/react/src/scene/mesh/useReceiverShadows.tsx";
   edit(root, reactFile, "react receiver shadows v2\n");
-  assert.equal(runFixture(root, ["--update"], withMeshSet).code, 0);
 
   const result = runFixture(root, [], withMeshSet);
   assert.equal(result.code, 1, "a vue-less react mesh change must fail");
@@ -681,12 +634,14 @@ test("mesh-modules: a one-lane edit fails even after re-pinning", () => {
   cleanup(root);
 });
 
-test("pairing is declared per set, not inferred across every lane", () => {
+test("every sync set declares pairLanes or crossLaneGroups", () => {
   for (const set of SYNC_SETS) {
+    const hasPairs = Array.isArray(set.pairLanes) && set.pairLanes.length > 0;
+    const hasGroups = Array.isArray(set.crossLaneGroups) && set.crossLaneGroups.length > 0;
     assert.equal(
-      Array.isArray(set.pairLanes) && set.pairLanes.length > 0,
+      hasPairs || hasGroups,
       true,
-      `set "${set.name}" must declare pairLanes`,
+      `set "${set.name}" must declare pairLanes or crossLaneGroups`,
     );
   }
   const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
@@ -845,7 +800,6 @@ test("end to end: a merged waiver does not authorize the next PR's divergence", 
       expectedLanes: ["react", "vue"],
     }),
   });
-  assert.equal(runFixture(root, ["--update"]).code, 0);
   git(root, ["add", "."]);
   git(root, ["commit", "--quiet", "-m", "merged divergence + waiver"]);
   git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
@@ -854,7 +808,6 @@ test("end to end: a merged waiver does not authorize the next PR's divergence", 
   // opens mirror-waivers.json. That is new, unreviewed divergence.
   edit(root, files[0], "react v3\n");
   edit(root, files[1], "vue v3\n");
-  assert.equal(runFixture(root, ["--update"]).code, 0);
 
   const result = runFixture(root, ["--require-base"]);
   assert.equal(result.code, 1, "a merged waiver must not excuse later work");
@@ -1034,7 +987,6 @@ test("counterparts pair across extensions and pass when both lanes carry them", 
 
 test("end to end: a new module added to one lane only fails", () => {
   const root = makeGitRepo(MESH_FILES);
-  assert.equal(runMesh(root, ["--update"]).code, 0);
 
   // A legitimately mirrored pair edit, so BOTH lanes read as touched and the
   // lane-parity check is satisfied...
@@ -1045,7 +997,6 @@ test("end to end: a new module added to one lane only fails", () => {
     resolve(root, "packages/react/src/scene/mesh/useNew.ts"),
     "react only\n",
   );
-  assert.equal(runMesh(root, ["--update"]).code, 1, "--update must not launder it");
 
   const result = runMesh(root, ["--require-base"]);
   assert.equal(result.code, 1);
@@ -1056,13 +1007,11 @@ test("end to end: a new module added to one lane only fails", () => {
 
 test("end to end: deleting a counterpart while editing the other lane fails", () => {
   const root = makeGitRepo(MESH_FILES);
-  assert.equal(runMesh(root, ["--update"]).code, 0);
 
   // A deletion is a "change" in `git diff --name-only`, so both lanes look
   // touched and lane parity alone passes.
   edit(root, "packages/react/src/scene/mesh/useA.tsx", "react a v2\n");
   rmSync(resolve(root, "packages/vue/src/scene/mesh/useA.ts"));
-  runMesh(root, ["--update"]);
 
   const result = runMesh(root, ["--require-base"]);
   assert.equal(result.code, 1);
@@ -1079,7 +1028,6 @@ test("end to end: a counterpart deleted from disk AND declaration still fails", 
   });
   rmSync(resolve(root, "packages/vue/src/scene/mesh/useA.ts"));
   edit(root, "packages/react/src/scene/mesh/useA.tsx", "react a v2\n");
-  runMesh(root, ["--update"], [trimmed]);
 
   const result = runMesh(root, ["--require-base"], [trimmed]);
   assert.equal(result.code, 1);
@@ -1089,7 +1037,6 @@ test("end to end: a counterpart deleted from disk AND declaration still fails", 
 
 test("end to end: a one-lane rename fails even when both lanes were touched", () => {
   const root = makeGitRepo(MESH_FILES);
-  assert.equal(runMesh(root, ["--update"]).code, 0);
 
   const renamed = meshSet({
     files: [
@@ -1106,7 +1053,6 @@ test("end to end: a one-lane rename fails even when both lanes were touched", ()
   rmSync(resolve(root, "packages/react/src/scene/mesh/useB.ts"));
   edit(root, "packages/react/src/scene/mesh/useA.tsx", "react a v2\n");
   edit(root, "packages/vue/src/scene/mesh/useA.ts", "vue a v2\n");
-  runMesh(root, ["--update"], [renamed]);
 
   const result = runMesh(root, ["--require-base"], [renamed]);
   assert.equal(result.code, 1);
@@ -1116,7 +1062,6 @@ test("end to end: a one-lane rename fails even when both lanes were touched", ()
 
 test("end to end: a correctly mirrored addition passes", () => {
   const root = makeGitRepo(MESH_FILES);
-  assert.equal(runMesh(root, ["--update"]).code, 0);
 
   const grown = meshSet({
     files: [
@@ -1130,9 +1075,28 @@ test("end to end: a correctly mirrored addition passes", () => {
     "react new\n",
   );
   writeFileSync(resolve(root, "packages/vue/src/scene/mesh/useNew.ts"), "vue new\n");
-  assert.equal(runMesh(root, ["--update"], [grown]).code, 0);
   assert.equal(runMesh(root, ["--require-base"], [grown]).code, 0);
   cleanup(root);
+});
+
+test("atlas-pipeline coreDelegations satisfies polycss when core solidTrianglePlan changes with react+vue without flagging pure core edits", () => {
+  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+  const mirrored = checkLaneParity(
+    [atlas],
+    [
+      "packages/core/src/atlas/solidTrianglePlan.ts",
+      "packages/react/src/scene/atlas/solidTriangleStyle.ts",
+      "packages/vue/src/scene/atlas/solidTriangleStyle.ts",
+    ],
+  );
+  assert.deepEqual(mirrored.failures, []);
+
+  // Pure core edits affect all consumers equally and must not trigger a false divergence.
+  const coreOnly = checkLaneParity(
+    [atlas],
+    ["packages/core/src/atlas/solidTrianglePlan.ts"],
+  );
+  assert.deepEqual(coreOnly.failures, []);
 });
 
 test("the committed sync sets are structurally valid against this repo", () => {
@@ -1407,4 +1371,84 @@ test("a waiver matches the lanes of the diverging GROUP, not of the whole set", 
   });
   assert.deepEqual(waived.failures, []);
   assert.deepEqual(waived.waived[0].expectedLanes, ["react", "vue"]);
+});
+
+test("coreDelegations: pure packages/core edit never initiates a false renderer divergence", () => {
+  const atlas = SYNC_SETS.find((entry) => entry.name === "atlas-pipeline");
+  // Editing ONLY the shared core helper must not flag polycss changed vs react/vue unchanged.
+  const pureCore = checkLaneParity(
+    [atlas],
+    ["packages/core/src/atlas/solidTrianglePlan.ts"],
+  );
+  assert.deepEqual(pureCore.failures, []);
+
+  // Editing react + vue + core helper satisfies polycss via coreDelegations.
+  const mirroredWithCore = checkLaneParity(
+    [atlas],
+    [
+      "packages/react/src/scene/atlas/stableTriangleDom.ts",
+      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
+      "packages/core/src/atlas/solidTrianglePlan.ts",
+    ],
+  );
+  assert.deepEqual(mirroredWithCore.failures, []);
+
+  // Editing react + vue WITHOUT touching polycss or the delegated core helper still fails.
+  const missingPolycss = checkLaneParity(
+    [atlas],
+    [
+      "packages/react/src/scene/atlas/stableTriangleDom.ts",
+      "packages/vue/src/scene/atlas/stableTriangleDom.ts",
+    ],
+  );
+  assert.equal(missingPolycss.failures.length, 1);
+  assert.deepEqual(missingPolycss.failures[0].unchanged, ["polycss"]);
+});
+
+test("GITHUB_BASE_REF resolves merge-base(HEAD, origin/<ref>) so advancing main does not poison PRs", () => {
+  const root = makeGitRepo();
+  // Create PR branch before main advances.
+  git(root, ["checkout", "--quiet", "-b", "pr-doc-only"]);
+  writeFileSync(resolve(root, "docs.md"), "pr change\n");
+  git(root, ["add", "docs.md"]);
+  git(root, ["commit", "--quiet", "-m", "pr doc change"]);
+
+  // Advance origin/main on one renderer file (simulating another commit landing on main).
+  const featureSha = git(root, ["rev-parse", "HEAD"]).trim();
+  git(root, ["checkout", "--quiet", "main"]);
+  writeFileSync(resolve(root, "packages/react/src/scene/x.ts"), "export const x = 'main-advance';\n");
+  git(root, ["add", "."]);
+  git(root, ["commit", "--quiet", "-m", "advance main"]);
+  git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+  // Return to feature branch: GITHUB_BASE_REF=main must diff against merge-base, not new origin/main.
+  git(root, ["checkout", "--quiet", featureSha]);
+  const result = runFixture(root, ["--require-base"], {
+    env: { GITHUB_BASE_REF: "main" },
+  });
+  assert.equal(result.code, 0, result.err);
+  cleanup(root);
+});
+
+test("shallow mirror roots fail closed when an uncovered source subdirectory is added", () => {
+  const root = makeRepo(LANE_FILES);
+  const subDir = resolve(root, "packages/react/src/scene/untracked-sub");
+  mkdirSync(subDir, { recursive: true });
+  writeFileSync(resolve(subDir, "foo.ts"), "export const foo = 1;\n");
+  const shallowSet = {
+    name: "s",
+    files: Object.keys(LANE_FILES),
+    laneRoots: ["packages/react/src/scene", "packages/vue/src/scene"],
+    pairLanes: ["react", "vue"],
+    shallow: true,
+  };
+  const failures = checkSetDeclarations(root, [shallowSet]);
+  assert.ok(
+    failures.some((entry) => {
+      const text = typeof entry === "string" ? entry : String(entry.reason ?? entry.message ?? entry.detail ?? "");
+      return text.includes("uncovered source subdirectory") && text.includes("untracked-sub");
+    }),
+    `expected uncovered subdirectory failure, got: ${JSON.stringify(failures)}`,
+  );
+  cleanup(root);
 });

@@ -44,6 +44,8 @@ export const TRACKS = {
     label: "PolyCSS",
     /** The skill under test is installed into the workspace. */
     installSkill: true,
+    /** Run PolyCSS-specific native checks (true for both PolyCSS tracks, false for Three.js). */
+    nativeChecks: true,
     contract: `${SHARED_CONTRACT}
 
 Import everything from "@layoutit/polycss" — the bundler resolves that
@@ -61,6 +63,7 @@ specifier. The scene renders as DOM elements, on the page's white background.`,
     label: "PolyCSS (no skill)",
     /** The control: identical to `polycss` except the skill is withheld. */
     installSkill: false,
+    nativeChecks: true,
     contract: null, // filled in below — identical to the polycss contract
     alias: null,
   },
@@ -69,6 +72,7 @@ specifier. The scene renders as DOM elements, on the page's white background.`,
     label: "Three.js",
     /** External baseline — a different library, not a control. See the header. */
     installSkill: false,
+    nativeChecks: false,
     contract: `${SHARED_CONTRACT}
 
 Import from "three" (and "three/addons/..." for anything under examples/jsm) —

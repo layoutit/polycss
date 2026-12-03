@@ -8,7 +8,7 @@ import {
 
 function App() {
   return (
-    <PolyCamera rotX={65} rotY={45} zoom={0.1} style={{ width: "100%", height: "100vh" }}>
+    <PolyCamera rotX={65} rotY={45} zoom={2} style={{ width: "100%", height: "100vh" }}>
       <PolyOrbitControls animate={{ speed: 0.3 }} />
       <PolyScene>
         <PolyIcosahedron size={100} color="#ff6644" />

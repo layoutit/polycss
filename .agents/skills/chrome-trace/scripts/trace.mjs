@@ -44,8 +44,8 @@ Examples:
   node .agents/skills/chrome-trace/scripts/trace.mjs motion --page nonvoxel --mesh teapot --gpu-details full --trace-out bench/results/teapot-full-gpu.trace.json --label teapot-full-gpu
   node .agents/skills/chrome-trace/scripts/trace.mjs drag --mesh teapot --degrees 360 --frame-details --label teapot-drag
   node .agents/skills/chrome-trace/scripts/trace.mjs generic --url http://127.0.0.1:3000 --action drag --selector "#viewport"
-  node .agents/skills/chrome-trace/scripts/trace.mjs motion --report --markdown-out bench/results/garden.md
-  node .agents/skills/chrome-trace/scripts/trace.mjs report bench/results/garden.json --markdown-out bench/results/garden.md
+  node .agents/skills/chrome-trace/scripts/trace.mjs motion --report --markdown-out bench/results/saucer.md
+  node .agents/skills/chrome-trace/scripts/trace.mjs report bench/results/saucer.json --markdown-out bench/results/saucer.md
   node .agents/skills/chrome-trace/scripts/trace.mjs compare before.json after.json --markdown-out report.md
 `);
 }

@@ -189,7 +189,6 @@ try {
   invariant(JSON.stringify(installedManifest.files) === JSON.stringify([
     "bin/",
     "dist/**/*.js",
-    "!dist/public-types.js",
     "dist/{browser,constants,errors,index,public-types,reader,writer}.d.ts",
     "LICENSE",
     "README.md",

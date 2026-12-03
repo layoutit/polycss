@@ -16,12 +16,18 @@ function AnimatedScene() {
 
   useEffect(() => {
     let disposed = false;
+    let loaded: ParseResult | null = null;
     loadMesh("https://polycss.com/gallery/glb/AnimatedWizard.glb").then((result) => {
-      if (!disposed) setParseResult(result);
+      if (disposed) {
+        result.dispose();
+        return;
+      }
+      loaded = result;
+      setParseResult(result);
     });
     return () => {
       disposed = true;
-      parseResult?.dispose();
+      loaded?.dispose();
     };
   }, []);
 
@@ -51,7 +57,7 @@ function AnimatedScene() {
 
 function App() {
   return (
-    <PolyPerspectiveCamera rotX={65} rotY={45} zoom={0.1} style={{ width: "100%", height: "100vh" }}>
+    <PolyPerspectiveCamera rotX={65} rotY={45} zoom={5} style={{ width: "100%", height: "100vh" }}>
       <PolyOrbitControls animate={{ speed: 0.3 }} />
       <PolyScene>
         <AnimatedScene />

@@ -365,7 +365,7 @@ function Viewer() {
   const { polygons, loading, error } = usePolyMesh("/model.glb");
 
   if (loading) return <Spinner />;
-  if (error) return <div>Error: {error}</div>;
+  if (error) return <div>Error: {error.message}</div>;
 
   return (
     <PolyCamera>

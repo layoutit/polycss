@@ -31,6 +31,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -65,14 +66,10 @@ const NO_NODE_BUILTINS = new Set(["core", "polycss", "react", "vue", "fonts"]);
 const MORPH_NODE_PREFIX = `src${sep}prepare${sep}`;
 
 /**
- * Known deep-src imports that are accepted for now. Keep this list SHORT and
- * annotated; every entry is debt.
+ * Known deep-src imports that are accepted for now. Keep this list empty;
+ * every entry is debt.
  */
-export const DEEP_IMPORT_ALLOWLIST = new Set([
-  // bench/ is not a workspace member, and the atlas emit surface it measures
-  // is intentionally not public API. Tracked as F1 in the architecture notes.
-  "bench/entries/atlasBackground.ts",
-]);
+export const DEEP_IMPORT_ALLOWLIST = new Set();
 
 const SOURCE_RE = /\.(ts|tsx|mts|cts|mjs|cjs|js)$/;
 
@@ -661,10 +658,7 @@ export function runChecks(root) {
   return violations;
 }
 
-const isDirectRun =
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) {
+if (isDirectRun(import.meta.url)) {
   const violations = runChecks(repoRoot);
   if (violations.length > 0) {
     console.error("Boundary check failed:\n");

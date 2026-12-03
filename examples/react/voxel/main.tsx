@@ -8,7 +8,7 @@ import {
 
 function App() {
   return (
-    <PolyCamera rotX={65} rotY={45} zoom={0.1} style={{ width: "100%", height: "100vh" }}>
+    <PolyCamera rotX={65} rotY={45} zoom={5} style={{ width: "100%", height: "100vh" }}>
       <PolyOrbitControls animate={{ speed: 0.3 }} />
       <PolyScene>
         <PolyMesh src="https://polycss.com/gallery/vox/apple.vox" autoCenter />

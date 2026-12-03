@@ -8,7 +8,7 @@ import {
 } from "@layoutit/polycss";
 
 const host = document.getElementById("host")!;
-const camera = createPolyOrthographicCamera({ rotX: 65, rotY: 45, zoom: 0.1 });
+const camera = createPolyOrthographicCamera({ rotX: 65, rotY: 45, zoom: 1.5 });
 const scene = createPolyScene(host, { camera });
 
 createPolyOrbitControls(scene, { animate: { speed: 0.3 } });

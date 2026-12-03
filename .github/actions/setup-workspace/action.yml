@@ -1,0 +1,26 @@
+name: Setup PolyCSS Workspace
+description: Install pinned pnpm 10.32.1, Node 22 with pnpm cache, and frozen workspace dependencies.
+inputs:
+  registry-url:
+    description: Optional npm registry URL for actions/setup-node (e.g. https://registry.npmjs.org).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up pnpm
+      uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      with:
+        version: 10.32.1
+
+    - name: Set up Node
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 22
+        cache: pnpm
+        registry-url: ${{ inputs.registry-url }}
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

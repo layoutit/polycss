@@ -5,7 +5,7 @@
  * Generates UV-sphere meshes with controllable poly count for benchmarking
  * the dynamic CSS lighting path beyond real OBJ mesh sizes.
  *
- * Used by bench/perf.html when mesh=synth-Nk is passed as a URL param.
+ * Used by bench/perf-vanilla.html when mesh=synth-Nk is passed as a URL param.
  * Exported as ES module so it can be imported directly by the browser.
  *
  * Polygon shape matches packages/core/src/types.ts `Polygon`:
@@ -120,7 +120,49 @@ export const SYNTH_PRESETS = {
  * @param {string} name — e.g. "synth-10k"
  * @returns {object|null}
  */
+function buildBoxFaces(halfSize, colors) {
+  const h = halfSize;
+  const [top, bottom, front, back, right, left] = Array.isArray(colors)
+    ? colors
+    : [colors, colors, colors, colors, colors, colors];
+  return [
+    { color: top, vertices: [[-h, -h, h], [h, -h, h], [h, h, h], [-h, h, h]] },
+    { color: bottom, vertices: [[-h, h, -h], [h, h, -h], [h, -h, -h], [-h, -h, -h]] },
+    { color: front, vertices: [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]] },
+    { color: back, vertices: [[h, h, -h], [-h, h, -h], [-h, h, h], [h, h, h]] },
+    { color: right, vertices: [[h, -h, -h], [h, h, -h], [h, h, h], [h, -h, h]] },
+    { color: left, vertices: [[-h, h, -h], [-h, -h, -h], [-h, -h, h], [-h, h, h]] },
+  ];
+}
+
+export function buildTranslucentGlassMesh() {
+  const polygons = [
+    ...buildBoxFaces(12, "#ef4444"),
+    ...buildBoxFaces(24, [
+      "rgba(56, 189, 248, 0.55)",
+      "rgba(56, 189, 248, 0.55)",
+      "rgba(167, 139, 250, 0.5)",
+      "rgba(167, 139, 250, 0.5)",
+      "rgba(52, 211, 153, 0.5)",
+      "rgba(52, 211, 153, 0.5)",
+    ]),
+  ];
+  return {
+    polygons,
+    objectUrls: [],
+    dispose: () => {},
+    warnings: [],
+    metadata: {
+      triangleCount: polygons.length * 2,
+      meshes: ["synth-glass"],
+      materials: ["opaque-core", "translucent-shell"],
+      sourceBytes: 0,
+    },
+  };
+}
+
 export function getSynthMesh(name) {
+  if (name === "synth-glass") return buildTranslucentGlassMesh();
   const count = SYNTH_PRESETS[name];
   if (count == null) return null;
   return buildSynthMesh(count);

@@ -390,4 +390,55 @@ describe("updateStableTriangleDom — strategies + point lights (vanilla parity)
     probe.style.color = expected;
     expect(lit.leaf.style.color).toBe(probe.style.color);
   });
+
+  it("applies colorMaxStep and colorFreezeFrames throttling on repeated updates", () => {
+    stubCornerTriangleSupported();
+    const parseRgb = (css: string) => {
+      const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css.trim());
+      if (hex) return [parseInt(hex[1], 16), parseInt(hex[2], 16), parseInt(hex[3], 16)];
+      return (css.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+    };
+    const root = document.createElement("div");
+    const leaf = document.createElement("u");
+    root.append(leaf);
+    expect(
+      updateStableTriangleDom(root, [{ ...TRI, color: "#112233" }], {
+        directionalLight: DIRECTIONAL,
+        ambientLight: AMBIENT,
+      }),
+    ).toBe(true);
+    const firstRgb = parseRgb(leaf.style.color);
+    expect(firstRgb).toHaveLength(3);
+
+    expect(
+      updateStableTriangleDom(root, [{ ...TRI, color: "#eeffdd" }], {
+        directionalLight: DIRECTIONAL,
+        ambientLight: AMBIENT,
+        colorFreezeFrames: 2,
+        colorFrame: 0,
+        colorMaxStep: 4,
+      }),
+    ).toBe(true);
+    const clampedColor = leaf.style.color;
+    const clampedRgb = parseRgb(clampedColor);
+    expect(clampedRgb).toHaveLength(3);
+    const maxDelta = Math.max(
+      Math.abs(clampedRgb[0] - firstRgb[0]),
+      Math.abs(clampedRgb[1] - firstRgb[1]),
+      Math.abs(clampedRgb[2] - firstRgb[2]),
+    );
+    expect(maxDelta).toBeGreaterThan(0);
+    expect(maxDelta).toBeLessThanOrEqual(4);
+
+    expect(
+      updateStableTriangleDom(root, [{ ...TRI, color: "#eeffdd" }], {
+        directionalLight: DIRECTIONAL,
+        ambientLight: AMBIENT,
+        colorFreezeFrames: 2,
+        colorFrame: 1,
+        colorMaxStep: 4,
+      }),
+    ).toBe(true);
+    expect(leaf.style.color).toBe(clampedColor);
+  });
 });

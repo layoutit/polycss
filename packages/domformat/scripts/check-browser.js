@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -11,6 +11,7 @@ import { buildDom } from "../src/writer.js";
 import { invariant } from "../src/errors.js";
 import { crc32 } from "../src/crc32.js";
 import { loadManifest } from "../src/manifest.js";
+import { availableBrowser, browserArguments, contentType } from "./lib/harness.js";
 import { CSSGRAPHICS_REVISION, STABLE_CSSGRAPHICS_BROWSER_CONTRACTS } from "../test/cssgraphics-contracts.js";
 import {
   syntheticAdapterTechniquesInput,
@@ -33,35 +34,6 @@ const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const temporary = await mkdtemp(join(tmpdir(), "domformat-browser-release-"));
 let server;
 let launchedBrowser;
-
-function contentType(path) {
-  if (path.endsWith(".html")) return "text/html;charset=utf-8";
-  if (path.endsWith(".js")) return "text/javascript;charset=utf-8";
-  if (path.endsWith(".json")) return "application/json;charset=utf-8";
-  if (path.endsWith(".css")) return "text/css;charset=utf-8";
-  if (path.endsWith(".png")) return "image/png";
-  return "application/octet-stream";
-}
-
-async function availableBrowser() {
-  const candidates = [
-    process.env.DOMFORMAT_BROWSER,
-    chromium.executablePath(),
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/usr/bin/google-chrome",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ].filter(Boolean);
-  for (const candidate of candidates) {
-    try {
-      await access(candidate);
-      return candidate;
-    } catch {}
-  }
-  invariant(false, "MISSING_RELEASE_BROWSER", "A Chromium-family browser is required for the real-browser release gate. Set DOMFORMAT_BROWSER to its executable path.");
-}
 
 function serve(explicitFiles, runtimeRoot, runtimeRequests) {
   return createServer(async (request, response) => {
@@ -86,13 +58,6 @@ function serve(explicitFiles, runtimeRoot, runtimeRequests) {
       response.end("missing");
     }
   });
-}
-
-function browserArguments() {
-  return process.env.DOMFORMAT_BROWSER_NO_SANDBOX === "1"
-    || (typeof process.getuid === "function" && process.getuid() === 0)
-    ? ["--no-sandbox"]
-    : [];
 }
 
 function diagnosticSuffix(status, diagnostics, error) {

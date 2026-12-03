@@ -6,59 +6,38 @@
  * A fix in one copy MUST land in the others — historically that rule lived
  * only in a PR checklist, and it failed silently (unmirrored fixes shipped).
  *
- * Three enforcement modes:
+ * Two enforcement modes (no static hash lock):
  *
  * - IDENTICAL groups: files that must stay byte-for-byte equal (the react↔vue
  *   clones). Any divergence fails.
  *
- * - SYNC sets: files that mirror each other *semantically* but not textually
- *   (vanilla↔react/vue). Their content hashes are pinned in
- *   .github/mirror-lock.json. Editing any file in a set fails CI until the
- *   author re-pins with `pnpm check:mirrors --update`. The lock proves the
- *   tree matches what was reviewed; on its own it does NOT prove the change
- *   was mirrored, because `--update` regenerates it from the current tree.
- *
- * - LANE PARITY: the part that actually enforces mirroring. Each sync set is
- *   compared against a base ref at two granularities. Per mirrored PAIR (the
- *   same file name in two lanes — `useReceiverShadows.tsx` ↔ `.ts`): if one
- *   member moved, its counterpart must have moved in the same diff. Per SET
- *   lane partition, for the members that have no counterpart. A set-wide lane
- *   check alone is not enough — it collapses each lane to one boolean, so two
- *   unrelated one-lane edits mark both lanes touched and pass. Re-pinning the
- *   lock cannot launder either check, because the lock is not consulted here.
- *
- * - SET STRUCTURE: lane parity can only compare files that exist and are
- *   declared, so it is blind to the two ways a mirror pair is broken WITHOUT a
- *   one-sided edit — adding a new module to one lane (no counterpart exists, so
- *   no pair is formed) and deleting a counterpart (a deletion reads as a
- *   "change" in `git diff --name-only`, so both lanes look touched). The
- *   structure check runs off the FILESYSTEM, before the lock and before the
- *   base ref, and is therefore immune to both: every file under a set's
- *   `laneRoots` must be declared, every declared file must exist, and every
- *   pair key must be present in every one of the set's `pairLanes`. It also
- *   validates the declaration itself, so a `pairLanes` naming a lane the set
- *   has no files in fails loudly instead of silently disabling pairing.
+ * - SET STRUCTURE & LANE PARITY: files that mirror each other semantically
+ *   (vanilla↔react/vue and react↔vue). Structure checks run off the filesystem
+ *   before any git diff (every file under `laneRoots` must be declared, every
+ *   declared file must exist, every pair key must exist in all `pairLanes`,
+ *   and every `crossLaneGroups` table must be total). Lane parity then diffs
+ *   against a base ref at per-pair and per-cross-lane-group granularity.
  *
  * What lane parity does NOT prove: that two changes are the SAME change. Both
  * sides moving satisfies it even when the edits are unrelated. The mechanical
  * part — both sides changed, both still exist, neither side is a pure deletion
  * or a one-lane addition — is enforced here; semantic equivalence is a review
- * responsibility. See AGENTS.md → "Mirror enforcement".
+ * responsibility. See AGENTS.md → "Cross-package discipline & automated guards".
  *
  *   Intentional per-renderer divergence is declared in
- *   .github/mirror-waivers.json, which `--update` never writes. Each waiver
- *   authorizes ONE reviewed divergence: it must differ from the entry at the
- *   base ref, and its `baseHashes` must match the waived files' base content.
- *   A merged waiver therefore cannot silently excuse later work.
+ *   .github/mirror-waivers.json. Each waiver authorizes ONE reviewed
+ *   divergence: it must differ from the entry at the base ref, and its
+ *   `baseHashes` must match the waived files' base content. An already-merged
+ *   waiver is never applicable to later diffs (logged as a cleanup warning),
+ *   and an invalid or hash-mismatched waiver introduced in the diff fails closed.
  *
  * The lane check must not be able to disable itself. An explicit `--base` that
  * does not resolve, and a `git diff` that fails once a base HAS resolved, are
  * hard errors. `--require-base` (used by CI) turns "no base resolvable at all"
  * into an error too. The only surviving skip is a local developer run with no
- * `--base`, no GITHUB_BASE_REF and no origin/main, and it shouts.
+ * `--base`, no GITHUB_BASE_REF, no origin/main, and no local main, and it shouts.
  *
- * Run: `node .github/scripts/check-mirrors.mjs [--update] [--base <ref>]
- *       [--require-base]`
+ * Run: `node .github/scripts/check-mirrors.mjs [--base <ref>] [--require-base]`
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -67,10 +46,10 @@ import {
   readFileSync,
   readdirSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -143,11 +122,10 @@ export const IDENTICAL_GROUPS = [
 
 /**
  * Semantically-mirrored sets whose copies are structurally different.
- * Hashes are pinned in mirror-lock.json; any edit requires --update.
- * Lane parity (below) is what proves the edit reached every renderer.
+ * Lane parity against the base ref proves edits reached every mirrored lane.
  *
  * Set fields:
- *  - `files`      the mirrored members: lock-pinned, lane-parity checked, and
+ *  - `files`      the mirrored members: lane-parity checked and
  *                 counterpart-checked across `pairLanes`.
  *  - `pairLanes`  the lanes whose same-named files are true per-file
  *                 counterparts. Declared, never inferred (see derivePairs).
@@ -159,10 +137,12 @@ export const IDENTICAL_GROUPS = [
  *  - `crossLaneGroups`
  *                 the explicit semantic mapping for lanes whose files do not
  *                 correspond by name. Each group names, per lane, the file(s)
- *                 implementing one unit; if any of them changed, every lane in
- *                 that group must have changed. A set that declares groups must
- *                 place EVERY member in exactly one of them (see
- *                 checkSetDeclarations), so the table cannot go partial.
+ *                 implementing one unit; optional `coreDelegations` maps a lane
+ *                 to shared `packages/core/...` file(s) that satisfy that lane
+ *                 when a renderer delegates directly to core. A set that
+ *                 declares groups must place EVERY member in exactly one of
+ *                 them (see checkSetDeclarations), so the table cannot go
+ *                 partial.
  *  - `unmirrored` explicit, annotated exemptions from the two structural
  *                 rules: a file under a mirrored root that is genuinely
  *                 lane-local and has no counterpart. Each entry is debt and
@@ -248,7 +228,11 @@ export const SYNC_SETS = [
         // framework puts it in triangle.tsx, and vanilla's
         // SOLID_TRIANGLE_BORDER_WIDTH ("0 48px 96px 48px") lives in
         // stableTriangle.ts against the framework's solidTriangleStyle.ts.
-        // Pairing those files 1:1 would fail correctly-mirrored work.
+        // Vanilla's solidTrianglePlan.ts delegates formatting directly to
+        // packages/core/src/atlas/solidTrianglePlan.ts.
+        coreDelegations: {
+          polycss: ["packages/core/src/atlas/solidTrianglePlan.ts"],
+        },
         files: [
           "packages/polycss/src/render/atlas/solidTrianglePlan.ts",
           "packages/polycss/src/render/atlas/stableTriangle.ts",
@@ -441,6 +425,256 @@ export const SYNC_SETS = [
         "Framework-local barrel; same reason as the React one.",
     },
   },
+  {
+    name: "scene-components",
+    // Top-level React↔Vue scene components and hooks/composables. Subdirectories
+    // (`atlas/`, `mesh/`) and `voxelRenderer.ts` are owned by dedicated sets.
+    pairLanes: ["react", "vue"],
+    shallow: true,
+    rootMatch: /^(?!voxel)/,
+    laneRoots: [
+      "packages/react/src/scene",
+      "packages/vue/src/scene",
+    ],
+    hint:
+      "Top-level React and Vue scene components/composables (PolyScene, PolyMesh, " +
+      "PolyGround, PolyIframe, events, useMesh, usePolyMaterial) are mirrored pairs.",
+    files: [
+      "packages/react/src/scene/PolyGround.tsx",
+      "packages/react/src/scene/PolyIframe.tsx",
+      "packages/react/src/scene/PolyMesh.tsx",
+      "packages/react/src/scene/PolyScene.tsx",
+      "packages/react/src/scene/events.ts",
+      "packages/react/src/scene/index.ts",
+      "packages/react/src/scene/sceneContext.ts",
+      "packages/react/src/scene/useMesh.ts",
+      "packages/react/src/scene/usePolyMaterial.ts",
+      "packages/react/src/scene/useSceneContext.ts",
+      "packages/vue/src/scene/PolyGround.ts",
+      "packages/vue/src/scene/PolyIframe.ts",
+      "packages/vue/src/scene/PolyMesh.ts",
+      "packages/vue/src/scene/PolyScene.ts",
+      "packages/vue/src/scene/events.ts",
+      "packages/vue/src/scene/index.ts",
+      "packages/vue/src/scene/sceneContext.ts",
+      "packages/vue/src/scene/useMesh.ts",
+      "packages/vue/src/scene/usePolyMaterial.ts",
+      "packages/vue/src/scene/useSceneContext.ts",
+    ],
+  },
+  {
+    name: "three-adapters",
+    // React↔Vue Three-like parity components.
+    pairLanes: ["react", "vue"],
+    laneRoots: [
+      "packages/react/src/three",
+      "packages/vue/src/three",
+    ],
+    hint:
+      "The Three-like parity components under src/three/ are mirrored across " +
+      "React and Vue.",
+    files: [
+      "packages/react/src/three/PolyThreeMesh.tsx",
+      "packages/react/src/three/PolyThreeOrthographicCamera.tsx",
+      "packages/react/src/three/PolyThreePerspectiveCamera.tsx",
+      "packages/react/src/three/index.ts",
+      "packages/vue/src/three/PolyThreeMesh.ts",
+      "packages/vue/src/three/PolyThreeOrthographicCamera.ts",
+      "packages/vue/src/three/PolyThreePerspectiveCamera.ts",
+      "packages/vue/src/three/index.ts",
+    ],
+  },
+  {
+    name: "animation",
+    pairLanes: ["react", "vue"],
+    laneRoots: [
+      "packages/react/src/animation",
+      "packages/vue/src/animation",
+    ],
+    hint: "usePolyAnimation is mirrored across React and Vue.",
+    files: [
+      "packages/react/src/animation/usePolyAnimation.ts",
+      "packages/vue/src/animation/usePolyAnimation.ts",
+    ],
+  },
+  {
+    name: "camera",
+    pairLanes: ["react", "vue"],
+    laneRoots: [
+      "packages/react/src/camera",
+      "packages/vue/src/camera",
+    ],
+    hint: "Camera components, context, and useCamera are mirrored across React and Vue.",
+    files: [
+      "packages/react/src/camera/PolyCamera.tsx",
+      "packages/react/src/camera/PolyOrthographicCamera.tsx",
+      "packages/react/src/camera/PolyPerspectiveCamera.tsx",
+      "packages/react/src/camera/context.ts",
+      "packages/react/src/camera/index.ts",
+      "packages/react/src/camera/useCamera.ts",
+      "packages/vue/src/camera/PolyCamera.ts",
+      "packages/vue/src/camera/PolyOrthographicCamera.ts",
+      "packages/vue/src/camera/PolyPerspectiveCamera.ts",
+      "packages/vue/src/camera/context.ts",
+      "packages/vue/src/camera/index.ts",
+      "packages/vue/src/camera/useCamera.ts",
+    ],
+  },
+  {
+    name: "controls",
+    laneRoots: [
+      "packages/react/src/controls",
+      "packages/vue/src/controls",
+    ],
+    hint: "Camera and transform controls are mirrored across React and Vue.",
+    crossLaneGroups: [
+      {
+        name: "orbit-and-map-controls",
+        files: [
+          "packages/react/src/controls/PolyOrbitControls.tsx",
+          "packages/react/src/controls/PolyMapControls.tsx",
+          "packages/react/src/controls/controlsEffects.ts",
+          "packages/react/src/controls/sharedControls.ts",
+          "packages/vue/src/controls/PolyOrbitControls.ts",
+          "packages/vue/src/controls/PolyMapControls.ts",
+        ],
+      },
+      {
+        name: "first-person-controls",
+        files: [
+          "packages/react/src/controls/PolyFirstPersonControls.tsx",
+          "packages/vue/src/controls/PolyFirstPersonControls.ts",
+        ],
+      },
+      {
+        name: "transform-controls",
+        files: [
+          "packages/react/src/controls/TransformControls.tsx",
+          "packages/vue/src/controls/PolyTransformControls.ts",
+        ],
+      },
+      {
+        name: "controls-barrel",
+        files: [
+          "packages/react/src/controls/index.ts",
+          "packages/vue/src/controls/index.ts",
+        ],
+      },
+    ],
+    files: [
+      "packages/react/src/controls/PolyFirstPersonControls.tsx",
+      "packages/react/src/controls/PolyMapControls.tsx",
+      "packages/react/src/controls/PolyOrbitControls.tsx",
+      "packages/react/src/controls/TransformControls.tsx",
+      "packages/react/src/controls/controlsEffects.ts",
+      "packages/react/src/controls/index.ts",
+      "packages/react/src/controls/sharedControls.ts",
+      "packages/vue/src/controls/PolyFirstPersonControls.ts",
+      "packages/vue/src/controls/PolyMapControls.ts",
+      "packages/vue/src/controls/PolyOrbitControls.ts",
+      "packages/vue/src/controls/PolyTransformControls.ts",
+      "packages/vue/src/controls/index.ts",
+    ],
+  },
+  {
+    name: "helpers",
+    pairLanes: ["react", "vue"],
+    laneRoots: [
+      "packages/react/src/helpers",
+      "packages/vue/src/helpers",
+    ],
+    hint: "Scene helpers (PolyAxesHelper, PolyDirectionalLightHelper) are mirrored across React and Vue.",
+    files: [
+      "packages/react/src/helpers/PolyAxesHelper.tsx",
+      "packages/react/src/helpers/PolyDirectionalLightHelper.tsx",
+      "packages/react/src/helpers/index.ts",
+      "packages/vue/src/helpers/PolyAxesHelper.ts",
+      "packages/vue/src/helpers/PolyDirectionalLightHelper.ts",
+      "packages/vue/src/helpers/index.ts",
+    ],
+  },
+  {
+    name: "select",
+    laneRoots: [
+      "packages/react/src/select",
+      "packages/vue/src/select",
+    ],
+    hint: "Selection components (Select / PolySelect) are mirrored across React and Vue.",
+    crossLaneGroups: [
+      {
+        name: "select-component",
+        files: [
+          "packages/react/src/select/Select.tsx",
+          "packages/vue/src/select/PolySelect.ts",
+        ],
+      },
+      {
+        name: "select-barrel",
+        files: [
+          "packages/react/src/select/index.ts",
+          "packages/vue/src/select/index.ts",
+        ],
+      },
+    ],
+    files: [
+      "packages/react/src/select/Select.tsx",
+      "packages/react/src/select/index.ts",
+      "packages/vue/src/select/PolySelect.ts",
+      "packages/vue/src/select/index.ts",
+    ],
+  },
+  {
+    name: "shapes",
+    pairLanes: ["react", "vue"],
+    laneRoots: [
+      "packages/react/src/shapes",
+      "packages/vue/src/shapes",
+    ],
+    hint: "Primitive shape components (Poly, PolyShapes) are mirrored across React and Vue.",
+    files: [
+      "packages/react/src/shapes/Poly.tsx",
+      "packages/react/src/shapes/PolyShapes.tsx",
+      "packages/react/src/shapes/index.ts",
+      "packages/vue/src/shapes/Poly.ts",
+      "packages/vue/src/shapes/PolyShapes.ts",
+      "packages/vue/src/shapes/index.ts",
+    ],
+    unmirrored: {
+      "packages/react/src/shapes/types.ts":
+        "React JSX prop/event type definitions; Vue declares its shape prop types inline in PolyShapes.ts.",
+    },
+  },
+  {
+    name: "store",
+    pairLanes: ["react", "vue"],
+    laneRoots: [
+      "packages/react/src/store",
+      "packages/vue/src/store",
+    ],
+    hint: "SceneStore is mirrored across React and Vue.",
+    files: [
+      "packages/react/src/store/index.ts",
+      "packages/react/src/store/sceneStore.ts",
+      "packages/vue/src/store/index.ts",
+      "packages/vue/src/store/sceneStore.ts",
+    ],
+  },
+  {
+    name: "package-root",
+    pairLanes: ["react", "vue"],
+    shallow: true,
+    laneRoots: [
+      "packages/react/src",
+      "packages/vue/src",
+    ],
+    hint: "Top-level React and Vue barrels and renderStats are mirrored.",
+    files: [
+      "packages/react/src/index.ts",
+      "packages/react/src/renderStats.ts",
+      "packages/vue/src/index.ts",
+      "packages/vue/src/renderStats.ts",
+    ],
+  },
 ];
 
 /** Renderer packages that form the parity lanes. */
@@ -499,12 +733,15 @@ const DISCOVERY_SKIPPED_DIRS = new Set([
   "build",
 ]);
 
-function* walkSourceFiles(dir) {
+function* walkSourceFiles(dir, shallow = false) {
   for (const entry of readdirSync(dir)) {
     if (DISCOVERY_SKIPPED_DIRS.has(entry)) continue;
     const abs = resolve(dir, entry);
-    if (statSync(abs).isDirectory()) yield* walkSourceFiles(abs);
-    else if (MIRROR_SOURCE_RE.test(entry)) yield abs;
+    if (statSync(abs).isDirectory()) {
+      if (!shallow) yield* walkSourceFiles(abs, false);
+    } else if (MIRROR_SOURCE_RE.test(entry)) {
+      yield abs;
+    }
   }
 }
 
@@ -523,7 +760,7 @@ export function listLaneRootFiles(root, set) {
       missingRoots.push(laneRoot);
       continue;
     }
-    for (const file of walkSourceFiles(abs)) {
+    for (const file of walkSourceFiles(abs, Boolean(set.shallow))) {
       const rel = relative(root, file).split(sep).join("/");
       const base = rel.split("/").pop();
       if (isMirrorTestFile(rel)) continue;
@@ -656,6 +893,36 @@ export function checkSetDeclarations(root, sets) {
               "instead, with the reason they are lane-local.",
           );
         }
+        if (group.coreDelegations) {
+          for (const [lane, coreFiles] of Object.entries(group.coreDelegations)) {
+            if (!lanes.has(lane)) {
+              add(
+                `cross-lane group "${name}" declares coreDelegations for lane "${lane}", ` +
+                  "which is not present in the group",
+              );
+              continue;
+            }
+            if (!Array.isArray(coreFiles) || coreFiles.length === 0) {
+              add(
+                `cross-lane group "${name}" declares empty coreDelegations for lane "${lane}"`,
+              );
+              continue;
+            }
+            for (const cf of coreFiles) {
+              if (typeof cf !== "string" || !cf.startsWith("packages/core/")) {
+                add(
+                  `cross-lane group "${name}" coreDelegations for lane "${lane}" names "${cf}", ` +
+                    'which must live under "packages/core/"',
+                );
+              } else if (!existsSync(resolve(root, cf))) {
+                add(
+                  `cross-lane group "${name}" coreDelegations for lane "${lane}" names "${cf}", ` +
+                    "which does not exist",
+                );
+              }
+            }
+          }
+        }
       }
       // The table is only worth trusting if it is TOTAL: a member left out of
       // every group would silently fall back to the coarse set-wide lane check,
@@ -682,6 +949,33 @@ export function checkSetDeclarations(root, sets) {
           "it (and its counterpart in every pair lane) to the set's `files`, " +
           "or declare it in `unmirrored` with the reason it is lane-local.",
       );
+    }
+
+    if (set.shallow) {
+      const coveredRoots = new Set(sets.flatMap((entry) => entry.laneRoots ?? []));
+      for (const laneRoot of set.laneRoots ?? []) {
+        const absRoot = resolve(root, laneRoot);
+        if (!existsSync(absRoot) || !statSync(absRoot).isDirectory()) continue;
+        for (const entry of readdirSync(absRoot)) {
+          if (DISCOVERY_SKIPPED_DIRS.has(entry)) continue;
+          const absSub = resolve(absRoot, entry);
+          if (!statSync(absSub).isDirectory()) continue;
+          const relSub = relative(root, absSub).split(sep).join("/");
+          const isCovered =
+            coveredRoots.has(relSub) ||
+            [...coveredRoots].some((r) => r.startsWith(`${relSub}/`));
+          if (isCovered) continue;
+          const hasNonTestSource = [...walkSourceFiles(absSub, false)].some(
+            (absFile) => !isMirrorTestFile(relative(root, absFile).split(sep).join("/")),
+          );
+          if (hasNonTestSource) {
+            add(
+              `shallow mirror root "${laneRoot}" contains uncovered source subdirectory "${relSub}". ` +
+                "Add a sync set covering it (or add it to an existing set's `laneRoots`).",
+            );
+          }
+        }
+      }
     }
   }
   return failures;
@@ -735,45 +1029,6 @@ export function checkCounterparts(root, sets) {
   return failures;
 }
 
-export function computeSyncHashes(root, sets) {
-  const lock = {};
-  for (const set of sets) {
-    lock[set.name] = {};
-    for (const file of set.files) {
-      const abs = resolve(root, file);
-      lock[set.name][file] = existsSync(abs)
-        ? sha256(readFileSync(abs))
-        : "<missing>";
-    }
-  }
-  return lock;
-}
-
-export function checkSyncSets(root, sets, lock) {
-  const failures = [];
-  for (const set of sets) {
-    const pinned = lock[set.name];
-    if (!pinned) {
-      failures.push({
-        set: set.name,
-        files: set.files,
-        reason: "set is not pinned in mirror-lock.json",
-        hint: set.hint,
-      });
-      continue;
-    }
-    const current = computeSyncHashes(root, [set])[set.name];
-    const changed = set.files.filter((file) => pinned[file] !== current[file]);
-    const stale = Object.keys(pinned).filter(
-      (file) => !set.files.includes(file),
-    );
-    if (changed.length > 0 || stale.length > 0) {
-      failures.push({ set: set.name, files: changed, stale, hint: set.hint });
-    }
-  }
-  return failures;
-}
-
 function git(root, args) {
   const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
   if (result.error || result.status !== 0) return null;
@@ -784,7 +1039,7 @@ const verifyRef = (root, ref) => git(root, ["rev-parse", "--verify", `${ref}^{co
 
 /**
  * Base resolution order: --base <ref> → origin/$GITHUB_BASE_REF → merge-base
- * with origin/main → origin/main.
+ * with origin/main → origin/main → merge-base with main → main.
  *
  * Returns `{ base, source }`, `{ error }` (hard failure), or `{ skip, reason }`.
  * An explicitly requested `--base` that does not resolve is an ERROR — the
@@ -810,6 +1065,8 @@ export function resolveBaseRef(root, argv = [], env = process.env) {
 
   if (env.GITHUB_BASE_REF) {
     const ref = `origin/${env.GITHUB_BASE_REF}`;
+    const mb = git(root, ["merge-base", "HEAD", ref]);
+    if (mb) return { base: mb, source: `merge-base(HEAD, ${ref})` };
     const resolved = verifyRef(root, ref);
     if (resolved) return { base: resolved, source: ref };
   }
@@ -820,9 +1077,15 @@ export function resolveBaseRef(root, argv = [], env = process.env) {
   const originMain = verifyRef(root, "origin/main");
   if (originMain) return { base: originMain, source: "origin/main" };
 
+  const localMergeBase = git(root, ["merge-base", "HEAD", "main"]);
+  if (localMergeBase) return { base: localMergeBase, source: "merge-base(HEAD, main)" };
+
+  const localMain = verifyRef(root, "main");
+  if (localMain) return { base: localMain, source: "main" };
+
   const reason =
     "no base ref could be resolved (no --base, no usable GITHUB_BASE_REF, " +
-    "no origin/main). Shallow clone or missing remote? CI must check out " +
+    "no origin/main, no local main). Shallow clone or missing remote? CI must check out " +
     "with fetch-depth: 0.";
   if (argv.includes("--require-base")) return { error: reason };
   return { skip: true, reason };
@@ -923,7 +1186,14 @@ export function deriveCrossLaneGroups(set) {
       if (!lanes.has(lane)) lanes.set(lane, []);
       lanes.get(lane).push(file);
     }
-    if (lanes.size > 1) groups.push({ key: group.name, lanes, group: true });
+    const coreDelegations = new Map();
+    for (const [lane, coreFiles] of Object.entries(group.coreDelegations ?? {})) {
+      if (!lanes.has(lane)) continue;
+      coreDelegations.set(lane, [...coreFiles]);
+    }
+    if (lanes.size > 1) {
+      groups.push({ key: group.name, lanes, coreDelegations, group: true });
+    }
   }
   return groups;
 }
@@ -1136,6 +1406,7 @@ export function bindWaivers(root, base, waivers, options = {}) {
     const baseEntry = baseWaivers[name];
     if (baseEntry && canonicalJson(baseEntry) === canonicalJson(waiver)) {
       rejections.set(name, {
+        alreadyAtBase: true,
         reason:
           "this waiver entry is byte-identical to the one already at the base " +
           "ref, so it is not part of this diff. A waiver authorizes ONE " +
@@ -1203,9 +1474,20 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
 
   for (const set of sets) {
     const lanes = partitionLanes(set.files);
+    const setCoreDelegations = new Map();
+    for (const group of set.crossLaneGroups ?? []) {
+      for (const [lane, coreFiles] of Object.entries(group.coreDelegations ?? {})) {
+        if (!lanes.has(lane)) continue;
+        if (!setCoreDelegations.has(lane)) setCoreDelegations.set(lane, []);
+        setCoreDelegations.get(lane).push(...coreFiles);
+      }
+    }
     if (lanes.size < 2) continue;
 
-    const classify = (laneMap, exclude) => {
+    // Core delegations satisfy an unchanged lane when another lane's renderer
+    // files moved, but a pure `packages/core/` edit with zero renderer-lane
+    // files touched never initiates a renderer-lane divergence.
+    const classify = (laneMap, coreDelegations, exclude) => {
       const changedLanes = [];
       const unchangedLanes = [];
       const files = [];
@@ -1220,7 +1502,22 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
           unchangedLanes.push(lane);
         }
       }
-      return { changedLanes, unchangedLanes, files };
+      if (changedLanes.length === 0 || !coreDelegations || coreDelegations.size === 0) {
+        return { changedLanes, unchangedLanes, files };
+      }
+      const remainingUnchanged = [];
+      for (const lane of unchangedLanes) {
+        const delegated = (coreDelegations.get(lane) ?? []).filter(
+          (file) => changed.has(file) && !exclude?.has(file),
+        );
+        if (delegated.length > 0) {
+          changedLanes.push(lane);
+          files.push(...delegated);
+        } else {
+          remainingUnchanged.push(lane);
+        }
+      }
+      return { changedLanes, unchangedLanes: remainingUnchanged, files };
     };
     const isUneven = (r) =>
       r.changedLanes.length > 0 && r.unchangedLanes.length > 0;
@@ -1233,7 +1530,7 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
       ...derivePairs(set.files, set.pairLanes),
     ];
     for (const unit of units) {
-      const result = classify(unit.lanes, null);
+      const result = classify(unit.lanes, unit.coreDelegations, null);
       if (!isUneven(result)) continue;
       for (const file of result.files) reportedFiles.add(file);
       const kind = unit.group ? "declared semantic group" : "mirrored pair";
@@ -1252,7 +1549,7 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
       });
     }
 
-    const laneResult = classify(lanes, null);
+    const laneResult = classify(lanes, setCoreDelegations, null);
     if (isUneven(laneResult)) {
       const unreported = laneResult.files.filter(
         (file) => !reportedFiles.has(file),
@@ -1331,7 +1628,7 @@ export function checkLaneParity(sets, changedFiles, waivers = {}) {
     const waivedFiles = new Set(waiver.files);
     const uncovered = divergingFiles.filter((file) => !waivedFiles.has(file));
     if (uncovered.length > 0) {
-      const scoped = classify(lanes, waivedFiles);
+      const scoped = classify(lanes, setCoreDelegations, waivedFiles);
       failures.push({
         set: set.name,
         changed: scoped.changedLanes,
@@ -1362,7 +1659,6 @@ export function run(argv = [], options = {}) {
   const root = options.root ?? repoRoot;
   const groups = options.groups ?? IDENTICAL_GROUPS;
   const sets = options.sets ?? SYNC_SETS;
-  const lockPath = options.lockPath ?? resolve(root, ".github", "mirror-lock.json");
   const waiverPath =
     options.waiverPath ?? resolve(root, ".github", "mirror-waivers.json");
   const env = options.env ?? process.env;
@@ -1377,13 +1673,11 @@ export function run(argv = [], options = {}) {
     }
     err(
       "These copies must stay byte-for-byte equal. Apply the same change to " +
-        "every file in the group (AGENTS.md → Renderer-owned browser glue).",
+        "every file in the group (AGENTS.md → Cross-package discipline).",
     );
     return 1;
   }
 
-  // Before the lock and before the base ref: the lock cannot pin away a
-  // missing file, and `--update` cannot launder a broken declaration.
   const declarationFailures = checkSetDeclarations(root, sets);
   const counterpartFailures = checkCounterparts(root, sets);
   if (declarationFailures.length > 0 || counterpartFailures.length > 0) {
@@ -1402,46 +1696,13 @@ export function run(argv = [], options = {}) {
       err("");
     }
     err(
-      "These are filesystem facts, not diff facts: re-pinning " +
-        "mirror-lock.json and mirror-waivers.json do not apply here " +
-        "(AGENTS.md → Renderer-owned browser glue).",
+      "These are filesystem facts, not diff facts: mirror-waivers.json does not " +
+        "apply here (AGENTS.md → Cross-package discipline).",
     );
     return 1;
   }
 
-  if (argv.includes("--update")) {
-    // Deliberately never touches mirror-waivers.json: a waiver must be an
-    // explicit, reviewable edit in the PR diff.
-    const lock = computeSyncHashes(root, sets);
-    writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
-    log(`Pinned ${sets.length} mirror sets to ${lockPath}`);
-    return 0;
-  }
-
   let failed = false;
-
-  if (!existsSync(lockPath)) {
-    err(`Missing ${lockPath}. Run \`pnpm check:mirrors --update\` and commit it.`);
-    failed = true;
-  } else {
-    const lock = JSON.parse(readFileSync(lockPath, "utf8"));
-    const syncFailures = checkSyncSets(root, sets, lock);
-    if (syncFailures.length > 0) {
-      failed = true;
-      err("Mirror check failed — pinned mirror sets changed:\n");
-      for (const failure of syncFailures) {
-        err(`  set: ${failure.set}`);
-        for (const file of failure.files ?? []) err(`    changed: ${file}`);
-        for (const file of failure.stale ?? []) err(`    stale pin: ${file}`);
-        if (failure.hint) err(`    ${failure.hint}`);
-        err("");
-      }
-      err(
-        "If the change is already mirrored into every renderer copy, re-pin " +
-          "with `pnpm check:mirrors --update` and commit mirror-lock.json.",
-      );
-    }
-  }
 
   const { waivers, errors: waiverErrors } = loadWaivers(waiverPath);
   if (waiverErrors.length > 0) {
@@ -1497,10 +1758,18 @@ export function run(argv = [], options = {}) {
       const failedSets = new Set(failures.map((failure) => failure.set));
       for (const [name, rejection] of rejections) {
         if (failedSets.has(name)) continue;
-        log(
-          `MIRROR WAIVER IGNORED: set "${name}" — ${rejection.reason}. It ` +
-            "excuses nothing in this diff; delete it once the PR that " +
-            "introduced it has merged.",
+        if (rejection.alreadyAtBase) {
+          err(
+            `MIRROR WAIVER IGNORED (already merged at base — remove from .github/mirror-waivers.json): ` +
+              `set "${name}": ${rejection.reason}.\n`,
+          );
+          continue;
+        }
+        failed = true;
+        err(
+          `Mirror check failed — invalid or mismatched waiver in .github/mirror-waivers.json ` +
+            `for set "${name}": ${rejection.reason}. Update its baseHashes or delete it from ` +
+            ".github/mirror-waivers.json.\n",
         );
       }
       for (const entry of waived) {
@@ -1557,10 +1826,9 @@ export function run(argv = [], options = {}) {
             "divergence in .github/mirror-waivers.json as " +
             '{ "reason": "...", "files": [the exact diverging files], ' +
             '"expectedLanes": [the lanes that changed], "baseHashes": ' +
-            "{ file: its content hash at the base ref } } " +
-            "(re-pinning mirror-lock.json does NOT satisfy this check). A " +
-            "waiver covers ONE reviewed divergence: it must be new in this " +
-            "diff, so an already-merged entry never applies to later work.",
+            "{ file: its content hash at the base ref } }. A waiver covers " +
+            "ONE reviewed divergence: it must be new in this diff, so an " +
+            "already-merged entry never applies to later work.",
         );
       }
     }
@@ -1571,7 +1839,4 @@ export function run(argv = [], options = {}) {
   return 0;
 }
 
-const isDirectRun =
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) process.exit(run(process.argv.slice(2)));
+if (isDirectRun(import.meta.url)) process.exit(run(process.argv.slice(2)));

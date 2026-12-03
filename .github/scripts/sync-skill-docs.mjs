@@ -16,12 +16,12 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDirectRun } from "./is-direct-run.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sourceDir = resolve(repoRoot, "packages/skills/skill");
@@ -68,10 +68,16 @@ const readOrNull = (path) => {
   }
 };
 
-function main() {
-  const files = listFiles(sourceDir);
+export function syncSkillDocs({
+  sourceDir: src = sourceDir,
+  treeDir: tree = treeDir,
+  entryFile: entry = entryFile,
+  root = repoRoot,
+  checkOnly: check = checkOnly,
+} = {}) {
+  const files = listFiles(src);
   if (!files.includes("SKILL.md")) {
-    fail(`${relative(repoRoot, sourceDir)} has no SKILL.md — refusing to run`);
+    throw new Error(`${relative(root, src)} has no SKILL.md — refusing to run`);
   }
 
   const drifted = [];
@@ -79,8 +85,8 @@ function main() {
 
   const write = (path, next) => {
     if (readOrNull(path) === next) return;
-    if (checkOnly) {
-      drifted.push(relative(repoRoot, path));
+    if (check) {
+      drifted.push(relative(root, path));
       return;
     }
     mkdirSync(dirname(path), { recursive: true });
@@ -89,29 +95,40 @@ function main() {
   };
 
   for (const rel of files) {
-    write(join(treeDir, toNative(rel)), readFileSync(join(sourceDir, toNative(rel)), "utf8"));
+    write(join(tree, toNative(rel)), readFileSync(join(src, toNative(rel)), "utf8"));
   }
 
-  write(entryFile, rewriteEntryLinks(readFileSync(join(sourceDir, "SKILL.md"), "utf8")));
+  write(entry, rewriteEntryLinks(readFileSync(join(src, "SKILL.md"), "utf8")));
 
   // Files the skill no longer ships must not linger on the website, or an agent
   // fetching by URL keeps reading a doc the package dropped.
   const shipped = new Set(files);
-  for (const rel of listFiles(treeDir)) {
+  for (const rel of listFiles(tree)) {
     if (shipped.has(rel)) continue;
-    const path = join(treeDir, toNative(rel));
-    if (checkOnly) {
-      drifted.push(`${relative(repoRoot, path)} (stale)`);
+    const path = join(tree, toNative(rel));
+    if (check) {
+      drifted.push(`${relative(root, path)} (stale)`);
       continue;
     }
     rmSync(path, { force: true });
     written += 1;
   }
 
+  return { ok: drifted.length === 0, drifted, written, files };
+}
+
+function main() {
+  let result;
+  try {
+    result = syncSkillDocs();
+  } catch (err) {
+    fail(err?.message ?? String(err));
+  }
+
   if (checkOnly) {
-    if (drifted.length > 0) {
+    if (!result.ok) {
       console.error(
-        `[sync-skill-docs] website skill copy is stale:\n  ${drifted.join("\n  ")}\n` +
+        `[sync-skill-docs] website skill copy is stale:\n  ${result.drifted.join("\n  ")}\n` +
           "Edit packages/skills/skill/, then run `pnpm sync:skill`.",
       );
       process.exit(1);
@@ -121,20 +138,8 @@ function main() {
   }
 
   console.log(
-    `[sync-skill-docs] ${written} file${written === 1 ? "" : "s"} updated from ${files.length} skill file${files.length === 1 ? "" : "s"}`,
+    `[sync-skill-docs] ${result.written} file${result.written === 1 ? "" : "s"} updated from ${result.files.length} skill file${result.files.length === 1 ? "" : "s"}`,
   );
 }
 
-// `import.meta.url` is realpathed by Node but `argv[1]` is not, so a symlink
-// anywhere in the invocation path would make this compare unequal — main()
-// would silently never run and `--check` would exit 0 on stale content.
-const invokedDirectly = () => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-};
-
-if (invokedDirectly()) main();
+if (isDirectRun(import.meta.url)) main();

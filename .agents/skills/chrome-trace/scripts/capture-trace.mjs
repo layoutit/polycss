@@ -2,51 +2,20 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
+import { findCachedExecutable } from "../../../../bench/browser-discovery.mjs";
+import {
+  allGroupNames,
+  buildTraceCategories,
+  createArgParser,
+  eventGroups,
+  findTraceMark,
+  frameIndexAt,
+  quantile,
+  startTrace as startCdpTrace,
+  stopTrace,
+} from "./trace-common.mjs";
 
-const argv = process.argv.slice(2);
-
-function flag(name) {
-  return argv.indexOf(`--${name}`);
-}
-
-function hasFlag(name) {
-  return flag(name) >= 0 || argv.includes(`--${name}=true`);
-}
-
-function optStr(name, dflt = "") {
-  const exact = flag(name);
-  if (exact >= 0) return argv[exact + 1] ?? dflt;
-  const prefixed = argv.find((arg) => arg.startsWith(`--${name}=`));
-  return prefixed ? prefixed.slice(name.length + 3) : dflt;
-}
-
-function optNum(name, dflt) {
-  const raw = optStr(name);
-  if (!raw) return dflt;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : dflt;
-}
-
-function optFlagValue(name, dflt = "") {
-  const exact = flag(name);
-  if (exact >= 0 && argv[exact + 1] && !argv[exact + 1].startsWith("--")) return argv[exact + 1];
-  const prefixed = argv.find((arg) => arg.startsWith(`--${name}=`));
-  return prefixed ? prefixed.slice(name.length + 3) : dflt;
-}
-
-function optAll(name) {
-  const values = [];
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === `--${name}` && argv[i + 1]) {
-      values.push(argv[i + 1]);
-      i += 1;
-    } else if (arg.startsWith(`--${name}=`)) {
-      values.push(arg.slice(name.length + 3));
-    }
-  }
-  return values;
-}
+const { hasFlag, optStr, optNum, optAll, resolveGpuDetailsMode } = createArgParser();
 
 const HELP = hasFlag("help") || hasFlag("h");
 const URL = optStr("url");
@@ -65,143 +34,16 @@ const TRACE_OUT = optStr("trace-out", "chrome-trace.json");
 const SUMMARY_OUT = optStr("summary-out", "chrome-trace-summary.json");
 const BROWSER_EXECUTABLE = optStr("browser-executable");
 const GPU_DETAILS_MODE = resolveGpuDetailsMode();
-const GPU_DETAILS = GPU_DETAILS_MODE !== "off";
 const HEADLESS = !hasFlag("headed");
 const CHROMIUM_ARGS = optAll("chromium-arg");
 const MARK_START = "__chrome_capture_trace_start__";
 const MARK_END = "__chrome_capture_trace_end__";
 
-function resolveGpuDetailsMode() {
-  const raw = (optFlagValue("gpu-details") || optFlagValue("gpu-viz-details")).toLowerCase();
-  if (raw === "off" || raw === "false" || raw === "no" || raw === "0") return "off";
-  if (hasFlag("deep-gpu") || raw === "full" || raw === "deep" || raw === "heavy") return "full";
-  if (hasFlag("gpu-details") || hasFlag("gpu-viz-details") || raw === "light" || raw === "summary") return "light";
-  return "off";
-}
-
-const BASE_TRACE_CATEGORIES = [
-  "devtools.timeline",
-  "disabled-by-default-devtools.timeline",
-  "benchmark",
-  "blink",
-  "blink.console",
-  "blink.user_timing",
-  "cc",
-  "gpu",
-  "viz",
-  "v8.console",
-  "renderer.scheduler",
-];
-
-const GPU_DETAIL_TRACE_CATEGORIES = [
-  "disabled-by-default-viz.gpu_composite_time",
-];
-
-const DEEP_GPU_TRACE_CATEGORIES = [
-  ...GPU_DETAIL_TRACE_CATEGORIES,
-  "disabled-by-default-devtools.timeline.picture",
-  "disabled-by-default-cc.debug",
-  "disabled-by-default-cc.debug.display_items",
-  "disabled-by-default-cc.debug.picture",
-  "disabled-by-default-gpu.debug",
-  "disabled-by-default-skia",
-  "disabled-by-default-skia.gpu",
-  "disabled-by-default-skia.gpu.cache",
-  "disabled-by-default-viz.debug.overlay_planes",
-  "disabled-by-default-viz.overdraw",
-  "disabled-by-default-viz.quads",
-  "disabled-by-default-viz.triangles",
-];
-
-const TRACE_CATEGORIES = [
-  ...BASE_TRACE_CATEGORIES,
-  ...(GPU_DETAILS_MODE === "light" ? GPU_DETAIL_TRACE_CATEGORIES : []),
-  ...(GPU_DETAILS_MODE === "full" ? DEEP_GPU_TRACE_CATEGORIES : []),
-].join(",");
-
-const EVENT_GROUPS = {
-  style: ["UpdateLayoutTree", "RecalculateStyles"],
-  layout: ["Layout"],
-  prePaint: ["PrePaint"],
-  paint: ["Paint"],
-  raster: ["RasterTask", "ImageDecodeTask", "Decode Image"],
-  script: ["FunctionCall", "EvaluateScript", "EventDispatch", "TimerFire", "FireAnimationFrame"],
-  compositorMain: [
-    "ProxyMain::BeginMainFrame",
-    "WebFrameWidgetImpl::UpdateLifecycle",
-    "PaintArtifactCompositor::Update",
-    "Layerize",
-    "Commit",
-    "ProxyImpl::ReadyToCommit",
-  ],
-  compositorImpl: [
-    "LayerTreeImpl::UpdateDrawProperties",
-    "LayerTreeImpl::UpdateDrawProperties::CalculateDrawProperties",
-    "draw_property_utils::ComputeDrawPropertiesOfVisibleLayers",
-    "LayerTreeHostImpl::PrepareToDraw",
-    "MainFrame.Draw",
-    "SubmitCompositorFrame",
-  ],
-  gpuViz: [
-    "Graphics.Pipeline",
-    "DisplayScheduler::OnBeginFrameDeadline",
-    "DisplayScheduler::DrawAndSwap",
-    "Display::DrawAndSwap",
-    "DirectRenderer::DrawFrame",
-    "DirectRenderer::DrawRenderPass",
-    "SoftwareRenderer::DoDrawQuad",
-    "SkiaOutputSurfaceImplOnGpu::SwapBuffers",
-  ],
-};
-
-const EVENT_GROUP_PATTERNS = {
-  gpuVizRenderPass: [
-    /RenderPass/i,
-    /CalculateRenderPass/i,
-    /DrawFrame/i,
-    /DrawAndSwap/i,
-  ],
-  gpuVizQuads: [
-    /Quad/i,
-    /AppendQuads/i,
-  ],
-  gpuVizTiles: [
-    /Tile/i,
-    /RasterTask/i,
-    /RasterBuffer/i,
-    /RasterSource/i,
-    /PlaybackToMemory/i,
-  ],
-  gpuVizSkia: [
-    /Skia/i,
-    /GrContext/i,
-    /Graphite/i,
-  ],
-  gpuVizGpuService: [
-    /SwapBuffers/i,
-    /CommandBuffer/i,
-    /SharedImage/i,
-    /Gpu/i,
-    /Metal/i,
-  ],
-};
-
-const EXACT_EVENT_GROUPS = new Map();
-for (const [group, names] of Object.entries(EVENT_GROUPS)) {
-  for (const name of names) {
-    const groups = EXACT_EVENT_GROUPS.get(name) ?? [];
-    groups.push(group);
-    EXACT_EVENT_GROUPS.set(name, groups);
-  }
-}
-
-function allGroupNames() {
-  return [...Object.keys(EVENT_GROUPS), ...Object.keys(EVENT_GROUP_PATTERNS)];
-}
+const TRACE_CATEGORIES = buildTraceCategories(GPU_DETAILS_MODE);
 
 function printHelp() {
   console.log(`Usage:
-  node scripts/capture-trace.mjs --url <url> [options]
+  node .agents/skills/chrome-trace/scripts/capture-trace.mjs --url <url> [options]
 
 Options:
   --url <url>                  Page to open.
@@ -242,29 +84,11 @@ function parseViewport(value) {
   return { width: Number(match[1]), height: Number(match[2]) };
 }
 
-function quantile(values, q) {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (sorted.length === 0) return null;
-  const index = (sorted.length - 1) * q;
-  const lo = Math.floor(index);
-  const hi = Math.ceil(index);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (index - lo);
-}
-
 function addDuration(map, name, durationMs) {
   const entry = map.get(name) ?? { count: 0, durationMs: 0 };
   entry.count += 1;
   entry.durationMs += durationMs;
   map.set(name, entry);
-}
-
-function eventGroups(eventName) {
-  const out = new Set(EXACT_EVENT_GROUPS.get(eventName) ?? []);
-  for (const [group, patterns] of Object.entries(EVENT_GROUP_PATTERNS)) {
-    if (patterns.some((pattern) => pattern.test(eventName))) out.add(group);
-  }
-  return [...out];
 }
 
 function addEventGroups(map, eventName, durationMs) {
@@ -284,11 +108,6 @@ function serializeTotals(map, limit = 20) {
     .slice(0, limit);
 }
 
-function findTraceMark(events, name) {
-  return events.find((event) => event?.name === name && Number.isFinite(event?.args?.data?.startTime)) ??
-    events.find((event) => event?.name === "TimeStamp" && event?.args?.data?.message === name);
-}
-
 function eventPerfNow(event, tracePerfOffsetMs) {
   return ((event.ts + (event.dur ?? 0) / 2) / 1000) - tracePerfOffsetMs;
 }
@@ -305,19 +124,6 @@ function framesFromSamples(samples, startPerfNow, endPerfNow) {
       groups: new Map(),
       events: new Map(),
     }));
-}
-
-function frameIndexAt(frames, perfNow) {
-  let lo = 0;
-  let hi = frames.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const frame = frames[mid];
-    if (perfNow < frame.start) hi = mid - 1;
-    else if (perfNow > frame.end) lo = mid + 1;
-    else return mid;
-  }
-  return -1;
 }
 
 function summarizeFrames(frames) {
@@ -411,23 +217,8 @@ async function stopRafSampler(page) {
   });
 }
 
-async function startTrace(cdp) {
-  const events = [];
-  cdp.on("Tracing.dataCollected", (payload) => {
-    if (Array.isArray(payload.value)) events.push(...payload.value);
-  });
-  await cdp.send("Performance.enable");
-  await cdp.send("Tracing.start", {
-    transferMode: "ReportEvents",
-    categories: TRACE_CATEGORIES,
-  });
-  return events;
-}
-
-async function stopTrace(cdp) {
-  const done = new Promise((resolveDone) => cdp.once("Tracing.tracingComplete", resolveDone));
-  await cdp.send("Tracing.end");
-  await done;
+function startTrace(cdp) {
+  return startCdpTrace(cdp, TRACE_CATEGORIES);
 }
 
 async function mark(page, name) {
@@ -515,10 +306,12 @@ async function run() {
     process.exit(URL || HELP ? 0 : 1);
   }
 
-  const { chromium } = await loadPlaywright();
+  const pw = await loadPlaywright();
+  const { chromium } = pw;
   const viewport = parseViewport(VIEWPORT);
+  const resolvedExecutable = BROWSER_EXECUTABLE || (await findCachedExecutable("chromium", { headed: !HEADLESS, pw }));
   const launchOptions = { headless: HEADLESS, args: CHROMIUM_ARGS };
-  if (BROWSER_EXECUTABLE) launchOptions.executablePath = BROWSER_EXECUTABLE;
+  if (resolvedExecutable) launchOptions.executablePath = resolvedExecutable;
 
   const browser = await chromium.launch(launchOptions);
   try {

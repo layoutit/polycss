@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -11,6 +11,7 @@ import { invariant } from "../src/errors.js";
 import { statePageValidationWorkspaceBytes } from "../src/state-pages.js";
 import { buildDom } from "../src/writer.js";
 import { syntheticExecutableInteractionInput } from "../test/helpers.js";
+import { availableBrowser, base64Integers, browserArguments, contentType } from "./lib/harness.js";
 
 const execFileAsync = promisify(execFile);
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -38,53 +39,6 @@ const paths = Object.freeze([
 
 let server;
 let browser;
-
-function contentType(pathname) {
-  if (pathname.endsWith(".html")) return "text/html;charset=utf-8";
-  if (pathname.endsWith(".js")) return "text/javascript;charset=utf-8";
-  if (pathname.endsWith(".json")) return "application/json;charset=utf-8";
-  if (pathname.endsWith(".css")) return "text/css;charset=utf-8";
-  if (pathname.endsWith(".png")) return "image/png";
-  if (pathname.endsWith(".gz")) return "application/gzip";
-  return "application/octet-stream";
-}
-
-function browserArguments() {
-  return process.env.DOMFORMAT_BROWSER_NO_SANDBOX === "1"
-    || (typeof process.getuid === "function" && process.getuid() === 0)
-    ? ["--no-sandbox"]
-    : [];
-}
-
-async function availableBrowser() {
-  const candidates = [
-    process.env.DOMFORMAT_BROWSER,
-    chromium.executablePath(),
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/usr/bin/google-chrome",
-  ].filter(Boolean);
-  for (const candidate of candidates) {
-    try {
-      await access(candidate);
-      return candidate;
-    } catch {}
-  }
-  invariant(false, "MISSING_RELEASE_BROWSER", "A Chromium-family browser is required for the page-preparation trace.");
-}
-
-function base64Integers(values, width) {
-  const bytes = new Uint8Array(values.length * width);
-  const view = new DataView(bytes.buffer);
-  for (let index = 0; index < values.length; index += 1) {
-    if (width === 1) bytes[index] = values[index];
-    else if (width === 2) view.setUint16(index * width, values[index], true);
-    else view.setUint32(index * width, values[index], true);
-  }
-  return Buffer.from(bytes).toString("base64");
-}
 
 function transform(frame, leaf) {
   const x = (frame - 1) * 2_000 + leaf + 1;

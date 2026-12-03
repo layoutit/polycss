@@ -1,9 +1,9 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
-import { chromium } from "playwright";
+import { launchBrowser } from "../../bench/browser-discovery.mjs";
+import { startStaticServer } from "../../bench/http-server.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptDir, "..");
@@ -118,36 +118,18 @@ await esbuild.build({
   logLevel: "silent",
 });
 
-const server = createServer(async (request, response) => {
-  try {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
-    const filePath = resolve(tempDir, `.${decodeURIComponent(pathname)}`);
-    if (!filePath.startsWith(tempDir)) {
-      response.writeHead(403).end();
-      return;
-    }
-    const contentType = filePath.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8";
-    response.writeHead(200, { "Content-Type": contentType });
-    response.end(await readFile(filePath));
-  } catch {
-    response.writeHead(404).end();
-  }
-});
-await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
-const address = server.address();
-if (!address || typeof address === "string") {
-  throw new Error("Could not start local thumbnail server");
-}
-
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 560, height: 420 }, deviceScaleFactor: 2 });
-const pageMessages = [];
-page.on("console", (message) => pageMessages.push(`${message.type()}: ${message.text()}`));
-page.on("pageerror", (error) => pageMessages.push(`pageerror: ${error.message}`));
+let server = null;
+let browser = null;
 
 try {
-  await page.goto(`http://127.0.0.1:${address.port}/index.html`, { waitUntil: "networkidle" });
+  server = await startStaticServer({ rootDir: tempDir, defaultFile: "index.html" });
+  browser = await launchBrowser("chromium");
+  const page = await browser.newPage({ viewport: { width: 560, height: 420 }, deviceScaleFactor: 2 });
+  const pageMessages = [];
+  page.on("console", (message) => pageMessages.push(`${message.type()}: ${message.text()}`));
+  page.on("pageerror", (error) => pageMessages.push(`pageerror: ${error.message}`));
+
+  await page.goto(`${server.origin}/index.html`, { waitUntil: "networkidle" });
   try {
     await page.waitForSelector(".thumb .polycss-scene b, .thumb .polycss-scene i, .thumb .polycss-scene s, .thumb .polycss-scene u", {
       state: "attached",
@@ -191,7 +173,7 @@ try {
     await thumb.screenshot({ path: join(outDir, file), omitBackground: true });
   }
 } finally {
-  await browser.close();
-  await new Promise((resolveClose) => server.close(resolveClose));
+  if (browser) await browser.close();
+  if (server) await server.close();
   await rm(tempDir, { recursive: true, force: true });
 }

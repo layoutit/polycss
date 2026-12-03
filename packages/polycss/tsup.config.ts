@@ -1,18 +1,14 @@
-import { defineConfig } from "tsup";
+import { createLibraryConfig } from "../tsup.base.mjs";
 
-export default defineConfig({
+export default createLibraryConfig({
   entry: {
     index: "src/index.ts",
     elements: "src/elements/index.ts",
     three: "src/three.ts",
   },
-  format: ["esm", "cjs"],
-  dts: true,
+  // esbuild drops `export * from "@layoutit/polycss-core"` when splitting: true
+  // with an external package, stripping all core re-exports from dist/index.js.
   splitting: false,
-  sourcemap: false,
-  clean: true,
-  minify: true,
-  target: "es2020",
   tsconfig: "tsconfig.build.json",
   external: ["@layoutit/polycss-core", "@layoutit/polycss-core/three"],
 });

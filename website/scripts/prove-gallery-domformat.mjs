@@ -6,10 +6,16 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import {
+  GALLERY_MIME_TYPES as MIME_TYPES,
+  isWithin,
+  requireCondition,
+} from "./gallery-domformat-shared.mjs";
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptRoot, "..");
 const repositoryRoot = resolve(websiteRoot, "..");
+const coreSourceEntry = join(repositoryRoot, "packages/core/src/index.ts");
 const galleryRoot = join(websiteRoot, "public/gallery");
 const defaultCorpusRoot = join(websiteRoot, "gallery-domformat-corpus");
 const directEntry = join(scriptRoot, "gallery-domformat-browser.ts");
@@ -18,19 +24,6 @@ const defaultFrameCount = 30;
 const MAX_TRANSFORM_COMPONENT_DELTA = 0.0001;
 const MAX_DIFFERING_PIXEL_RATIO = 0.01;
 const MAX_MEAN_ABSOLUTE_CHANNEL_DELTA = 0.01;
-const MIME_TYPES = new Map([
-  [".bin", "application/octet-stream"], [".css", "text/css;charset=utf-8"],
-  [".glb", "model/gltf-binary"], [".gltf", "model/gltf+json"],
-  [".jpg", "image/jpeg"], [".jpeg", "image/jpeg"],
-  [".js", "text/javascript;charset=utf-8"], [".json", "application/json;charset=utf-8"],
-  [".mtl", "text/plain;charset=utf-8"], [".obj", "text/plain;charset=utf-8"],
-  [".png", "image/png"], [".stl", "application/octet-stream"],
-  [".vox", "application/octet-stream"], [".webp", "image/webp"],
-]);
-
-function requireCondition(condition, message) {
-  if (!condition) throw new Error(message);
-}
 
 function matrixComponents(value) {
   const match = /^matrix3d\(([^)]+)\)$/u.exec(value);
@@ -74,7 +67,7 @@ function parseArguments(argv) {
 function safePath(root, pathname, prefix) {
   const decoded = decodeURIComponent(pathname.slice(prefix.length));
   const path = resolve(root, decoded);
-  requireCondition(path === root || path.startsWith(`${root}${sep}`), `Request escaped ${prefix}.`);
+  requireCondition(isWithin(root, path), `Request escaped ${prefix}.`);
   return path;
 }
 
@@ -82,7 +75,7 @@ async function bundles(directory) {
   const directPath = join(directory, "direct.js");
   const canonicalPath = join(directory, "canonical.js");
   await Promise.all([
-    build({ entryPoints: [directEntry], bundle: true, format: "esm", platform: "browser", target: "chrome120", outfile: directPath, logLevel: "silent" }),
+    build({ entryPoints: [directEntry], alias: { "@layoutit/polycss-core": coreSourceEntry }, bundle: true, format: "esm", platform: "browser", target: "chrome120", outfile: directPath, logLevel: "silent" }),
     build({
       stdin: {
         contents: `

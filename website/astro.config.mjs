@@ -16,18 +16,6 @@ export default defineConfig({
       dedupe: ['react', 'react-dom'],
       alias: [
         {
-          find: /^@polycss\/core$/,
-          replacement: repoPath('../packages/core/src/index.ts'),
-        },
-        {
-          find: /^@polycss\/react$/,
-          replacement: repoPath('../packages/react/src/index.ts'),
-        },
-        {
-          find: /^@polycss\/vue$/,
-          replacement: repoPath('../packages/vue/src/index.ts'),
-        },
-        {
           find: /^@layoutit\/polycss\/elements$/,
           replacement: repoPath('../packages/polycss/src/elements/index.ts'),
         },

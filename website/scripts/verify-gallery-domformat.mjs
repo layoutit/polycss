@@ -1,13 +1,27 @@
-import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { readDomFile } from "@layoutit/polycss-domformat";
 import { canonicalJsonBytes, serializeCanonicalJson } from "./gallery-domformat-canonical.mjs";
+import {
+  GALLERY_HEIGHT,
+  GALLERY_PERSPECTIVE,
+  GALLERY_WIDTH,
+  MAX_DOCUMENT_BYTES,
+  MAX_RESOURCE_BYTES,
+  MAX_TOTAL_DOCUMENT_BYTES,
+  MAX_TOTAL_EXTERNAL_BYTES,
+  PLAYBACK_TICK_RATE_HZ,
+  gallerySourcePath as resolveGallerySourcePath,
+  isWithin,
+  requireCondition,
+  sha256,
+  sourceArtifactRole,
+} from "./gallery-domformat-shared.mjs";
 
 const scriptRoot = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(scriptRoot, "..");
@@ -16,22 +30,6 @@ const corpusRoot = join(websiteRoot, "gallery-domformat-corpus");
 const catalogPath = join(corpusRoot, "catalog.json");
 const generatorPath = join(scriptRoot, "generate-gallery-domformat.mjs");
 const execFileAsync = promisify(execFile);
-const GALLERY_WIDTH = 640;
-const GALLERY_HEIGHT = 640;
-const GALLERY_PERSPECTIVE = 32_000;
-const PLAYBACK_TICK_RATE_HZ = 30;
-const MAX_TOTAL_DOCUMENT_BYTES = 192 * 1024 * 1024;
-const MAX_TOTAL_EXTERNAL_BYTES = 64 * 1024 * 1024;
-const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
-const MAX_RESOURCE_BYTES = 4 * 1024 * 1024;
-
-function requireCondition(condition, message) {
-  if (!condition) throw new Error(message);
-}
-
-function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
 
 function exactKeys(value, expected, label) {
   requireCondition(value && typeof value === "object" && !Array.isArray(value), `${label} must be an object.`);
@@ -49,25 +47,12 @@ function parseArguments(argv) {
   return { fresh };
 }
 
-function isWithin(root, path) {
-  return path === root || path.startsWith(`${root}${sep}`);
-}
-
 async function safeCorpusPath(path) {
   const resolved = resolve(corpusRoot, path);
-  requireCondition(resolved === corpusRoot || resolved.startsWith(`${corpusRoot}${sep}`), `Corpus path escapes its root: ${path}.`);
+  requireCondition(isWithin(corpusRoot, resolved), `Corpus path escapes its root: ${path}.`);
   const [realCorpusRoot, realPath] = await Promise.all([realpath(corpusRoot), realpath(resolved)]);
   requireCondition(realPath === resolve(realCorpusRoot, path), `Corpus path resolves through a symlink: ${path}.`);
   return realPath;
-}
-
-function gallerySourcePath(urlValue) {
-  const url = new URL(urlValue, "http://gallery.invalid");
-  requireCondition(url.origin === "http://gallery.invalid" && url.pathname.startsWith("/gallery/"), `Gallery source must be local: ${urlValue}.`);
-  const decoded = decodeURIComponent(url.pathname.slice("/gallery/".length));
-  const resolved = resolve(galleryRoot, decoded);
-  requireCondition(isWithin(galleryRoot, resolved), `Gallery source escaped its root: ${urlValue}.`);
-  return relative(galleryRoot, resolved).split(sep).join("/");
 }
 
 async function safeSourceArtifactPath(path) {
@@ -78,14 +63,6 @@ async function safeSourceArtifactPath(path) {
   const [realGalleryRoot, realPath] = await Promise.all([realpath(galleryRoot), realpath(lexicalPath)]);
   requireCondition(isWithin(realGalleryRoot, realPath), `Source artifact resolved outside the Gallery root: ${path}.`);
   return realPath;
-}
-
-function sourceArtifactRole(path, primaryPath, materialPath) {
-  if (path === primaryPath) return "primary";
-  if (path === materialPath || extname(path).toLowerCase() === ".mtl") return "material";
-  if (extname(path).toLowerCase() === ".bin") return "buffer";
-  if (/\.(?:avif|gif|jpe?g|png|webp)$/iu.test(path)) return "texture";
-  return "dependency";
 }
 
 async function galleryInventory() {
@@ -178,8 +155,8 @@ async function verifySourceClosure(entry, preset, document) {
   requireCondition(entry.source.status === "gallery-source" && entry.source.byteLength === entry.source.decodedByteLength, `Catalog model ${preset.id} source identity is incomplete.`);
   requireCondition(entry.source.digest?.algorithm === "sha256" && /^[0-9a-f]{64}$/u.test(entry.source.digest.value), `Catalog model ${preset.id} source digest is invalid.`);
   requireCondition(Array.isArray(entry.source.artifacts) && entry.source.artifacts.length > 0, `Catalog model ${preset.id} has no source dependency closure.`);
-  const primaryPath = gallerySourcePath(preset.url);
-  const materialPath = preset.mtlUrl ? gallerySourcePath(preset.mtlUrl) : undefined;
+  const primaryPath = resolveGallerySourcePath(galleryRoot, preset.url);
+  const materialPath = preset.mtlUrl ? resolveGallerySourcePath(galleryRoot, preset.mtlUrl) : undefined;
   const artifactPaths = entry.source.artifacts.map((artifact) => artifact.path);
   requireCondition(sameValue(artifactPaths, [...artifactPaths].sort()), `Catalog model ${preset.id} source artifacts are not sorted.`);
   requireCondition(new Set(artifactPaths).size === artifactPaths.length, `Catalog model ${preset.id} source artifacts are duplicated.`);

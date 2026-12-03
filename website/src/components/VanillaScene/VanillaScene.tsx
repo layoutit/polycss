@@ -28,6 +28,7 @@ import type {
 } from "@layoutit/polycss";
 import { meshResolutionShowsMesh, type GizmoMode, type SceneOptionsState } from "../types";
 import { FPV_PERSPECTIVE } from "../fpv";
+import { ambientFromOptions, directionalFromOptions } from "../GalleryWorkbench/helpers/lighting";
 
 export type { GizmoMode, SceneOptionsState };
 
@@ -217,28 +218,6 @@ function lightHelperPosition(
     target[1] + (dy / len) * distance,
     target[2] + (dz / len) * distance,
   ];
-}
-
-function directionalFromOptions(options: SceneOptionsState): PolyDirectionalLight {
-  const az = (options.lightAzimuth * Math.PI) / 180;
-  const el = (options.lightElevation * Math.PI) / 180;
-  const cosEl = Math.cos(el);
-  return {
-    direction: [
-      cosEl * Math.sin(az),
-      cosEl * Math.cos(az),
-      Math.sin(el),
-    ],
-    color: options.lightColor,
-    intensity: options.lightIntensity,
-  };
-}
-
-function ambientFromOptions(options: SceneOptionsState): PolyAmbientLight {
-  return {
-    color: options.ambientColor,
-    intensity: options.ambientIntensity,
-  };
 }
 
 function bakedLightingSignature(

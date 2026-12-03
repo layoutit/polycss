@@ -6,6 +6,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, "index.html"),
+        animated: resolve(__dirname, "animated/index.html"),
         "baked-shapes": resolve(__dirname, "baked-shapes/index.html"),
         "multi-mesh": resolve(__dirname, "multi-mesh/index.html"),
         "solid-glb": resolve(__dirname, "solid-glb/index.html"),
