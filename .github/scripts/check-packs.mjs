@@ -14,7 +14,7 @@
  * Usage:
  *   node .github/scripts/check-packs.mjs
  */
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -110,6 +110,93 @@ export function validateTarballInventory(pkgName, packedManifest, tarEntries) {
   return errors;
 }
 
+export function extractNamedImportsFromDist(jsSource, targetSpecifier) {
+  const escaped = targetSpecifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*["']${escaped}["']`, "g");
+  const names = new Set();
+  for (const match of jsSource.matchAll(re)) {
+    for (const part of match[1].split(",")) {
+      const cleaned = part.trim();
+      if (!cleaned) continue;
+      const imported = cleaned.split(/\s+as\s+/)[0].trim();
+      if (imported) names.add(imported);
+    }
+  }
+  return [...names].sort();
+}
+
+export function collectBarrelValueExports(barrelSource) {
+  const names = new Set();
+  const stripped = barrelSource
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "");
+  for (const match of stripped.matchAll(/export\s+(?!type\b)\{([^}]*)\}/g)) {
+    for (const part of match[1].split(",")) {
+      const cleaned = part.trim();
+      if (!cleaned || /^type\s+/.test(cleaned)) continue;
+      const pieces = cleaned.split(/\s+as\s+/);
+      const exported = (pieces[1] ?? pieces[0]).trim();
+      if (exported) names.add(exported);
+    }
+  }
+  for (const match of stripped.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g)) {
+    names.add(match[1]);
+  }
+  return names;
+}
+
+function readGitFile(root, ref, relPath) {
+  try {
+    return execFileSync("git", ["show", `${ref}:${relPath}`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function validateMorphRegistryCompat({ root = repoRoot } = {}) {
+  const morphManifestPath = join(root, "packages", "morph", "package.json");
+  const coreManifestPath = join(root, "packages", "core", "package.json");
+  const morphDistDir = join(root, "packages", "morph", "dist");
+  if (!existsSync(morphManifestPath) || !existsSync(coreManifestPath) || !existsSync(morphDistDir)) {
+    return [];
+  }
+  const coreVersion = JSON.parse(readFileSync(coreManifestPath, "utf8")).version;
+  const candidateRefs = [`v${coreVersion}`, "origin/main", "main"];
+  let baseRef = null;
+  for (const ref of candidateRefs) {
+    const baseCorePkgRaw = readGitFile(root, ref, "packages/core/package.json");
+    if (!baseCorePkgRaw) continue;
+    const baseCoreVersion = JSON.parse(baseCorePkgRaw).version;
+    if (baseCoreVersion === coreVersion) {
+      baseRef = ref;
+      break;
+    }
+  }
+  if (!baseRef) return [];
+
+  const baseCoreIndex = readGitFile(root, baseRef, "packages/core/src/index.ts");
+  if (!baseCoreIndex) return [];
+  const publishedCoreExports = collectBarrelValueExports(baseCoreIndex);
+
+  const errors = [];
+  const distJsFiles = readdirSync(morphDistDir).filter((f) => f.endsWith(".js")).sort();
+  for (const file of distJsFiles) {
+    const src = readFileSync(join(morphDistDir, file), "utf8");
+    const imported = extractNamedImportsFromDist(src, "@layoutit/polycss-core");
+    const missing = imported.filter((name) => !publishedCoreExports.has(name));
+    if (missing.length > 0) {
+      errors.push(
+        `@layoutit/polycss-morph: dist/${file} imports @layoutit/polycss-core symbol(s) missing from ${baseRef} (${coreVersion}): ${missing.join(", ")} (will fail morph test:package:registry in CI)`,
+      );
+    }
+  }
+  return errors;
+}
+
 export async function checkAllPublishablePacks({ root = repoRoot } = {}) {
   const packagesRoot = resolve(root, "packages");
   const pkgDirs = readdirSync(packagesRoot, { withFileTypes: true })
@@ -158,6 +245,7 @@ export async function checkAllPublishablePacks({ root = repoRoot } = {}) {
     );
 
     for (const item of checked) allErrors.push(...item.errors);
+    allErrors.push(...validateMorphRegistryCompat({ root }));
     return {
       ok: allErrors.length === 0,
       checked: checked.map(({ errors: _e, ...rest }) => rest),

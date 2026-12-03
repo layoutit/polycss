@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectDeclaredEntryPaths, validateTarballInventory } from "./check-packs.mjs";
+import {
+  collectBarrelValueExports,
+  collectDeclaredEntryPaths,
+  extractNamedImportsFromDist,
+  validateTarballInventory,
+} from "./check-packs.mjs";
 
 test("collectDeclaredEntryPaths collects main, module, types, bin, exports, and typesVersions", () => {
   const entries = collectDeclaredEntryPaths({
@@ -73,4 +78,26 @@ test("validateTarballInventory catches missing entries, missing README, unresolv
   assert.ok(errors.some((e) => e.includes("missing README.md")));
   assert.ok(errors.some((e) => e.includes("unresolved workspace specifier")));
   assert.ok(errors.some((e) => e.includes("test file leaked")));
+});
+
+test("extractNamedImportsFromDist and collectBarrelValueExports catch new core imports missing from published barrel", () => {
+  const distJs = 'import{crossVec as a,transformPointMat4 as b}from"@layoutit/polycss-core";';
+  const imported = extractNamedImportsFromDist(distJs, "@layoutit/polycss-core");
+  assert.deepEqual(imported, ["crossVec", "transformPointMat4"]);
+
+  const baseBarrel = `
+    export type { Vec3 } from "./types";
+    export { crossVec, type Foo, bar as baz } from "./math";
+    export const BASE_TILE = 50;
+  `;
+  const exported = collectBarrelValueExports(baseBarrel);
+  assert.equal(exported.has("crossVec"), true);
+  assert.equal(exported.has("baz"), true);
+  assert.equal(exported.has("BASE_TILE"), true);
+  assert.equal(exported.has("Foo"), false);
+  assert.equal(exported.has("transformPointMat4"), false);
+  assert.deepEqual(
+    imported.filter((name) => !exported.has(name)),
+    ["transformPointMat4"],
+  );
 });

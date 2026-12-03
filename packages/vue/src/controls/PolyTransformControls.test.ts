@@ -557,6 +557,68 @@ describe("PolyTransformControls (Vue)", () => {
     expect(wrapper.querySelectorAll(".polycss-transform-arrow").length).toBe(0);
     expect(wrapper.querySelectorAll(".polycss-transform-ring").length).toBe(3);
   });
+
+  it("causes 0 gizmo DOM childList mutations across intra-quadrant camera orbit updates", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+
+    const handleRef = ref<PolyMeshHandle | null>(null);
+    const mode = ref<"translate" | "rotate">("translate");
+    const rotX = ref(60);
+    const rotY = ref(40);
+
+    const app = createApp({
+      setup() {
+        return () =>
+          h(PolyCamera, { rotX: rotX.value, rotY: rotY.value }, {
+            default: () =>
+              h(PolyScene, {}, {
+                default: () => [
+                  h(PolyMesh, { polygons: [TRIANGLE], ref: handleRef }),
+                  h(PolyTransformControls, { object: handleRef, mode: mode.value }),
+                ],
+              }),
+          });
+      },
+    });
+    app.mount(container);
+    await nextTick();
+    await nextTick();
+
+    const wrapper = container.querySelector("[data-poly-transform-controls]") as HTMLElement;
+    expect(wrapper).not.toBeNull();
+    let mutations = 0;
+    const observer = new MutationObserver((records) => {
+      mutations += records.length;
+    });
+    observer.observe(wrapper, { childList: true, subtree: true });
+
+    for (let step = 1; step <= 5; step++) {
+      rotX.value = 60 + step;
+      rotY.value = 40 + step;
+      await nextTick();
+    }
+    mutations += observer.takeRecords().length;
+    expect(mutations).toBe(0);
+
+    observer.disconnect();
+    mode.value = "rotate";
+    rotX.value = 20;
+    rotY.value = 30;
+    await nextTick();
+    await nextTick();
+    mutations = 0;
+    observer.observe(wrapper, { childList: true, subtree: true });
+    for (let step = 1; step <= 5; step++) {
+      rotX.value = 20 + step * 5;
+      rotY.value = 30 + step * 5;
+      await nextTick();
+    }
+    mutations += observer.takeRecords().length;
+    expect(mutations).toBe(0);
+    observer.disconnect();
+    app.unmount();
+  });
 });
 
 async function withFakeLayoutAsync(cameraScale: number, fn: () => Promise<void>): Promise<void> {
