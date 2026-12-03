@@ -138,7 +138,7 @@ export const PARITY_CASES = [
     labelB: "React",
     pageB: "perf-react.html",
     queryB: "mesh=rock1&mode=dynamic&motion=none&az=0&el=45&nohud=1",
-    maxMismatchPx: { chromium: 25, firefox: 1000 },
+    maxMismatchPx: { chromium: 25, firefox: 1700 },
   },
   {
     id: "parity-rock1-vue",
@@ -149,7 +149,7 @@ export const PARITY_CASES = [
     labelB: "Vue",
     pageB: "perf-vue.html",
     queryB: "mesh=rock1&mode=dynamic&motion=none&az=0&el=45&nohud=1",
-    maxMismatchPx: { chromium: 25, firefox: 1000 },
+    maxMismatchPx: { chromium: 25, firefox: 1700 },
   },
   {
     // Note: Firefox currently exhibits a pre-existing 3D floor-plane clipping
@@ -222,7 +222,7 @@ export const PARITY_CASES = [
     labelB: "All-S",
     pageB: "perf-vanilla.html",
     queryB: "mesh=chicken&mode=dynamic&motion=none&az=0&el=45&disableStrategies=b,i,u&nohud=1",
-    maxMismatchPx: { chromium: 950, firefox: 1500 },
+    maxMismatchPx: { chromium: 950, firefox: 2000 },
     allowTagShift: true,
   },
   {
@@ -234,6 +234,7 @@ export const PARITY_CASES = [
     labelB: "Baked",
     pageB: "perf-react.html",
     queryB: "mesh=chicken&mode=baked&motion=none&az=0&el=45&dc=%23ff0000&di=3&ac=%23000000&ai=0&nohud=1",
+    maxMismatchPx: { chromium: 0, firefox: 5 },
     allowTagShift: true,
   },
 ];

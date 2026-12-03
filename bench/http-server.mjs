@@ -56,6 +56,10 @@ export function startStaticServer({
           res.writeHead(403).end("forbidden");
           return;
         }
+        if (pathname === "/favicon.ico") {
+          res.writeHead(204).end();
+          return;
+        }
 
         const inline = inlineRoutes[pathname];
         if (inline !== undefined) {
