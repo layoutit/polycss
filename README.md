@@ -86,7 +86,7 @@ export default function App() {
 - `position`, `scale`, and `rotation` transform the mesh wrapper.
 - `autoCenter` shifts the mesh bbox center to local origin.
 - `meshResolution` chooses `"lossy"` (default) or `"lossless"` optimization. STL imports use the conservative lossless path in both modes.
-- `castShadow` emits CSS-projected shadows in dynamic lighting mode.
+- `castShadow` and `receiveShadow` emit CPU-projected SVG shadow overlays (in both baked and dynamic lighting modes).
 
 ### Controls
 

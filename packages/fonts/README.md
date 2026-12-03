@@ -56,7 +56,7 @@ const polygons = composeText(font, "Poly\nCSS", {
   warp: { shape: "arch", amount: 0.6 }, simplify: 0,
 
   // 2 · cross-section / edge profile (one union)
-  profile: { edge: "bevel", coverage: "front" },
+  profile: { edge: "bevel", segments: 4 },
 
   // 3 · per-face material — one `Face` shape for all three
   faces: {
