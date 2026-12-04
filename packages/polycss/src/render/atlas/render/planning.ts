@@ -80,7 +80,7 @@ export function resolveAtlasRenderCapabilities(
   };
 }
 
-export function seamTriangleOptions(
+function seamTriangleOptions(
   plan: TextureAtlasPlan,
   options: RenderTextureAtlasOptionsWithSeams,
 ): RenderTextureAtlasOptionsWithSeams {

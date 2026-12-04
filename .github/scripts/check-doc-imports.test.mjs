@@ -3,62 +3,132 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { WORKSPACE_SOURCE_ENTRIES } from "../../packages/workspace-aliases.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
+const packagesRoot = path.join(repoRoot, "packages");
 
-const SPECIFIER_BARRELS = {
-  "@layoutit/polycss-core": ["packages/core/src/index.ts"],
-  "@layoutit/polycss-core/three": ["packages/core/src/three/index.ts"],
-  "@layoutit/polycss": ["packages/polycss/src/index.ts", "packages/core/src/index.ts"],
-  "@layoutit/polycss/runtime": ["packages/polycss/src/runtime.ts"],
-  "@layoutit/polycss/elements": ["packages/polycss/src/elements/index.ts"],
-  "@layoutit/polycss/three": ["packages/polycss/src/three.ts", "packages/core/src/three/index.ts"],
-  "@layoutit/polycss-react": ["packages/react/src/index.ts"],
-  "@layoutit/polycss-react/three": ["packages/react/src/three/index.ts"],
-  "@layoutit/polycss-vue": ["packages/vue/src/index.ts"],
-  "@layoutit/polycss-vue/three": ["packages/vue/src/three/index.ts"],
-  "@layoutit/polycss-fonts": ["packages/fonts/src/index.ts"],
-  "@layoutit/polycss-morph": ["packages/morph/src/index.ts"],
-  "@layoutit/polycss-morph/prepare": ["packages/morph/src/prepare.ts"],
-};
+const PRIVATE_SUBPATHS = new Set(["@layoutit/polycss/internal"]);
+
+function stripCommentsPreserveStrings(source) {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === "\"" || ch === "'" || ch === "`") {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < source.length) {
+        if (source[i] === "\\" && i + 1 < source.length) {
+          out += source[i] + source[i + 1];
+          i += 2;
+          continue;
+        }
+        out += source[i];
+        if (source[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
 
 function resolveTsFile(baseFile, specifier) {
+  if (specifier.startsWith("@layoutit/")) {
+    const rel = WORKSPACE_SOURCE_ENTRIES[specifier];
+    return rel ? path.join(packagesRoot, rel) : null;
+  }
   const base = path.resolve(path.dirname(baseFile), specifier.replace(/\.js$/, ""));
-  for (const candidate of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]) {
+  for (const candidate of [
+    `${base}.ts`,
+    `${base}.tsx`,
+    path.join(base, "index.ts"),
+    path.join(base, "index.tsx"),
+  ]) {
     if (fs.existsSync(candidate)) return candidate;
   }
   return null;
 }
 
-function parseExportedNames(filePath, visited = new Set()) {
-  if (visited.has(filePath)) return new Set();
+function parseModuleExports(filePath, visited = new Set()) {
+  const result = { values: new Set(), types: new Set() };
+  if (visited.has(filePath)) return result;
   visited.add(filePath);
-  const source = fs.readFileSync(filePath, "utf8");
-  const names = new Set();
-  const stripped = source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\/\/[^\n]*/g, "");
-  for (const match of stripped.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)) {
-    for (const part of match[1].split(",")) {
-      const cleaned = part.trim().replace(/^type\s+/, "");
-      if (!cleaned) continue;
+
+  const stripped = stripCommentsPreserveStrings(fs.readFileSync(filePath, "utf8"));
+
+  // export { ... } / export type { ... }
+  for (const match of stripped.matchAll(/export\s+(type\s+)?\{([^}]*)\}/g)) {
+    const blockIsType = Boolean(match[1]);
+    for (const part of match[2].split(",")) {
+      const raw = part.trim();
+      if (!raw) continue;
+      const itemIsType = blockIsType || /^type\s+/.test(raw);
+      const cleaned = raw.replace(/^type\s+/, "");
       const pieces = cleaned.split(/\s+as\s+/);
-      names.add((pieces[1] ?? pieces[0]).trim());
+      const exported = (pieces[1] ?? pieces[0]).trim();
+      if (!exported) continue;
+      if (itemIsType) result.types.add(exported);
+      else result.values.add(exported);
     }
   }
+
+  // export [declare] [async] function/const/let/var/class/enum
   for (const match of stripped.matchAll(
-    /export\s+(?:declare\s+)?(?:async\s+)?(?:function|const|let|var|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g,
+    /export\s+(?:declare\s+)?(?:async\s+)?(?:function|const|let|var|class|enum)\s+([A-Za-z_$][\w$]*)/g,
   )) {
-    names.add(match[1]);
+    result.values.add(match[1]);
   }
-  for (const match of stripped.matchAll(/export\s+\*\s+from\s+["'](\.[^"']+)["']/g)) {
-    const target = resolveTsFile(filePath, match[1]);
-    if (target) {
-      for (const name of parseExportedNames(target, visited)) names.add(name);
+
+  // export [declare] interface/type
+  for (const match of stripped.matchAll(
+    /export\s+(?:declare\s+)?(?:interface|type)\s+([A-Za-z_$][\w$]*)/g,
+  )) {
+    result.types.add(match[1]);
+  }
+
+  // export [type] * as ns from "..."
+  for (const match of stripped.matchAll(
+    /export\s+(type\s+)?\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+["']([^"']+)["']/g,
+  )) {
+    if (match[1]) result.types.add(match[2]);
+    else result.values.add(match[2]);
+  }
+
+  // export [type] * from "..."
+  for (const match of stripped.matchAll(/export\s+(type\s+)?\*\s+from\s+["']([^"']+)["']/g)) {
+    const starIsType = Boolean(match[1]);
+    const target = resolveTsFile(filePath, match[2]);
+    if (!target || !fs.existsSync(target)) continue;
+    const nested = parseModuleExports(target, visited);
+    for (const name of nested.types) result.types.add(name);
+    for (const name of nested.values) {
+      if (starIsType) result.types.add(name);
+      else result.values.add(name);
     }
   }
-  return names;
+
+  return result;
 }
 
 function collectMarkdownFiles(dir, out = []) {
@@ -71,25 +141,92 @@ function collectMarkdownFiles(dir, out = []) {
   return out;
 }
 
-test("every @layoutit/polycss* import in READMEs, docs, and agent skill resolves against live barrels", () => {
-  const exportMap = {};
-  for (const [spec, relPaths] of Object.entries(SPECIFIER_BARRELS)) {
-    const set = new Set();
-    for (const rel of relPaths) {
-      const abs = path.join(repoRoot, rel);
-      assert.ok(fs.existsSync(abs), `missing barrel ${rel} for ${spec}`);
-      for (const name of parseExportedNames(abs)) {
-        set.add(name);
+function extractCodeBlocksFromMarkdown(markdown) {
+  const blocks = [];
+  for (const match of markdown.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) {
+    blocks.push(match[1]);
+  }
+  return blocks;
+}
+
+function validateSnippetImports(relFile, snippet, exportMap, errors) {
+  const cleaned = stripCommentsPreserveStrings(snippet);
+
+  // Check static import declarations:
+  //   import { ... } from "spec"
+  //   import type { ... } from "spec"
+  //   import * as ns from "spec"
+  //   import Def from "spec"
+  //   import Def, { ... } from "spec"
+  //   import "spec"
+  const staticImportRe =
+    /(?:^|[\s;])import\s+(?:(type)\s+)?(?:(\*\s+as\s+[A-Za-z_$][\w$]*)|(\{[^}]*\})|([A-Za-z_$][\w$]*)(?:\s*,\s*(\{[^}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*))?)\s+from\s+["'](@layoutit\/polycss[^"']*)["']|(?:^|[\s;])import\s+["'](@layoutit\/polycss[^"']*)["']/g;
+
+  for (const match of cleaned.matchAll(staticImportRe)) {
+    const isTypeImport = Boolean(match[1]);
+    const namedBlock = match[3] ?? (match[5]?.startsWith("{") ? match[5] : undefined);
+    const defaultIdent = match[4];
+    const spec = match[6] ?? match[7];
+
+    if (PRIVATE_SUBPATHS.has(spec)) {
+      errors.push(`${relFile}: imports private subpath "${spec}"`);
+      continue;
+    }
+    const allowed = exportMap[spec];
+    if (!allowed) {
+      errors.push(`${relFile}: unknown package specifier "${spec}"`);
+      continue;
+    }
+    if (defaultIdent) {
+      errors.push(`${relFile}: default import "${defaultIdent}" from "${spec}" (no default export)`);
+    }
+    if (namedBlock) {
+      const inner = namedBlock.slice(1, -1);
+      for (const part of inner.split(",")) {
+        const raw = part.trim();
+        if (!raw) continue;
+        const itemIsType = isTypeImport || /^type\s+/.test(raw);
+        const sym = raw.replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim();
+        if (!sym) continue;
+        if (itemIsType) {
+          if (!allowed.values.has(sym) && !allowed.types.has(sym)) {
+            errors.push(`${relFile}: type "${sym}" is not exported by "${spec}"`);
+          }
+        } else if (!allowed.values.has(sym)) {
+          if (allowed.types.has(sym)) {
+            errors.push(`${relFile}: "${sym}" is a type-only export of "${spec}" (use "import type")`);
+          } else {
+            errors.push(`${relFile}: "${sym}" is not exported by "${spec}"`);
+          }
+        }
       }
     }
-    exportMap[spec] = set;
   }
 
-  const packagesDir = path.join(repoRoot, "packages");
+  // Dynamic import("@layoutit/polycss...")
+  for (const match of cleaned.matchAll(/\bimport\(\s*["'](@layoutit\/polycss[^"']*)["']\s*\)/g)) {
+    const spec = match[1];
+    if (PRIVATE_SUBPATHS.has(spec)) {
+      errors.push(`${relFile}: dynamic import of private subpath "${spec}"`);
+    } else if (!exportMap[spec]) {
+      errors.push(`${relFile}: dynamic import of unknown specifier "${spec}"`);
+    }
+  }
+}
+
+test("every @layoutit/polycss* import in READMEs, docs, landing tabs, and agent skill resolves against live barrels", () => {
+  const exportMap = {};
+  for (const [spec, rel] of Object.entries(WORKSPACE_SOURCE_ENTRIES)) {
+    if (PRIVATE_SUBPATHS.has(spec)) continue;
+    const abs = path.join(packagesRoot, rel);
+    assert.ok(fs.existsSync(abs), `missing barrel packages/${rel} for ${spec}`);
+    exportMap[spec] = parseModuleExports(abs);
+  }
+
   const pkgReadmes = fs
-    .readdirSync(packagesDir)
+    .readdirSync(packagesRoot)
     .filter((d) => d !== "domformat")
-    .map((d) => path.join(packagesDir, d, "README.md"))
+    .map((d) => path.join(packagesRoot, d, "README.md"))
     .filter((f) => fs.existsSync(f));
 
   const docFiles = [
@@ -104,29 +241,50 @@ test("every @layoutit/polycss* import in READMEs, docs, and agent skill resolves
   const errors = [];
   for (const absFile of docFiles) {
     const relFile = path.relative(repoRoot, absFile);
-    const src = fs.readFileSync(absFile, "utf8");
-    if (src.includes("@layoutit/polycss/internal")) {
-      errors.push(`${relFile}: references private subpath "@layoutit/polycss/internal"`);
+    const blocks = extractCodeBlocksFromMarkdown(fs.readFileSync(absFile, "utf8"));
+    for (const block of blocks) {
+      validateSnippetImports(relFile, block, exportMap, errors);
     }
-    for (const match of src.matchAll(
-      /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["'](@layoutit\/polycss[^"']*)["']/g,
-    )) {
-      const spec = match[2];
-      const allowed = exportMap[spec];
-      if (!allowed) {
-        errors.push(`${relFile}: unknown specifier "${spec}"`);
-        continue;
-      }
-      for (const part of match[1].split(",")) {
-        const cleaned = part.trim().replace(/^type\s+/, "");
-        if (!cleaned) continue;
-        const sym = cleaned.split(/\s+as\s+/)[0].trim();
-        if (!allowed.has(sym)) {
-          errors.push(`${relFile}: "${sym}" is not exported by "${spec}"`);
-        }
-      }
+  }
+
+  // Also check the landing page's embedded Vanilla/React/Vue code-tab examples.
+  const landingPath = path.join(repoRoot, "website/src/pages/index.astro");
+  if (fs.existsSync(landingPath)) {
+    const landingSrc = fs.readFileSync(landingPath, "utf8");
+    const relLanding = path.relative(repoRoot, landingPath);
+    for (const match of landingSrc.matchAll(/code:\s*`([\s\S]*?)`/g)) {
+      validateSnippetImports(relLanding, match[1], exportMap, errors);
     }
   }
 
   assert.deepEqual(errors, []);
+});
+
+test("validateSnippetImports catches type-as-value imports, default imports, bad subpaths, and /internal leaks", () => {
+  const mockExportMap = {
+    "@layoutit/polycss": { values: new Set(["createPolyScene"]), types: new Set(["Polygon"]) },
+    "@layoutit/polycss/three": { values: new Set(["mountPolyThreeScene"]), types: new Set() },
+  };
+  const errors = [];
+  validateSnippetImports(
+    "doc.md",
+    [
+      'import { Polygon } from "@layoutit/polycss";',
+      'import type { Polygon } from "@layoutit/polycss";',
+      'import Poly from "@layoutit/polycss";',
+      'import { applyThreeOrthographicCameraProps } from "@layoutit/polycss/three";',
+      'import { foo } from "@layoutit/polycss/internal";',
+      'import "@layoutit/polycss/element";',
+      'const m = await import("@layoutit/polycss/bogus");',
+    ].join("\n"),
+    mockExportMap,
+    errors,
+  );
+  assert.equal(errors.length, 6);
+  assert.ok(errors.some((e) => e.includes('type-only export of "@layoutit/polycss"')));
+  assert.ok(errors.some((e) => e.includes('default import "Poly"')));
+  assert.ok(errors.some((e) => e.includes('"applyThreeOrthographicCameraProps" is not exported')));
+  assert.ok(errors.some((e) => e.includes('private subpath "@layoutit/polycss/internal"')));
+  assert.ok(errors.some((e) => e.includes('unknown package specifier "@layoutit/polycss/element"')));
+  assert.ok(errors.some((e) => e.includes('dynamic import of unknown specifier "@layoutit/polycss/bogus"')));
 });
