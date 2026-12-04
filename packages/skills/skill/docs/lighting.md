@@ -93,8 +93,8 @@ Three-parity baseline.
 
 ## Per-mesh override
 
-React/Vue expose `textureLighting` as a `<PolyMesh>` prop. Vanilla meshes
-inherit the scene value.
+`textureLighting` can be overridden per mesh on both `<PolyMesh>` and vanilla
+`scene.add(result, { textureLighting })`.
 
 ## Example
 

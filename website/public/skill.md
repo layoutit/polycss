@@ -44,9 +44,10 @@ Read the file that matches the task before writing non-trivial code.
 | `@layoutit/polycss-fonts` | Text → extruded 3D `Polygon[]`. |
 | `@layoutit/polycss-morph` | Prepared models with retained DOM, morphs, skinning, playback. |
 
-React and Vue depend on `core` only, so **do not import renderer or component
-APIs from `@layoutit/polycss` in a React or Vue app** — use the framework
-package, and take anything it does not re-export from `@layoutit/polycss-core`.
+React and Vue share `@layoutit/polycss/runtime` and `@layoutit/polycss-core`
+internally, so **do not import renderer or component APIs from
+`@layoutit/polycss` in a React or Vue app** — use the framework package, and
+take anything it does not re-export from `@layoutit/polycss-core`.
 
 The one documented exception is `exportPolySceneSnapshot`, which lives only in
 `@layoutit/polycss` because it is browser DOM serialization rather than

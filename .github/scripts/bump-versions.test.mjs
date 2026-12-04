@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bumpVersions } from "./bump-versions.mjs";
+import { assertSemverCompatibleWithExports, bumpVersions } from "./bump-versions.mjs";
 
 function makeWorkspace(pkgs) {
   const dir = mkdtempSync(join(tmpdir(), "polycss-bump-test-"));
@@ -68,4 +68,58 @@ test("bumpVersions fails closed on invalid bump or drifted package versions", ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("assertSemverCompatibleWithExports fails closed on removed exports for patch on 0.x and minor on 1.x+", () => {
+  const barrels = ["packages/core/src/index.ts"];
+  const readAtTag = () => 'export { keep, removedFn } from "./a";\nexport type { RemovedType } from "./a";\n';
+  const readCurrent = () => 'export { keep } from "./a";\n';
+
+  assert.throws(
+    () =>
+      assertSemverCompatibleWithExports({
+        previousVersion: "0.2.11",
+        bump: "patch",
+        barrels,
+        readAtTag,
+        readCurrent,
+      }),
+    /requires "minor" bump[\s\S]*removedFn[\s\S]*RemovedType/,
+  );
+
+  // 0.x minor bump allows breaking export removals.
+  assert.deepEqual(
+    assertSemverCompatibleWithExports({
+      previousVersion: "0.2.11",
+      bump: "minor",
+      barrels,
+      readAtTag,
+      readCurrent,
+    }),
+    [],
+  );
+
+  // 1.x+ requires major bump for removed exports.
+  assert.throws(
+    () =>
+      assertSemverCompatibleWithExports({
+        previousVersion: "1.2.0",
+        bump: "minor",
+        barrels,
+        readAtTag,
+        readCurrent,
+      }),
+    /requires "major" bump/,
+  );
+
+  assert.deepEqual(
+    assertSemverCompatibleWithExports({
+      previousVersion: "1.2.0",
+      bump: "major",
+      barrels,
+      readAtTag,
+      readCurrent,
+    }),
+    [],
+  );
 });

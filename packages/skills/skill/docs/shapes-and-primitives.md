@@ -9,9 +9,7 @@ Three layers, same geometry:
 | Components | `<PolyBox …>` / `<poly-box …>` | Mounted mesh |
 
 Core generators are exported from every package (`@layoutit/polycss`, `-react`,
-`-vue`, `-core`) with two exceptions: **`spherePolygons` and `ringQuadPolygons`
-are not re-exported by React or Vue** — import those from
-`@layoutit/polycss-core`, which both framework packages already depend on. Use
+`-vue`, `-core`), including `spherePolygons` and `ringQuadPolygons`. Use
 generators when you want raw arrays to post-process.
 
 ## Options and defaults
@@ -139,8 +137,7 @@ The cap at 3 is deliberate — DOM cost.
 
 ### Other generators
 
-`axesHelperPolygons` and `arrowPolygons` (all packages), plus `ringQuadPolygons`
-(core and `@layoutit/polycss` only — see the note at the top).
+`axesHelperPolygons`, `arrowPolygons`, and `ringQuadPolygons` (all packages).
 
 ## Usage
 

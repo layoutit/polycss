@@ -172,9 +172,12 @@ export function rebakeRenderEntryInPlace(
     for (const item of newAtlas.rendered) {
       const existing = entry.renderedByPolygonIndex[item.polygonIndex];
       if (!existing) continue;
+      existing.plan = item.plan;
       const nextStyle = item.element.getAttribute("style");
       if (nextStyle !== null) existing.element.setAttribute("style", nextStyle);
     }
+    entry.solidLightingPreviewPrepared = false;
+    entry.solidLightingPreviewActive = false;
     const spd = (newAtlas as { solidPaintDefaults?: SolidPaintDefaults })
       .solidPaintDefaults;
     if (spd) applySolidPaintVars(entry.wrapper, spd);

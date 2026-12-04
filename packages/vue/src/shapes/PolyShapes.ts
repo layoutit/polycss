@@ -2,13 +2,13 @@
  * Primitive shape components — thin wrappers over the polygon generators in
  * @layoutit/polycss-core. Each component calls the matching `xPolygons()`
  * generator and forwards all remaining PolyMesh props, listeners, class/style,
- * and slots to `<PolyMesh :polygons="...">`.
+ * slots, and imperative handle methods to `<PolyMesh :polygons="...">`.
  *
  * Props are flat (shape geometry + common PolyMesh props). No geometry/material
  * split — a Polygon carries its own color/texture.
  */
-import { computed, defineComponent, h } from "vue";
-import type { ComponentObjectPropsOptions, ExtractPropTypes, PropType } from "vue";
+import { computed, defineComponent, h, ref } from "vue";
+import type { ComponentObjectPropsOptions, ExtractPropTypes, PropType, SlotsType } from "vue";
 import {
   boxPolygons,
   planePolygons,
@@ -34,24 +34,66 @@ import type {
   CylinderPolygonsOptions,
   ConePolygonsOptions,
   TorusPolygonsOptions,
+  MeshResolution,
   PolyMaterial,
+  PolySeamBleed,
+  PolyTextureBackend,
+  PolyTextureImageRendering,
+  PolyTextureLeafSizing,
+  PolyTextureLightingMode,
+  PolyTextureProjection,
   Polygon,
   Vec2,
   Vec3,
 } from "@layoutit/polycss-core";
+import type { TextureQuality } from "@layoutit/polycss/runtime";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshProps } from "../scene/PolyMesh";
+import type { PolyEventHandler, PolyMeshHandle } from "../scene/events";
+import type { UseMeshOptions } from "../scene/useMesh";
 
 // Shared mesh props — strip polygon-source props controlled by the shape component.
 type ShapeMeshProps = Omit<PolyMeshProps, "polygons" | "src" | "mtl">;
 
-const COMMON_MESH_PROPS = {
+const SHAPE_MESH_PROPS = {
+  id: { type: String, default: undefined },
+  autoCenter: { type: Boolean, default: false },
+  excludeFromAutoCenter: { type: Boolean, default: false },
+  textureLighting: { type: String as PropType<PolyTextureLightingMode>, default: undefined },
+  textureQuality: { type: [Number, String] as PropType<TextureQuality>, default: undefined },
+  textureLeafSizing: { type: String as PropType<PolyTextureLeafSizing>, default: undefined },
+  textureImageRendering: { type: String as PropType<PolyTextureImageRendering>, default: undefined },
+  textureBackend: { type: String as PropType<PolyTextureBackend>, default: undefined },
+  textureProjection: { type: String as PropType<PolyTextureProjection>, default: undefined },
+  seamBleed: { type: [Number, String] as PropType<PolySeamBleed>, default: undefined },
+  atomicAtlas: { type: Boolean as PropType<boolean>, default: false },
+  onFrameReady: { type: Function as PropType<() => void>, default: undefined },
+  castShadow: { type: Boolean as PropType<boolean>, default: false },
+  receiveShadow: { type: Boolean as PropType<boolean>, default: false },
+  shadowDefinition: { type: Number as PropType<number>, default: undefined },
+  merge: { type: Boolean as PropType<boolean>, default: true },
+  meshResolution: { type: String as PropType<MeshResolution>, default: undefined },
+  parseOptions: { type: Object as PropType<UseMeshOptions>, default: undefined },
+  class: { type: String, default: undefined },
   position: { type: Array as unknown as PropType<Vec3>, default: undefined },
   scale: { type: [Number, Array] as unknown as PropType<number | Vec3>, default: undefined },
   rotation: { type: Array as unknown as PropType<Vec3>, default: undefined },
-  autoCenter: { type: Boolean, default: false },
-  id: { type: String, default: undefined },
+  onClick: { type: Function as PropType<PolyEventHandler<MouseEvent>>, default: undefined },
+  onContextMenu: { type: Function as PropType<PolyEventHandler<MouseEvent>>, default: undefined },
+  onDoubleClick: { type: Function as PropType<PolyEventHandler<MouseEvent>>, default: undefined },
+  onWheel: { type: Function as PropType<PolyEventHandler<WheelEvent>>, default: undefined },
+  onPointerDown: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerUp: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerMove: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerOver: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerOut: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerEnter: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerLeave: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
+  onPointerCancel: { type: Function as PropType<PolyEventHandler<PointerEvent>>, default: undefined },
 } as const;
+
+const SHAPE_MESH_PROP_KEYS = Object.keys(SHAPE_MESH_PROPS) as Array<keyof typeof SHAPE_MESH_PROPS>;
+const RESOLVED_PROMISE = Promise.resolve();
 
 function definePolyShape<TShapeProps extends ComponentObjectPropsOptions>(
   name: string,
@@ -61,28 +103,47 @@ function definePolyShape<TShapeProps extends ComponentObjectPropsOptions>(
   return defineComponent({
     name,
     inheritAttrs: false,
+    slots: Object as SlotsType<{
+      default?: Record<string, never>;
+      polygon?: { polygon: Polygon; index: number };
+    }>,
     props: {
+      ...SHAPE_MESH_PROPS,
       ...shapeProps,
-      ...COMMON_MESH_PROPS,
-    } as TShapeProps & typeof COMMON_MESH_PROPS,
-    setup(props, { attrs, slots }) {
+    } as typeof SHAPE_MESH_PROPS & TShapeProps,
+    setup(props, { attrs, slots, expose }) {
+      const meshRef = ref<PolyMeshHandle | null>(null);
       const polygons = computed(() =>
         buildPolygons(props as unknown as Readonly<ExtractPropTypes<TShapeProps>>),
       );
+      const forwardedHandle: PolyMeshHandle = {
+        get element() { return meshRef.value?.element ?? null; },
+        get id() { return meshRef.value?.id; },
+        getPosition: () => meshRef.value?.getPosition(),
+        getRotation: () => meshRef.value?.getRotation(),
+        getScale: () => meshRef.value?.getScale(),
+        getPolygons: () => meshRef.value?.getPolygons() ?? polygons.value,
+        setPolygons: (next) => meshRef.value?.setPolygons(next),
+        rebakeAtlas: () => meshRef.value?.rebakeAtlas(),
+        whenTexturesReady: () => meshRef.value?.whenTexturesReady() ?? RESOLVED_PROMISE,
+        updatePolygon: (target, partial) => meshRef.value?.updatePolygon(target, partial),
+      };
+      expose(forwardedHandle);
       return () => {
-        const common = props as unknown as Pick<
-          PolyMeshProps,
-          "position" | "scale" | "rotation" | "autoCenter" | "id"
-        >;
+        const restAttrs: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(attrs)) {
+          if (key === "src" || key === "mtl" || key === "polygons") continue;
+          restAttrs[key] = value;
+        }
         const meshProps: Record<string, unknown> = {
-          ...attrs,
+          ...restAttrs,
+          ref: meshRef,
           polygons: polygons.value,
-          autoCenter: common.autoCenter,
         };
-        if (common.position !== undefined) meshProps.position = common.position;
-        if (common.scale !== undefined) meshProps.scale = common.scale;
-        if (common.rotation !== undefined) meshProps.rotation = common.rotation;
-        if (common.id !== undefined) meshProps.id = common.id;
+        const rawProps = props as Record<string, unknown>;
+        for (const key of SHAPE_MESH_PROP_KEYS) {
+          if (rawProps[key] !== undefined) meshProps[key] = rawProps[key];
+        }
         return h(PolyMesh, meshProps, slots);
       };
     },

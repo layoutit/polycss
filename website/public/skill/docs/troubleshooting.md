@@ -31,7 +31,6 @@ is simply wrong or absent. Work the symptom table before adding instrumentation.
 | A direct image leaf ignores scene lighting | By design — direct image leaves are source-lit. Use the atlas backend for scene lighting. |
 | `PolyScene` throws | It must be nested inside a camera component. |
 | The scene is invisible / flat / wrong scale | Check camera nesting (camera outer, scene inner), then `zoom` (CSS px per world unit, default `0.65`) and `targetSize`. |
-| `<poly-scene distance>` or `target` changes do nothing | Only `perspective`, `rot-x`, `rot-y`, `zoom` are observed on the implicit camera. Change one of those, or use the imperative API. |
 | `<poly-mesh auto-center>` change does nothing | Read at load only. |
 | Per-polygon click handlers stopped firing after a change | Polygons got merged into one leaf. Use `merge: false`. |
 | Animation plays but the mesh flickers or re-mounts | Topology is not stable. Vanilla needs `{ merge: false, stableDom: true }`; React/Vue need `meshResolution="lossless"` / `merge={false}`. |

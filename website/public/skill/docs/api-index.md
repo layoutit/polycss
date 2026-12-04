@@ -118,8 +118,8 @@ From `@layoutit/polycss-core`, `@layoutit/polycss`, `-react` and `-vue`:
 `collectPolyRenderStats`, `collectPolyTextureReadiness`, `queryPolyLeaves`.
 From the renderer packages only: `injectPolyBaseStyles`.
 
-React and Vue only: `findPolyMeshHandle`, `pointInMeshElement`,
-`findMeshUnderPoint`. Vanilla has no exported equivalent.
+Hit-testing: `pointInMeshElement` (vanilla, React, and Vue);
+`findPolyMeshHandle` and `findMeshUnderPoint` (React and Vue).
 
 Texture resolution (from `@layoutit/polycss-core` or `@layoutit/polycss`, **not**
 the React/Vue indexes): `resolvePolyTextureLeafGeometry`,
@@ -136,12 +136,10 @@ constants `LoopOnce`, `LoopRepeat`, `LoopPingPong`.
 Geometry: `Vec2`, `Vec3`, `Polygon`, `PolyMaterial`, `ParseResult`,
 `MeshResolution`.
 
-Lights: `PolyDirectionalLight`, `PolyAmbientLight` (all packages).
-`PolyPointLight` is narrower: `@layoutit/polycss-core`, `@layoutit/polycss`, and
-`@layoutit/polycss/three` only. It is **not** re-exported by
+Lights: `PolyDirectionalLight`, `PolyPointLight`, `PolyAmbientLight` (all
+packages). `PolyPointLight` is also on `@layoutit/polycss/three` (not on
 `@layoutit/polycss-core/three`, `@layoutit/polycss-react/three`, or
-`@layoutit/polycss-vue/three`, and React and Vue accept the `pointLights` prop
-without exporting the type — take it from `@layoutit/polycss-core`.
+`@layoutit/polycss-vue/three`).
 
 Texture: `PolyTextureLightingMode`, `PolyTextureLeafSizing`,
 `PolyTextureBackend`, `PolyTextureImageRendering`, `PolyTextureImageLighting`,
