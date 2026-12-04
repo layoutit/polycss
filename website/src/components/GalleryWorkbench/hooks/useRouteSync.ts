@@ -239,7 +239,10 @@ function addNumber<K extends keyof SerializedGallerySceneOptions>(
   if (!sameNumber(value, defaultValue)) out[key] = round(value) as SerializedGallerySceneOptions[K];
 }
 
-function addString<K extends keyof SerializedGallerySceneOptions, T extends string>(
+function addString<
+  K extends keyof SerializedGallerySceneOptions,
+  T extends string & NonNullable<SerializedGallerySceneOptions[K]>,
+>(
   out: SerializedGallerySceneOptions,
   key: K,
   value: T,
@@ -386,9 +389,9 @@ function strategiesFromMask(value: string): string | undefined {
 }
 
 function encodeCompactValue(key: SerializedGallerySceneOptionKey, value: SerializedGallerySceneOptions[SerializedGallerySceneOptionKey]): string | undefined {
+  if (key === "p") return value === false ? "n" : typeof value === "number" ? encodePackedNumber(value) : undefined;
   if (typeof value === "boolean") return value ? "" : "0";
   if (typeof value === "number") return encodePackedNumber(value);
-  if (key === "p") return value === false ? "n" : typeof value === "number" ? encodePackedNumber(value) : undefined;
   if (key === "t" && isVec3(value)) return value.map(encodePackedNumber).join("");
   if (isColorOption(key)) return typeof value === "string" ? encodeCompactColor(value) : undefined;
   if (key === "ds") return typeof value === "string" ? strategiesMask(value) : undefined;

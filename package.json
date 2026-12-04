@@ -35,7 +35,7 @@
     "check:exports": "node .github/scripts/check-exports.mjs",
     "check:packs": "node .github/scripts/check-packs.mjs",
     "check:ir": "node --test bench/renderer-ir-conformance.test.mjs",
-    "typecheck": "pnpm --filter './packages/*' -r --if-present typecheck",
+    "typecheck": "pnpm --filter './packages/*' -r --if-present typecheck && pnpm --filter @layoutit/polycss-website typecheck",
     "test:scripts": "node --test .github/scripts/*.test.mjs bench/visual-gate.test.mjs bench/perf-gate.test.mjs bench/lifecycle-gate.test.mjs",
     "check:guards": "pnpm test:scripts && pnpm check:readmes && pnpm check:skill && pnpm check:map && pnpm check:boundaries && pnpm check:mirrors --require-base && pnpm check:exports",
     "verify": "pnpm check:guards && pnpm test && pnpm build:packages && pnpm typecheck && pnpm check:ir && pnpm check:packs && pnpm bench:build && pnpm --filter './examples/*' -r build",

@@ -47,6 +47,7 @@ export const DEFAULT_SCENE: SceneOptionsState = {
   target: [0, 0, 0],
   disableStrategies: [],
   castShadow: true,
+  selfShadow: false,
   shadowMaxExtend: 600,
   shadowParametric: false,
   shadowDefinition: 16,
