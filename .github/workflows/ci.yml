@@ -58,14 +58,17 @@ jobs:
       - name: Certify Gallery domformat corpus
         run: pnpm --filter @layoutit/polycss-website test:domformat-tools && pnpm --filter @layoutit/polycss-website verify:domformat
 
+      - name: Run website unit tests
+        run: pnpm test:website
+
       - name: Build website
         run: pnpm build:website
 
       - name: Build bench bundles
         run: pnpm bench:build
 
-      - name: Build examples
-        run: pnpm --filter './examples/*' -r build
+      - name: Typecheck and build examples
+        run: pnpm typecheck:examples && pnpm --filter './examples/*' -r build
 
   visual-gate:
     if: github.event_name == 'pull_request'

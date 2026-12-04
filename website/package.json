@@ -15,6 +15,7 @@
     "verify:domformat:fresh": "node scripts/verify-gallery-domformat.mjs --fresh",
     "generate:shape-thumbnails": "node scripts/generate-builder-shape-thumbnails.mjs",
     "test:domformat-tools": "node --test scripts/gallery-domformat-canonical.test.mjs",
+    "test:unit": "node scripts/run-unit-tests.mjs",
     "preview": "astro preview"
   },
   "dependencies": {

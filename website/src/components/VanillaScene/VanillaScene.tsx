@@ -564,9 +564,9 @@ export function VanillaScene({
           ? { speed: 0.3, axis: "y" as const, pauseOnInteraction: true }
           : false as const,
       });
-      controls.addEventListener("end", ((e: { camera: { rotX: number; rotY: number; zoom: number; target?: ReactVec3 } }) => {
+      controls.addEventListener("end", (e) => {
         onCameraChangeRef.current?.({ ...e.camera, zoom: e.camera.zoom / LEGACY_ZOOM_COMPAT });
-      }) as any);
+      });
       return controls;
     };
     if (controlsRef.current) controlsRef.current.destroy();
