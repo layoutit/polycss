@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && node scripts/generate-llms-txt.mjs",
+    "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro sync && tsc --noEmit",
     "generate:domformat": "node scripts/generate-gallery-domformat.mjs",
     "prove:domformat": "node scripts/prove-gallery-domformat.mjs",
     "verify:domformat": "node scripts/verify-gallery-domformat.mjs",
@@ -35,6 +36,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3"
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^5.3.3"
   }
 }

@@ -181,7 +181,7 @@ function imageUrl(value: string): string | null {
   return match ? (match[1] ?? match[2] ?? match[3]).trim() : null;
 }
 
-async function pngBytes(blob: Blob): Promise<Uint8Array> {
+async function pngBytes(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
   const bitmap = await createImageBitmap(blob);
   try {
     const canvas = document.createElement("canvas");
@@ -342,21 +342,26 @@ async function capturePreset(id: string, retain = false): Promise<GalleryDomform
     await paint();
 
     const leafEntries = queryPolyLeaves(mesh.element);
-    const leaves = leafEntries.map((entry) => entry.element);
+    const leaves = leafEntries.map((entry) => entry.element as HTMLElement);
     if (leaves.length === 0) throw new Error(`Gallery preset ${id} mounted no visual leaves.`);
     const frames: CapturedFrame[] = [];
-    if (effectiveClip && rendered.animation) {
+    const animation = rendered.animation;
+    const animatedSetPolygonsOptions = {
+      merge: false,
+      stableDom: true,
+      recomputeAutoCenter: false,
+      stableTriangleColorPolicy: "cadence",
+      stableTriangleColorFreezeFrames: 0,
+    } as Parameters<typeof mesh.setPolygons>[1] & {
+      stableTriangleColorPolicy: "cadence" | "adaptive";
+      stableTriangleColorFreezeFrames: number;
+    };
+    if (effectiveClip && animation) {
       const applyAnimationFrame = async (frame: number): Promise<CapturedFrame> => {
         const time = frame / ANIMATION_TICK_RATE;
-        mesh.setPolygons(rendered.animation.sample(effectiveClip.index, time), {
-          merge: false,
-          stableDom: true,
-          recomputeAutoCenter: false,
-          stableTriangleColorPolicy: "cadence",
-          stableTriangleColorFreezeFrames: 0,
-        });
+        mesh.setPolygons(animation.sample(effectiveClip.index, time), animatedSetPolygonsOptions);
         await paint();
-        const current = queryPolyLeaves(mesh.element).map((entry) => entry.element);
+        const current = queryPolyLeaves(mesh.element).map((entry) => entry.element as HTMLElement);
         if (current.length !== leaves.length || current.some((element, index) => element !== leaves[index])) {
           throw new Error(`Gallery preset ${id} did not preserve animated leaf identity.`);
         }
@@ -468,20 +473,14 @@ async function capturePreset(id: string, retain = false): Promise<GalleryDomform
         frameCount: frames.length || 1,
         clip: result.clip,
         async seek(frame) {
-          if (!effectiveClip || !rendered.animation) {
+          if (!effectiveClip || !animation) {
             if (frame !== 0) throw new Error(`Static Gallery preset ${id} has no frame ${frame}.`);
             return;
           }
           if (!Number.isSafeInteger(frame) || frame < 0 || frame >= animationFrameCount) {
             throw new Error(`Gallery proof frame ${frame} is outside 0..${animationFrameCount - 1}.`);
           }
-          mesh.setPolygons(rendered.animation.sample(effectiveClip.index, frame / ANIMATION_TICK_RATE), {
-            merge: false,
-            stableDom: true,
-            recomputeAutoCenter: false,
-            stableTriangleColorPolicy: "cadence",
-            stableTriangleColorFreezeFrames: 0,
-          });
+          mesh.setPolygons(animation.sample(effectiveClip.index, frame / ANIMATION_TICK_RATE), animatedSetPolygonsOptions);
           await paint();
         },
         destroy() {

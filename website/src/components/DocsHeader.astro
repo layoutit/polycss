@@ -63,7 +63,7 @@ const topLinks = [
     <div class="header-spacer print:hidden">
     <a
       class="github-social github-social--compact"
-      href="https://github.com/LayoutitStudio/polycss"
+      href="https://github.com/layoutit/polycss"
       target="_blank"
       rel="noopener noreferrer"
       aria-label="View PolyCSS on GitHub"
@@ -83,7 +83,7 @@ const topLinks = [
 <script>
   async function fetchStars() {
     try {
-      const res = await fetch("https://api.github.com/repos/LayoutitStudio/polycss");
+      const res = await fetch("https://api.github.com/repos/layoutit/polycss");
       if (!res.ok) return;
       const json = await res.json();
       if (typeof json?.stargazers_count === "number") {

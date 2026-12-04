@@ -40,7 +40,7 @@ export default defineConfig({
         SiteTitle: './src/components/SiteTitle.astro',
       },
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/LayoutitStudio/polycss' },
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/layoutit/polycss' },
       ],
       customCss: ['./src/styles/custom.css'],
       sidebar: [
