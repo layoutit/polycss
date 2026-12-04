@@ -26,8 +26,12 @@ import {
 } from "./meshHitTest";
 import {
   clearOwnedDomNodes,
+  mergeMeshLoadOptions,
+  meshSyncTransformEqual,
+  pickMeshSyncTransform,
   renderStandaloneMeshIntoWrapper,
   restoreVoxelMeshClass,
+  serializeLoadMeshOptions,
 } from "./standaloneMesh";
 import {
   buildDirectMaterialLeafDescriptor,
@@ -563,5 +567,71 @@ describe("gizmoEngine declarative helpers & selectionEngine", () => {
     host.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(onMiss).toHaveBeenCalledOnce();
     detach();
+  });
+
+  it("serializes LoadMeshOptions safely across cycles, DAGs, non-plain objects, special numbers, and empty options", () => {
+    expect(serializeLoadMeshOptions(undefined)).toBe("");
+    expect(serializeLoadMeshOptions({})).toBe("");
+    expect(serializeLoadMeshOptions({ mtlUrl: undefined })).toBe("");
+    expect(
+      serializeLoadMeshOptions(mergeMeshLoadOptions({ mtlUrl: undefined }, undefined, undefined)),
+    ).toBe("");
+
+    // True cycle must not throw RangeError.
+    const cyclic: Record<string, unknown> = { mtlUrl: "a.mtl" };
+    cyclic.self = cyclic;
+    expect(() => serializeLoadMeshOptions(cyclic as never)).not.toThrow();
+
+    // Shared non-cyclic DAG object serializes identically to an equivalent literal.
+    const shared = { x: 1 };
+    expect(serializeLoadMeshOptions({ a: shared, b: shared } as never)).toBe(
+      serializeLoadMeshOptions({ a: { x: 1 }, b: { x: 1 } } as never),
+    );
+
+    // Value-serialized built-ins (URL, Date, RegExp) distinguish values and match equal copies.
+    expect(serializeLoadMeshOptions({ x: new URL("https://a.test/1") } as never)).toBe(
+      serializeLoadMeshOptions({ x: new URL("https://a.test/1") } as never),
+    );
+    expect(serializeLoadMeshOptions({ x: new URL("https://a.test/1") } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: new URL("https://b.test/2") } as never),
+    );
+    expect(serializeLoadMeshOptions({ x: new Date(1000) } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: new Date(2000) } as never),
+    );
+    expect(serializeLoadMeshOptions({ x: /foo/i } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: /bar/g } as never),
+    );
+
+    // Opaque built-ins / host objects must not collide to "{}".
+    expect(serializeLoadMeshOptions({ x: new AbortController().signal } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: new AbortController().signal } as never),
+    );
+    expect(serializeLoadMeshOptions({ x: new Map([["a", 1]]) } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: new Map([["b", 2]]) } as never),
+    );
+    expect(serializeLoadMeshOptions({ x: new Set([1]) } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: new Set([2]) } as never),
+    );
+    expect(serializeLoadMeshOptions({ buf: new Uint8Array([1, 2]) } as never)).not.toBe(
+      serializeLoadMeshOptions({ buf: { 0: 1, 1: 2 } } as never),
+    );
+
+    // Special numbers and BigInt must not collapse to null or plain numbers.
+    const kNan = serializeLoadMeshOptions({ objOptions: { targetSize: Number.NaN } });
+    const kInf = serializeLoadMeshOptions({ objOptions: { targetSize: Number.POSITIVE_INFINITY } });
+    const kNull = serializeLoadMeshOptions({ objOptions: { targetSize: null as never } });
+    expect(kNan).not.toBe(kInf);
+    expect(kNan).not.toBe(kNull);
+    expect(serializeLoadMeshOptions({ x: BigInt(1) } as never)).not.toBe(
+      serializeLoadMeshOptions({ x: 1 } as never),
+    );
+
+    // pickMeshSyncTransform / meshSyncTransformEqual coerce undefined === false and handle NaN.
+    expect(
+      meshSyncTransformEqual(
+        pickMeshSyncTransform({ castShadow: undefined, shadowDefinition: Number.NaN }),
+        pickMeshSyncTransform({ castShadow: false, shadowDefinition: Number.NaN }),
+      ),
+    ).toBe(true);
   });
 });

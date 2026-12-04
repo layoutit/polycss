@@ -12,14 +12,15 @@
  * `dispose` returned to the caller is the same dispose called automatically
  * on unmount/src-change — exposed so callers can release early.
  */
-import { ref, watch, onUnmounted } from "vue";
-import type { Ref } from "vue";
+import { ref, toValue, watch, onUnmounted } from "vue";
+import type { MaybeRefOrGetter, Ref } from "vue";
 import type {
   Polygon,
   ParseResult,
   LoadMeshOptions,
 } from "@layoutit/polycss-core";
 import { loadMesh } from "@layoutit/polycss-core";
+import { serializeLoadMeshOptions } from "@layoutit/polycss/internal";
 
 export type UseMeshOptions = LoadMeshOptions;
 
@@ -36,7 +37,10 @@ export interface UseMeshResult {
 const EMPTY_POLYGONS: Polygon[] = [];
 const EMPTY_WARNINGS: string[] = [];
 
-export function usePolyMesh(src: Ref<string>, options?: UseMeshOptions): UseMeshResult {
+export function usePolyMesh(
+  src: Ref<string>,
+  options?: MaybeRefOrGetter<UseMeshOptions | undefined>,
+): UseMeshResult {
   const polygons = ref<Polygon[]>(EMPTY_POLYGONS);
   const voxelSource = ref<ParseResult["voxelSource"]>(undefined);
   const loading = ref<boolean>(!!src.value);
@@ -58,9 +62,17 @@ export function usePolyMesh(src: Ref<string>, options?: UseMeshOptions): UseMesh
     }
   }
 
+  let latestOptions: UseMeshOptions | undefined;
+
   watch(
-    src,
-    (newSrc, _oldSrc, onCleanup) => {
+    [
+      () => src.value,
+      () => {
+        latestOptions = toValue(options);
+        return serializeLoadMeshOptions(latestOptions);
+      },
+    ] as const,
+    ([newSrc], _oldVal, onCleanup) => {
       if (!newSrc) {
         // No src — clear any prior result and reset to idle.
         dispose();
@@ -86,7 +98,7 @@ export function usePolyMesh(src: Ref<string>, options?: UseMeshOptions): UseMesh
       // parse resolves — same pattern as React's useMesh.
       const prevResult = activeResult;
 
-      loadMesh(newSrc, options)
+      loadMesh(newSrc, latestOptions)
         .then((result) => {
           if (cancelled) {
             // Race: stale result — clean it up immediately.

@@ -6,6 +6,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { MeshResolution, ParseResult, Polygon } from "@layoutit/polycss-core";
 import { optimizeMeshPolygons, recenterPolygons } from "@layoutit/polycss-core";
+import { mergeMeshLoadOptions } from "@layoutit/polycss/internal";
 import { usePolyMesh, type UseMeshOptions } from "../useMesh";
 
 export { recenterPolygons };
@@ -35,14 +36,10 @@ export function useMeshGeometry({
   // useMesh. The top-level meshResolution prop wins over parseOptions.meshResolution
   // when both are present — top-level is the discoverable route; parseOptions is
   // for niche parser flags.
-  const mergedOptions = useMemo<UseMeshOptions | undefined>(() => {
-    if (!mtl && !parseOptions && meshResolution === undefined) return undefined;
-    return {
-      ...(parseOptions ?? {}),
-      ...(mtl ? { mtlUrl: mtl } : {}),
-      ...(meshResolution !== undefined ? { meshResolution } : {}),
-    };
-  }, [mtl, parseOptions, meshResolution]);
+  const mergedOptions = useMemo<UseMeshOptions | undefined>(
+    () => mergeMeshLoadOptions(parseOptions, mtl, meshResolution),
+    [mtl, parseOptions, meshResolution],
+  );
 
   // Either fetch via useMesh, or use the supplied polygons array.
   // useMesh tolerates an empty src (sits idle) so we always call it for
@@ -71,11 +68,15 @@ export function useMeshGeometry({
   // vanilla's scene.add path which always runs optimizeMeshPolygons. Skip
   // when `merge={false}` (helpers, imperative-edit callers that need
   // stable polygon refs).
+  const effectiveMeshResolution = mergedOptions?.meshResolution;
   const sourcePolygons = useMemo(
     () => merge
-      ? optimizeMeshPolygons(rawSourcePolygons, meshResolution !== undefined ? { meshResolution } : undefined)
+      ? optimizeMeshPolygons(
+          rawSourcePolygons,
+          effectiveMeshResolution !== undefined ? { meshResolution: effectiveMeshResolution } : undefined,
+        )
       : rawSourcePolygons,
-    [rawSourcePolygons, merge, meshResolution],
+    [rawSourcePolygons, merge, effectiveMeshResolution],
   );
 
   // Re-center vertices into mesh-local space if autoCenter is set. Done

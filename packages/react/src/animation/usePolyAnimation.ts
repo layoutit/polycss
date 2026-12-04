@@ -92,6 +92,7 @@ export function usePolyAnimation(
   // RAF loop — drives mixer.update(dt) each animation frame.
   useEffect(() => {
     if (!clips || clips.length === 0 || !controller) return;
+    if (typeof requestAnimationFrame !== "function") return;
 
     let rafId: number;
     let lastTime: number | null = null;
@@ -114,7 +115,7 @@ export function usePolyAnimation(
     rafId = requestAnimationFrame(tick);
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
       lastTime = null;
     };
   }, [clips, controller]);

@@ -31,8 +31,11 @@ import type {
 } from "@layoutit/polycss/runtime";
 import {
   clearOwnedDomNodes,
+  meshSyncTransformEqual,
+  pickMeshSyncTransform,
   renderStandaloneMeshIntoWrapper,
   restoreVoxelMeshClass,
+  type MeshSyncTransform,
 } from "@layoutit/polycss/internal";
 import type { UseMeshOptions } from "./useMesh";
 import { useSceneContextValue } from "./sceneContext";
@@ -142,6 +145,7 @@ export const PolyMesh = defineComponent({
     let standaloneDispose: (() => void) | null = null;
     const standaloneOwned = new Set<Node>();
     let standaloneReady: Promise<void> = RESOLVED_PROMISE;
+    let appliedTransform: { mesh: RuntimeMeshHandle; sync: MeshSyncTransform } | null = null;
 
     const isLoadingSlot = computed(() =>
       Boolean(props.src && fetched.loading.value && fetched.polygons.value.length === 0),
@@ -216,6 +220,7 @@ export const PolyMesh = defineComponent({
         runtimeMesh.dispose();
         runtimeMesh = null;
       }
+      appliedTransform = null;
       mountedPolygons = null;
       mountedVoxelSource = undefined;
     }
@@ -231,6 +236,7 @@ export const PolyMesh = defineComponent({
       if (runtimeScene) {
         clearStandalone();
         teardownRuntimeMesh();
+        const sync = pickMeshSyncTransform(props);
         const mesh = runtimeScene.add(
           {
             polygons: polygons.value,
@@ -241,29 +247,14 @@ export const PolyMesh = defineComponent({
           },
           {
             wrapper: el,
-            id: props.id,
-            position: props.position,
-            scale: props.scale,
-            rotation: props.rotation,
             merge: false,
             meshResolution: props.meshResolution,
             autoCenter: false,
-            excludeFromAutoCenter: props.excludeFromAutoCenter,
-            castShadow: props.castShadow,
-            receiveShadow: props.receiveShadow,
-            shadowDefinition: props.shadowDefinition,
-            textureLighting: props.textureLighting,
-            textureQuality: props.textureQuality,
-            textureLeafSizing: props.textureLeafSizing,
-            textureImageRendering: props.textureImageRendering,
-            textureBackend: props.textureBackend,
-            textureProjection: props.textureProjection,
-            seamBleed: props.seamBleed,
-            atomicAtlas: props.atomicAtlas,
-            onFrameReady: props.onFrameReady,
+            ...sync,
           },
         );
         runtimeMesh = mesh;
+        appliedTransform = { mesh, sync };
         mountedPolygons = polygons.value;
         mountedVoxelSource = activeVoxelSource.value;
         return;
@@ -356,7 +347,7 @@ export const PolyMesh = defineComponent({
       { flush: "pre" },
     );
 
-    // Sync transform, shadow, and per-mesh render override updates.
+    // Sync transform, shadow, and per-mesh render override updates on scene-hosted meshes.
     watch(
       [
         () => props.id,
@@ -378,31 +369,46 @@ export const PolyMesh = defineComponent({
         () => props.onFrameReady,
       ],
       () => {
-        if (runtimeMesh) {
-          runtimeMesh.setTransform({
-            id: props.id,
-            position: props.position,
-            scale: props.scale,
-            rotation: props.rotation,
-            castShadow: props.castShadow,
-            receiveShadow: props.receiveShadow,
-            shadowDefinition: props.shadowDefinition,
-            excludeFromAutoCenter: props.excludeFromAutoCenter,
-            textureLighting: props.textureLighting,
-            textureQuality: props.textureQuality,
-            textureLeafSizing: props.textureLeafSizing,
-            textureImageRendering: props.textureImageRendering,
-            textureBackend: props.textureBackend,
-            textureProjection: props.textureProjection,
-            seamBleed: props.seamBleed,
-            atomicAtlas: props.atomicAtlas,
-            onFrameReady: props.onFrameReady,
-          });
-        } else if (wrapperRef.value && !sceneCtx) {
+        if (
+          !runtimeMesh ||
+          isLoadingSlot.value ||
+          isErrorSlot.value ||
+          activeVoxelSource.value !== mountedVoxelSource
+        ) {
+          return;
+        }
+        const sync = pickMeshSyncTransform(props);
+        if (
+          appliedTransform &&
+          appliedTransform.mesh === runtimeMesh &&
+          meshSyncTransformEqual(appliedTransform.sync, sync)
+        ) {
+          return;
+        }
+        appliedTransform = { mesh: runtimeMesh, sync };
+        runtimeMesh.setTransform(sync);
+      },
+      { flush: "sync" },
+    );
+
+    // Re-render standalone fallback only when actual standalone render options change
+    // (mirrors React — transform/shadow/id changes stay on wrapper style without re-rasterizing).
+    watch(
+      [
+        () => props.textureLighting,
+        () => props.textureQuality,
+        () => props.textureLeafSizing,
+        () => props.textureImageRendering,
+        () => props.textureBackend,
+        () => props.textureProjection,
+        () => props.seamBleed,
+      ],
+      () => {
+        if (!runtimeMesh && wrapperRef.value && !sceneCtx && !isLoadingSlot.value && !isErrorSlot.value) {
           mountIntoRuntimeOrStandalone();
         }
       },
-      { flush: "sync" },
+      { flush: "pre" },
     );
 
     return () => {

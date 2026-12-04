@@ -82,7 +82,7 @@ export function usePolyAnimation(
   function stopRaf(): void {
     _loopGen++;
     if (_rafId !== null) {
-      cancelAnimationFrame(_rafId);
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(_rafId);
       _rafId = null;
     }
     _lastTime = null;
@@ -99,7 +99,7 @@ export function usePolyAnimation(
   }
 
   function startLoop(): void {
-    if (_rafId !== null) return;
+    if (_rafId !== null || typeof requestAnimationFrame !== "function") return;
     const gen = ++_loopGen;
     function tick(now: number): void {
       if (gen !== _loopGen || _rafId === null || !_mixer) {

@@ -123,6 +123,7 @@ export type {
   PolySeamBleedEdgeValue,
   PolySeamBleedEdges,
   PolyTextureLightingMode,
+  TextureQuality,
   PolyTextureLeafSizing,
   PolyTextureBackend,
   PolyTextureImageRendering,

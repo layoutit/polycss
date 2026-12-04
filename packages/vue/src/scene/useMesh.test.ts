@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ref, nextTick } from "vue";
 import { createApp, h } from "vue";
 import { usePolyMesh } from "./useMesh";
-import type { UseMeshResult } from "./useMesh";
+import type { UseMeshOptions, UseMeshResult } from "./useMesh";
 
 // Minimal OBJ with one triangle
 const MINIMAL_OBJ = `
@@ -210,6 +210,55 @@ describe("usePolyMesh — reactive src ref", () => {
     await nextTick();
     // Should be loading now
     expect(result.loading.value).toBe(true);
+  });
+
+  it("reloads when reactive options change, without refetching on equal object replacement", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve(url.endsWith(".mtl") ? "newmtl mat\nKd 1 0 0\n" : MINIMAL_OBJ),
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const srcRef = ref("https://example.com/mesh.obj");
+    const optsRef = ref<UseMeshOptions | undefined>({
+      mtlUrl: "https://example.com/a.mtl",
+      meshResolution: "lossy",
+    });
+    const container = document.createElement("div");
+    const app = createApp({
+      setup() {
+        usePolyMesh(srcRef, optsRef);
+        return () => h("div");
+      },
+    });
+    app.mount(container);
+
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 50));
+    const callsAfterFirst = fetchMock.mock.calls.length;
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain("https://example.com/a.mtl");
+
+    // Replacing with a new object carrying identical values must not refetch.
+    optsRef.value = { mtlUrl: "https://example.com/a.mtl", meshResolution: "lossy" };
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+
+    // Updating mtlUrl must trigger reload with the new MTL URL.
+    optsRef.value = { mtlUrl: "https://example.com/b.mtl", meshResolution: "lossy" };
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain("https://example.com/b.mtl");
+    const callsAfterMtl = fetchMock.mock.calls.length;
+
+    // Updating meshResolution must trigger reload.
+    optsRef.value = { mtlUrl: "https://example.com/b.mtl", meshResolution: "lossless" };
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(callsAfterMtl);
+    app.unmount();
   });
 });
 

@@ -555,4 +555,42 @@ describe("PolyMesh (Vue) — meshResolution prop", () => {
     const leaves = container.querySelectorAll("i,b,s,u");
     expect(leaves.length).toBeGreaterThan(0);
   });
+
+  it("preserves standalone leaf DOM nodes when position updates (no atlas re-rasterization)", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const pos = ref<[number, number, number]>([0, 0, 0]);
+    const polys = [TRIANGLE];
+    const app = createApp({
+      render: () => h(PolyMesh, { polygons: polys, position: pos.value }),
+    });
+    app.mount(container);
+
+    const leafBefore = container.querySelector("i,b,s,u");
+    expect(leafBefore).toBeTruthy();
+
+    pos.value = [5, 0, 0];
+    await nextTick();
+
+    const leafAfter = container.querySelector("i,b,s,u");
+    expect(leafAfter).toBe(leafBefore);
+    const meshEl = container.querySelector(".polycss-mesh") as HTMLElement;
+    expect(meshEl.style.transform).toContain("translate3d");
+    app.unmount();
+  });
+
+  it("forwards parseOptions.meshResolution='lossless' into polygon optimization", () => {
+    // Two slightly non-coplanar triangles sharing an edge: lossy merges or keeps differently;
+    // verify parseOptions={{ meshResolution: 'lossless' }} matches top-level meshResolution='lossless'.
+    const triA: Polygon = { vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], color: "#ff0000" };
+    const triB: Polygon = { vertices: [[0, 0, 0], [1, 1, 0], [0, 1, 0.04]], color: "#ff0000" };
+    const viaProp = renderMesh({ polygons: [triA, triB], meshResolution: "lossless" });
+    const viaParseOptions = renderMesh({
+      polygons: [triA, triB],
+      parseOptions: { meshResolution: "lossless" },
+    });
+    expect(viaParseOptions.container.querySelectorAll("i,b,s,u").length).toBe(
+      viaProp.container.querySelectorAll("i,b,s,u").length,
+    );
+  });
 });

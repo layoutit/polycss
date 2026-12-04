@@ -731,4 +731,36 @@ describe("PolyMesh — meshResolution prop", () => {
     const leaves = container.querySelectorAll("i,b,s,u");
     expect(leaves.length).toBeGreaterThan(0);
   });
+
+  it("preserves standalone leaf DOM nodes when position updates (no atlas re-rasterization)", () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const polys = [TRIANGLE];
+    act(() => {
+      root.render(React.createElement(PolyMesh, { polygons: polys, position: [0, 0, 0] }));
+    });
+    const leafBefore = container.querySelector("i,b,s,u");
+    expect(leafBefore).toBeTruthy();
+
+    act(() => {
+      root.render(React.createElement(PolyMesh, { polygons: polys, position: [5, 0, 0] }));
+    });
+    const leafAfter = container.querySelector("i,b,s,u");
+    expect(leafAfter).toBe(leafBefore);
+    act(() => root.unmount());
+  });
+
+  it("forwards parseOptions.meshResolution='lossless' into polygon optimization", () => {
+    const triA: Polygon = { vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], color: "#ff0000" };
+    const triB: Polygon = { vertices: [[0, 0, 0], [1, 1, 0], [0, 1, 0.04]], color: "#ff0000" };
+    const viaProp = renderMesh({ polygons: [triA, triB], meshResolution: "lossless" });
+    const viaParseOptions = renderMesh({
+      polygons: [triA, triB],
+      parseOptions: { meshResolution: "lossless" },
+    });
+    expect(viaParseOptions.querySelectorAll("i,b,s,u").length).toBe(
+      viaProp.querySelectorAll("i,b,s,u").length,
+    );
+  });
 });

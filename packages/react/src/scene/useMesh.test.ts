@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { usePolyMesh } from "./useMesh";
-import type { UseMeshResult } from "./useMesh";
+import type { UseMeshOptions, UseMeshResult } from "./useMesh";
 import type { Polygon } from "@layoutit/polycss-core";
 
 const MOCK_POLYGON: Polygon = {
@@ -16,17 +16,19 @@ const MOCK_POLYGON: Polygon = {
 
 function UseMeshHarness({
   src,
+  options,
   onResult,
 }: {
   src: string;
+  options?: UseMeshOptions;
   onResult: (result: UseMeshResult) => void;
 }) {
-  const result = usePolyMesh(src);
+  const result = usePolyMesh(src, options);
   onResult(result);
   return null;
 }
 
-function renderHarness(src: string) {
+function renderHarness(src: string, options?: UseMeshOptions) {
   let captured: UseMeshResult | null = null;
   const container = document.createElement("div");
   const root = createRoot(container);
@@ -35,6 +37,7 @@ function renderHarness(src: string) {
     root.render(
       React.createElement(UseMeshHarness, {
         src,
+        options,
         onResult: (r) => {
           captured = r;
         },
@@ -46,11 +49,12 @@ function renderHarness(src: string) {
     get result() {
       return captured!;
     },
-    update(newSrc: string) {
+    update(newSrc: string, newOptions?: UseMeshOptions) {
       act(() =>
         root.render(
           React.createElement(UseMeshHarness, {
             src: newSrc,
+            options: newOptions,
             onResult: (r) => {
               captured = r;
             },
@@ -275,5 +279,57 @@ describe("usePolyMesh — src change (race safety)", () => {
 
     expect(harness.result.loading).toBe(false);
     expect(harness.result.polygons).toEqual([]);
+  });
+
+  it("reloads when mtlUrl or meshResolution changes, without refetching on equal inline options", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve(url.endsWith(".mtl") ? "newmtl mat\nKd 1 0 0\n" : MINIMAL_OBJ),
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const harness = renderHarness("https://example.com/mesh.obj", {
+      mtlUrl: "https://example.com/a.mtl",
+      meshResolution: "lossy",
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    const callsAfterFirst = fetchMock.mock.calls.length;
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain("https://example.com/a.mtl");
+
+    // Fresh inline object literal with identical values must NOT trigger a refetch.
+    harness.update("https://example.com/mesh.obj", {
+      mtlUrl: "https://example.com/a.mtl",
+      meshResolution: "lossy",
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+
+    // Changing mtlUrl must trigger a reload with the new MTL.
+    harness.update("https://example.com/mesh.obj", {
+      mtlUrl: "https://example.com/b.mtl",
+      meshResolution: "lossy",
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain("https://example.com/b.mtl");
+    const callsAfterMtl = fetchMock.mock.calls.length;
+
+    // Changing meshResolution must trigger a reload.
+    harness.update("https://example.com/mesh.obj", {
+      mtlUrl: "https://example.com/b.mtl",
+      meshResolution: "lossless",
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(callsAfterMtl);
+    harness.unmount();
   });
 });
