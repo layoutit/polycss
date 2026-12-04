@@ -56,6 +56,25 @@ function parseVec3Attr(el: HTMLElement, name: string): Vec3 | undefined {
   return parseVec3(el.getAttribute(name));
 }
 
+const COMMON_SHAPE_ATTRS = [
+  "color",
+  "auto-center",
+  "position",
+  "scale",
+  "rotation",
+  "cast-shadow",
+  "receive-shadow",
+  "exclude-from-auto-center",
+] as const;
+
+function parseScaleAttr(el: HTMLElement): number | Vec3 | undefined {
+  const raw = el.getAttribute("scale");
+  if (!raw) return undefined;
+  if (raw.includes(",")) return parseVec3Attr(el, "scale");
+  const n = parseFloat(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /**
  * Base class for all primitive shape elements. Subclasses implement
  * `buildPolygons()` which returns a Polygon[] from this element's attributes.
@@ -87,20 +106,16 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
       name === "scale" ||
       name === "rotation" ||
       name === "cast-shadow" ||
-      name === "receive-shadow"
+      name === "receive-shadow" ||
+      name === "exclude-from-auto-center"
     ) {
       this._handle.setTransform({
         position: parseVec3Attr(this, "position"),
-        scale: (() => {
-          const raw = this.getAttribute("scale");
-          if (!raw) return undefined;
-          if (raw.includes(",")) return parseVec3Attr(this, "scale");
-          const n = parseFloat(raw);
-          return Number.isFinite(n) ? n : undefined;
-        })(),
+        scale: parseScaleAttr(this),
         rotation: parseVec3Attr(this, "rotation"),
         castShadow: this.hasAttribute("cast-shadow"),
         receiveShadow: this.hasAttribute("receive-shadow"),
+        excludeFromAutoCenter: this.hasAttribute("exclude-from-auto-center"),
       });
       return;
     }
@@ -139,13 +154,7 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
       parseResult,
       {
         position: parseVec3Attr(this, "position"),
-        scale: (() => {
-          const raw = this.getAttribute("scale");
-          if (!raw) return undefined;
-          if (raw.includes(",")) return parseVec3Attr(this, "scale");
-          const n = parseFloat(raw);
-          return Number.isFinite(n) ? n : undefined;
-        })(),
+        scale: parseScaleAttr(this),
         rotation: parseVec3Attr(this, "rotation"),
         // Shadow flags mirror <poly-mesh> so primitive shapes can act as
         // ground planes for shadow receivers without needing a GLB.
@@ -165,7 +174,7 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
 
 export class PolyBoxElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["size", "color", "auto-center", "position", "scale", "rotation"];
+    return ["size", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -180,18 +189,7 @@ export class PolyBoxElement extends PolyShapeElement {
 
 export class PolyPlaneElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return [
-      "axis",
-      "size",
-      "offset",
-      "color",
-      "auto-center",
-      "position",
-      "scale",
-      "rotation",
-      "cast-shadow",
-      "receive-shadow",
-    ];
+    return ["axis", "size", "offset", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -214,7 +212,7 @@ export class PolyPlaneElement extends PolyShapeElement {
 
 export class PolyRingElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["axis", "radius", "segments", "half-thickness", "color", "auto-center", "position", "scale", "rotation"];
+    return ["axis", "radius", "segments", "half-thickness", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -233,7 +231,7 @@ export class PolyRingElement extends PolyShapeElement {
 
 export class PolyOctahedronElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["size", "color", "center", "auto-center", "position", "scale", "rotation"];
+    return ["size", "center", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -247,7 +245,7 @@ export class PolyOctahedronElement extends PolyShapeElement {
 
 export class PolyTetrahedronElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["size", "color", "auto-center", "position", "scale", "rotation"];
+    return ["size", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -260,7 +258,7 @@ export class PolyTetrahedronElement extends PolyShapeElement {
 
 export class PolyIcosahedronElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["size", "color", "auto-center", "position", "scale", "rotation"];
+    return ["size", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -273,7 +271,7 @@ export class PolyIcosahedronElement extends PolyShapeElement {
 
 export class PolyDodecahedronElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["size", "color", "auto-center", "position", "scale", "rotation"];
+    return ["size", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -286,7 +284,7 @@ export class PolyDodecahedronElement extends PolyShapeElement {
 
 export class PolySphereElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["radius", "subdivisions", "color", "auto-center", "position", "scale", "rotation"];
+    return ["radius", "subdivisions", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -302,7 +300,7 @@ export class PolySphereElement extends PolyShapeElement {
 
 export class PolyCylinderElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["radius", "radius-top", "height", "radial-segments", "color", "auto-center", "position", "scale", "rotation"];
+    return ["radius", "radius-top", "height", "radial-segments", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -319,7 +317,7 @@ export class PolyCylinderElement extends PolyShapeElement {
 
 export class PolyConeElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["radius", "height", "radial-segments", "color", "auto-center", "position", "scale", "rotation"];
+    return ["radius", "height", "radial-segments", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {
@@ -334,7 +332,7 @@ export class PolyConeElement extends PolyShapeElement {
 
 export class PolyTorusElement extends PolyShapeElement {
   static get observedAttributes(): string[] {
-    return ["radius", "tube", "radial-segments", "tubular-segments", "color", "auto-center", "position", "scale", "rotation"];
+    return ["radius", "tube", "radial-segments", "tubular-segments", ...COMMON_SHAPE_ATTRS];
   }
 
   buildPolygons(): Polygon[] {

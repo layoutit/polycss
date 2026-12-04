@@ -427,6 +427,18 @@ export interface PolySceneHandle {
   setCenterPolygons(polygons: readonly Polygon[] | null): void;
   /** Current resolved auto-center bbox offset in world units. */
   getAutoCenterOffset(): Vec3;
+  /** Preview directional/ambient light updates on baked solid leaves via CSS
+   *  vars without re-rasterising atlases (for smooth slider drags). */
+  previewBakedSolidLighting(
+    next: Pick<Omit<PolySceneOptions, "camera">, "directionalLight" | "ambientLight"> & {
+      skipShadows?: boolean;
+    },
+  ): boolean;
+  /** Commit the current scene lighting onto baked solid and atlas leaves in
+   *  place and tear down preview vars. */
+  commitBakedSolidLighting(): boolean;
+  /** Cancel an active baked solid lighting preview and restore committed paint. */
+  clearBakedSolidLightingPreview(): void;
 }
 
 /** Symbol-keyed extension point on `PolyMeshHandle` for the animation mixer.
@@ -467,10 +479,4 @@ export interface PolyAnimationTriangleFrameTarget {
 
 export interface InternalPolyMeshHandle
   extends PolyMeshHandle,
-    PolyAnimationTriangleFrameTarget {
-  setPolygonsChunked(polygons: Polygon[], options?: {
-    merge?: boolean;
-    stableDom?: boolean;
-    recomputeAutoCenter?: boolean;
-  }): Promise<void>;
-}
+    PolyAnimationTriangleFrameTarget {}

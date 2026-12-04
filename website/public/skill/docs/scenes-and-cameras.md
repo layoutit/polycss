@@ -84,27 +84,27 @@ bleed and sub-`1.5` values shrink them proportionally.
 | `position` | `Vec3` | Offset in scene space. |
 | `scale` | `number \| Vec3` | |
 | `rotation` | `Vec3` | Euler **degrees** `[x, y, z]`. |
-| `autoCenter` | `boolean` | **Not a vanilla `scene.add` option** — it is a `<PolyMesh>` prop and a `<poly-mesh auto-center>` attribute only. Shifts the mesh so its bbox center sits at the local origin before `position`. (The scene-level `autoCenter` above is a different, unrelated option.) |
+| `autoCenter` | `boolean` | Supported in `scene.add`, `<PolyMesh>`, and `<poly-mesh auto-center>`. Shifts the mesh so its bbox center sits at the local origin before `position`. (The scene-level `autoCenter` above is a different, unrelated option.) |
 | `castShadow` / `receiveShadow` | `boolean` | See [shadows.md](shadows.md). |
 | `merge` | `boolean` | Default `true`. `false` renders the array entering the renderer exactly as given. |
 | `meshResolution` | `"lossy" \| "lossless"` | Default `"lossy"`. |
 | `stableDom` | `boolean` | Vanilla only; needed for skeletal animation. |
 | `shadowDefinition` | `number` | Per-mesh parametric shadow detail. |
-| `excludeFromAutoCenter` | `boolean` | **Vanilla only, and a `scene.add(result, transform)` option** — there is no React/Vue prop. Keeps this mesh out of the scene's auto-center bbox, for helpers and debug overlays. |
+| `excludeFromAutoCenter` | `boolean` | Supported in `scene.add`, `<PolyMesh>`, `<poly-box … exclude-from-auto-center>`, and all primitive shape elements. Keeps this mesh out of the scene's auto-center bbox, for helpers and debug overlays. |
 
-React/Vue additionally expose per-mesh `textureLighting`, `textureQuality`,
-`textureLeafSizing`, `textureImageRendering`, `textureBackend`,
-`textureProjection`, `seamBleed`, `atomicAtlas`, and `onFrameReady`. Vanilla
-meshes inherit the scene values for those.
+Per-mesh overrides `textureLighting`, `textureQuality`, `textureLeafSizing`,
+`textureImageRendering`, `textureBackend`, `textureProjection`, `seamBleed`,
+`atomicAtlas`, and `onFrameReady` are available on both `scene.add(result,
+transform)` and `<PolyMesh>`.
 
 ## Custom element caveats
 
 `<poly-scene>` supports `directional-*`, `ambient-*`, `texture-lighting`,
 `texture-quality`, `texture-leaf-sizing`, `texture-image-rendering`,
 `texture-backend`, `texture-projection`, `auto-center`, and the implicit-camera
-attributes. Only `perspective`, `rot-x`, `rot-y`, and `zoom` are *observed* —
-mutating `distance` or `target` alone does not update the implicit camera.
-`perspective` only selects the camera type at connect time. Use the imperative
+attributes (`perspective`, `rot-x`, `rot-y`, `zoom`, `distance`, `target`).
+`rot-x`, `rot-y`, `zoom`, `distance`, and `target` update the implicit camera
+live; `perspective` selects the camera type at connect time. Use the imperative
 API for `shadow`, `seamBleed`, and `strategies`.
 
 `<poly-mesh>` supports `src`, `mtl`, `mesh-resolution`, `position`, `scale`,

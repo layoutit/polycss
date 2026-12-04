@@ -187,4 +187,34 @@ describe("leaf DOM production", () => {
     scene.removeChild(el);
     expect(scene.querySelectorAll(".polycss-mesh").length).toBe(0);
   });
+
+  it("observes shadow and auto-center attributes across all 11 shape elements", () => {
+    const classes = [
+      PolyBoxElement,
+      PolyPlaneElement,
+      PolyRingElement,
+      PolyOctahedronElement,
+      PolySphereElement,
+      PolyTetrahedronElement,
+      PolyIcosahedronElement,
+      PolyDodecahedronElement,
+      PolyCylinderElement,
+      PolyConeElement,
+      PolyTorusElement,
+    ];
+    for (const Cls of classes) {
+      expect(Cls.observedAttributes).toContain("cast-shadow");
+      expect(Cls.observedAttributes).toContain("receive-shadow");
+      expect(Cls.observedAttributes).toContain("exclude-from-auto-center");
+    }
+
+    const scene = mountInScene("poly-box", { size: "100" });
+    const boxEl = scene.querySelector("poly-box")!;
+    const meshHandle = scene.getScene()!.meshes()[0]!;
+    expect(meshHandle.transform.castShadow).toBe(false);
+    boxEl.setAttribute("cast-shadow", "");
+    expect(meshHandle.transform.castShadow).toBe(true);
+    boxEl.setAttribute("exclude-from-auto-center", "");
+    expect(meshHandle.transform.excludeFromAutoCenter).toBe(true);
+  });
 });

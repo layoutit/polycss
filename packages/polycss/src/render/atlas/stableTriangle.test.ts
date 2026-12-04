@@ -1,21 +1,16 @@
 /**
  * Feature tests: stable triangle DOM operations
  *
- * Covers renderPolygonsWithStableTriangles, updatePolygonsWithStableTriangles,
- * and updateStableTriangleFrame.
+ * Covers renderPolygonsWithStableTriangles and updateStableTriangleFrame.
  *
  * The key contracts:
  * - renderPolygonsWithStableTriangles emits one <u> per triangle.
  * - When "u" strategy is disabled, renderPolygonsWithStableTriangles returns null.
- * - updatePolygonsWithStableTriangles updates transform in-place without re-mounting.
  * - updateStableTriangleFrame requires optimizeStableTriangleStyle=true to return true.
  */
 import { describe, it, expect } from "vitest";
 import type { Polygon } from "@layoutit/polycss-core";
-import {
-  renderPolygonsWithStableTriangles,
-  updatePolygonsWithStableTriangles,
-} from "./stableTriangle";
+import { renderPolygonsWithStableTriangles } from "./stableTriangle";
 import { updateStableTriangleFrame } from "./renderPolygons";
 
 // ---------------------------------------------------------------------------
@@ -56,11 +51,6 @@ const TRIANGLE_B: Polygon = {
 
 const ADJACENT_TRIANGLE_A: Polygon = {
   vertices: [[1, 0, 0], [1, 1, 0], [0, 1, 0]],
-  color: "#ff0000",
-};
-
-const MOVED_TRIANGLE_A: Polygon = {
-  vertices: [[0.1, 0, 0], [1.1, 0, 0], [0.1, 1, 0]],
   color: "#ff0000",
 };
 
@@ -158,68 +148,6 @@ describe("renderPolygonsWithStableTriangles — initial render", () => {
     expect(el.className).toBe("");
     expect(el.style.getPropertyValue("corner-top-left-shape")).toBe("");
     result!.dispose();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests: updatePolygonsWithStableTriangles
-// ---------------------------------------------------------------------------
-
-describe("updatePolygonsWithStableTriangles — in-place update", () => {
-  it("returns null when u strategy is disabled", () => {
-    const doc = makeDoc();
-    const initial = renderPolygonsWithStableTriangles([TRIANGLE_A], { doc })!;
-    const updated = updatePolygonsWithStableTriangles(initial.rendered, [MOVED_TRIANGLE_A], {
-      doc,
-      strategies: { disable: ["u"] },
-    });
-    expect(updated).toBeNull();
-    initial.dispose();
-  });
-
-  it("returns null when rendered contains non-triangle kinds", () => {
-    const doc = makeDoc();
-    const fakeRendered = [{
-      polygonIndex: 0,
-      element: document.createElement("b"),
-      kind: "solid" as const,
-      dispose: () => {},
-    }];
-    const result = updatePolygonsWithStableTriangles(fakeRendered, [TRIANGLE_A], { doc });
-    expect(result).toBeNull();
-  });
-
-  it("returns null when polygon count mismatches rendered count", () => {
-    const doc = makeDoc();
-    const initial = renderPolygonsWithStableTriangles([TRIANGLE_A, TRIANGLE_B], { doc })!;
-    const result = updatePolygonsWithStableTriangles(initial.rendered, [TRIANGLE_A], { doc });
-    expect(result).toBeNull();
-    initial.dispose();
-  });
-
-  it("returns the same rendered array (no remount)", () => {
-    const doc = makeDoc();
-    const initial = renderPolygonsWithStableTriangles([TRIANGLE_A], { doc })!;
-    const originalElement = initial.rendered[0].element;
-    const updated = updatePolygonsWithStableTriangles(
-      initial.rendered,
-      [MOVED_TRIANGLE_A],
-      { doc },
-    );
-    expect(updated).not.toBeNull();
-    expect(updated!.rendered[0].element).toBe(originalElement); // same DOM node
-    initial.dispose();
-  });
-
-  it("updates the transform on the leaf after update", () => {
-    const doc = makeDoc();
-    const initial = renderPolygonsWithStableTriangles([TRIANGLE_A], { doc })!;
-    const beforeTransform = initial.rendered[0].element.style.transform;
-    updatePolygonsWithStableTriangles(initial.rendered, [MOVED_TRIANGLE_A], { doc });
-    const afterTransform = initial.rendered[0].element.style.transform;
-    // Transform should change when polygon moves
-    expect(afterTransform).not.toBe(beforeTransform);
-    initial.dispose();
   });
 });
 

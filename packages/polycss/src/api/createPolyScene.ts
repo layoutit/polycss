@@ -23,7 +23,11 @@ import {
 } from "./scene/bakedLighting";
 import { shadowOptsEqual, strategiesEqual, vec3Equal } from "./scene/equality";
 import type { MeshEntry } from "./scene/internalTypes";
-import { applyDynamicLightVars } from "./scene/lightingVars";
+import {
+  BAKED_SOLID_PREVIEW_ACTIVE_VAR,
+  applyDynamicLightVars,
+  clearLightingVars,
+} from "./scene/lightingVars";
 import { addSceneMeshEntry } from "./scene/meshEntry";
 import { syncMountedRenderedForCameraChange } from "./scene/mountSync";
 import { effectiveTextureLighting } from "./scene/rebake";
@@ -133,7 +137,15 @@ export function createPolyScene(
   function applySceneStyle(el: HTMLElement, opts: Omit<PolySceneOptions, "camera">): void {
     applyCssZoomCompensation(el, layoutScale);
     el.style.transform = buildSceneTransformFromCamera(camera, autoCenterOffset, layoutScale);
-    applyDynamicLightVars(el, opts);
+    // Keep active baked-solid preview lighting vars intact during manual-policy
+    // setOptions calls (e.g. light-drag shadow updates or autoCenter toggles)
+    // unless setOptions explicitly cleared the preview first.
+    if (
+      (opts.textureLighting ?? "baked") === "dynamic" ||
+      el.style.getPropertyValue(BAKED_SOLID_PREVIEW_ACTIVE_VAR) !== "1"
+    ) {
+      applyDynamicLightVars(el, opts);
+    }
   }
 
   function applySceneCameraTransform(el: HTMLElement): void {
@@ -203,12 +215,7 @@ export function createPolyScene(
     const normalizedPartial = normalizeSceneOptions(partial);
     currentOptions = { ...currentOptions, ...normalizedPartial };
     ctx.options.current = currentOptions;
-    applySceneStyle(sceneEl, currentOptions);
     const nextAutoCenter = !!currentOptions.autoCenter;
-
-    for (const entry of meshes) {
-      applyMeshLightVarOverride(ctx, entry, entry.handle.transform.rotation);
-    }
 
     const strategiesChanged = hasOwn("strategies") &&
       !strategiesEqual(currentOptions.strategies, prevStrategies);
@@ -238,13 +245,6 @@ export function createPolyScene(
       textureBackendChanged ||
       textureProjectionChanged ||
       pointLightsChanged;
-    if (fullRenderTriggered) {
-      for (const entry of meshes) renderEntry(entry);
-    }
-    if (prevAutoCenter !== nextAutoCenter || prevAutoCenterSource !== currentOptions.autoCenterSource) {
-      recomputeAutoCenter();
-    }
-
     const textureLightingChanged = hasOwn("textureLighting") &&
       prevTextureLighting !== currentOptions.textureLighting;
     const nextDirLight = currentOptions.directionalLight;
@@ -259,6 +259,40 @@ export function createPolyScene(
       (prevAmbIntensity ?? 0.4) !== (nextAmbLight?.intensity ?? 0.4) ||
       (prevAmbColor ?? "#ffffff") !== (nextAmbLight?.color ?? "#ffffff")
     );
+    const autoRebakeTriggered =
+      !textureLightingChanged &&
+      currentOptions.bakedLightPolicy === "auto" &&
+      (directionalChanged || ambientChanged) &&
+      !fullRenderTriggered;
+
+    // Tear down any active baked-solid preview BEFORE applySceneStyle and
+    // applyMeshLightVarOverride so stale preview --plr/--plg/--pli/--pai vars
+    // on rotated wrappers are wiped cleanly before dynamic overrides run.
+    if (fullRenderTriggered || textureLightingChanged || autoRebakeTriggered) {
+      sceneEl.style.removeProperty(BAKED_SOLID_PREVIEW_ACTIVE_VAR);
+      for (const entry of meshes) {
+        if (entry.solidLightingPreviewActive || entry.solidLightingPreviewPrepared) {
+          clearLightingVars(entry.wrapper);
+          entry.lightOverrideSignature = "clear";
+          entry.solidLightingPreviewActive = false;
+          entry.solidLightingPreviewPrepared = false;
+        }
+      }
+    }
+
+    applySceneStyle(sceneEl, currentOptions);
+
+    for (const entry of meshes) {
+      applyMeshLightVarOverride(ctx, entry, entry.handle.transform.rotation);
+    }
+
+    if (fullRenderTriggered) {
+      for (const entry of meshes) renderEntry(entry);
+    }
+    if (prevAutoCenter !== nextAutoCenter || prevAutoCenterSource !== currentOptions.autoCenterSource) {
+      recomputeAutoCenter();
+    }
+
     const nextShadow = currentOptions.shadow;
     if (prevShadow?.followAnimation && !nextShadow?.followAnimation && ctx.animationShadowTrailingTimer !== null) {
       clearTimeout(ctx.animationShadowTrailingTimer);
@@ -272,12 +306,7 @@ export function createPolyScene(
     const shadowReemitNeeded = directionalChanged || shadowAppearanceChanged || pointLightsChanged ||
       (ambientChanged && currentOptions.bakedLightPolicy === "auto");
 
-    if (
-      !textureLightingChanged &&
-      currentOptions.bakedLightPolicy === "auto" &&
-      (directionalChanged || ambientChanged) &&
-      !fullRenderTriggered
-    ) {
+    if (autoRebakeTriggered) {
       for (const entry of meshes) {
         if (effectiveTextureLighting(ctx, entry) !== "dynamic") {
           entry.handle.rebakeAtlas();

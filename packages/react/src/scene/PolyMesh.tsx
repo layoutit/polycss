@@ -51,6 +51,8 @@ import {
 import { recenterPolygons, useMeshGeometry } from "./mesh/useMeshGeometry";
 import { useMeshEvents } from "./mesh/useMeshEvents";
 
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
+
 export interface PolyMeshProps extends TransformProps, InteractionProps {
   /** Stable identifier — exposed on the mesh handle and reflected as `data-poly-mesh-id`. */
   id?: string;
@@ -337,7 +339,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
     atomicAtlas: boolean;
     onFrameReady: PolyMeshProps["onFrameReady"];
   } | null>(null);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = wrapperRef.current;
     const teardown = () => {
       const existing = runtimeMeshRef.current;
@@ -436,13 +438,13 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
 
   // Re-apply `.polycss-voxel-mesh` when React updates `className` on an adopted
   // direct-voxel wrapper (voxelRenderer attaches that class imperatively).
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     restoreVoxelMeshClass(wrapperRef.current);
   }, [className, isLoadingSlot, isErrorSlot]);
 
   // Sync polygon array updates without tearing down the mesh entry.
   const mountedPolygonsRef = useRef<Polygon[] | null>(null);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const mesh = runtimeMeshRef.current;
     if (!mesh) {
       mountedPolygonsRef.current = null;
@@ -461,7 +463,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   }, [polygons, atomicAtlas, runtimeSceneSlot, activeVoxelSource, renderPolygon !== null, isLoadingSlot, isErrorSlot]);
 
   // Sync transform, shadow, and per-mesh render override prop updates.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const mesh = runtimeMeshRef.current;
     if (!mesh) {
       appliedTransformRef.current = null;
@@ -557,7 +559,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
 
   // Standalone fallback when `<PolyMesh>` is rendered outside `<PolyScene>`
   // (e.g. isolated unit tests).
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const el = wrapperRef.current;
     if (sceneCtx || runtimeScene || !el || renderPolygon || isLoadingSlot || isErrorSlot) {
       clearOwnedDomNodes(standaloneOwnedRef.current);
@@ -571,6 +573,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
       textureImageRendering,
       textureBackend,
       textureProjection,
+      seamBleed,
     });
     standaloneReadyRef.current = mounted.ready;
     return () => mounted.dispose();

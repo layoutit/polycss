@@ -26,10 +26,6 @@ export const AUTO_ATLAS_MAX_DECODED_BYTES_DESKTOP = 16 * 1024 * 1024;
 export const AUTO_ATLAS_SCALE_GUARD = 0.995;
 export const COLOR_PARSE_CACHE_MAX = 512;
 
-// Budget for the internal async atlas planner used by large imperative
-// scene updates. Keep comfortably under the 50ms long-task threshold.
-export const ASYNC_RENDER_BUDGET_MS = 12;
-
 export const RECT_EPS = 1e-3;
 export const BASIS_EPS = 1e-9;
 export const SURFACE_NORMAL_EPS = 1e-4;

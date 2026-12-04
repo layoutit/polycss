@@ -37,7 +37,7 @@ import {
   type PolyShadowOptions,
   type TextureQuality,
 } from "@layoutit/polycss/runtime";
-import { adaptFallbackCamera } from "@layoutit/polycss/internal";
+import { adaptFallbackCamera, shadowOptionKey } from "@layoutit/polycss/internal";
 import { PolyCameraContextKey } from "../camera";
 import { PolySceneContextKey } from "./sceneContext";
 
@@ -105,19 +105,7 @@ export const PolyScene = defineComponent({
     let lastShadowKey: string | undefined;
     const stableShadow = computed<PolyShadowOptions | undefined>(() => {
       const next = props.shadow;
-      const key = next
-        ? [
-            next.color,
-            next.opacity,
-            next.lift,
-            next.maxExtend,
-            next.parametric,
-            next.definition,
-            next.dragDefinition,
-            next.style,
-            next.followAnimation,
-          ].join("|")
-        : "";
+      const key = shadowOptionKey(next);
       if (key === lastShadowKey) return lastShadow;
       lastShadowKey = key;
       lastShadow = next;

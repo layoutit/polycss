@@ -85,7 +85,7 @@ export const PolyThreeOrthographicCamera = defineComponent({
       {
         ref: cameraElRef,
         class: `polycss-camera${props.class ? ` ${props.class}` : ""}`,
-        style: { perspective: "none" },
+        style: { perspective: "1000000px" },
         "data-polycss-camera-projection": "orthographic",
         "data-polycss-camera-perspective": "none",
         "data-polycss-camera-applied-perspective": "1000000px",

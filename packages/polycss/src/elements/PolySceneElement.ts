@@ -50,6 +50,8 @@ const OBSERVED_ATTRS = [
   "rot-x",
   "rot-y",
   "zoom",
+  "distance",
+  "target",
   // Scene-level attrs
   "directional-direction",
   "directional-color",

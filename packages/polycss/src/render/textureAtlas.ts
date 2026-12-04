@@ -13,7 +13,6 @@ export type {
   RenderTextureAtlasOptions,
   RenderedPoly,
   RenderTextureAtlasResult,
-  RenderTextureAtlasAsyncResult,
   ComputeTextureAtlasPlanOptions,
 } from "./atlas/index.ts";
 export {
@@ -31,7 +30,6 @@ export {
   filterAtlasPlans,
   getSolidPaintDefaults,
   renderPolygonsWithTextureAtlas,
-  renderPolygonsWithTextureAtlasAsync,
   updateStableTriangleFrame,
   updatePolygonsWithStableTopology,
   computeTextureAtlasPlanPublic,
@@ -41,5 +39,4 @@ export {
   formatBorderShapeEntryMatrix,
   cssBorderShapeForPlan,
   renderPolygonsWithStableTriangles,
-  updatePolygonsWithStableTriangles,
 } from "./atlas/index";

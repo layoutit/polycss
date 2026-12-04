@@ -99,21 +99,6 @@ export interface MeshEntry {
   rebakeInFlight: boolean;
   rebakeQueued: boolean;
   rebakeQueuedLightDir: Vec3 | undefined;
-  /** Cached light-visibility raytrace result. Keyed by the polygon array
-   *  reference (changes on `setPolygons`) plus the quantized mesh-local
-   *  light direction. Recomputed on cache miss only — not per frame. Forces
-   *  directScale=0 for occluded polygons via `lightOccludedPolyIndices` on
-   *  atlas options, so baked shading drops to ambient-only on faces a
-   *  shadow-map would cull. */
-  lightOcclusionCache?: {
-    polygons: Polygon[];
-    lightDirKey: string;
-    occluded: ReadonlySet<number>;
-    /** Cached `findOverlappingPolygonDuplicates` drop-set for this mesh.
-     *  Invariant under light direction, so it's computed once per polygons
-     *  identity and reused on every cache-miss recompute. */
-    dedupDropped: ReadonlySet<number>;
-  };
 }
 
 // ReceiverFacePlane + CasterPolyItem now live in @layoutit/polycss-core.

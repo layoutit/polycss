@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { createApp, h } from "vue";
+import { createApp, h, ref } from "vue";
+import type { PolyMeshHandle } from "../scene/events";
 import { PolyCamera } from "../camera/PolyCamera";
 import { PolyScene } from "../scene/PolyScene";
 import {
@@ -22,7 +23,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function renderShape(shapeVNode: ReturnType<typeof h>): HTMLElement {
+function renderShape(
+  shapeVNode: ReturnType<typeof h> | (() => ReturnType<typeof h>),
+  sceneProps: Record<string, unknown> = {},
+): HTMLElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const app = createApp({
@@ -30,8 +34,8 @@ function renderShape(shapeVNode: ReturnType<typeof h>): HTMLElement {
       return () =>
         h(PolyCamera, {}, {
           default: () =>
-            h(PolyScene, {}, {
-              default: () => shapeVNode,
+            h(PolyScene, sceneProps, {
+              default: () => (typeof shapeVNode === "function" ? shapeVNode() : shapeVNode),
             }),
         });
     },
@@ -60,6 +64,47 @@ describe("PolyBox (Vue)", () => {
     // Voxel camera-facing culling mounts 3 faces for a full box and 2 when top is omitted.
     expect(full.querySelectorAll("i,b,s,u")).toHaveLength(3);
     expect(withoutTop.querySelectorAll("i,b,s,u")).toHaveLength(2);
+  });
+
+  it("forwards PolyMesh attrs, class, click handlers, ref handle, and default slot children", () => {
+    const onClick = vi.fn();
+    const boxRef = ref<PolyMeshHandle | null>(null);
+    // Compile-time type check: PolyBox $props must expose full ShapeMeshProps.
+    const typedCheck: Partial<InstanceType<typeof PolyBox>["$props"]> = {
+      size: 100,
+      castShadow: true,
+      receiveShadow: false,
+      seamBleed: 0,
+      merge: true,
+      textureLighting: "baked",
+      onClick,
+    };
+    expect(typedCheck.castShadow).toBe(true);
+    const container = renderShape(
+      () =>
+        h(
+          PolyBox,
+          {
+            ref: boxRef,
+            size: 100,
+            color: "#ff6644",
+            castShadow: true,
+            class: "custom-vue-box",
+            onClick,
+          },
+          { default: () => h("span", { class: "slot-child" }, "label") },
+        ),
+      { directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 } },
+    );
+    const meshEl = container.querySelector(".polycss-mesh") as HTMLElement | null;
+    expect(meshEl?.classList.contains("custom-vue-box")).toBe(true);
+    expect(container.querySelector(".slot-child")?.textContent).toBe("label");
+    expect(container.querySelector("svg.polycss-shadow")).not.toBeNull();
+    expect(typeof boxRef.value?.rebakeAtlas).toBe("function");
+    expect(boxRef.value?.element).toBe(meshEl);
+    const leaf = container.querySelector("i,b,s,u") as HTMLElement | null;
+    leaf?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -22,17 +22,6 @@ const DEFAULT_LIGHT_INTENSITY = 1;
 const DEFAULT_AMBIENT_COLOR = "#ffffff";
 const DEFAULT_AMBIENT_INTENSITY = 0.4;
 
-function parseColor(input: string): RGB {
-  const parsed = parsePureColor(input);
-  if (!parsed) return { r: 255, g: 255, b: 255, alpha: 1 };
-  return {
-    r: parsed.rgb[0],
-    g: parsed.rgb[1],
-    b: parsed.rgb[2],
-    alpha: parsed.alpha,
-  };
-}
-
 function clampChannel(value: number): number {
   return Math.round(Math.max(0, Math.min(255, value)));
 }
@@ -76,14 +65,6 @@ export function shadeBrushColor(
   // came out ~π× brighter than the polygon-path shading for the same
   // light + base color (visible as blown-out voxel scenes vs polygon
   // scenes side by side).
-  const shaded = shadePolygon(baseColor, directScale, lightColor, ambientColor, ambientIntensity);
-  // Preserve alpha when the source had it (rare but supported for
-  // translucent voxels). shadePolygon returns a hex string; if the input
-  // had non-1 alpha, re-attach it via rgba(...).
-  const base = parseColor(baseColor);
-  if (base.alpha >= 1) return shaded;
-  const r = parseInt(shaded.slice(1, 3), 16);
-  const g = parseInt(shaded.slice(3, 5), 16);
-  const b = parseInt(shaded.slice(5, 7), 16);
-  return `rgba(${r}, ${g}, ${b}, ${base.alpha})`;
+  // shadePolygon already preserves non-1 alpha as `rgba(r, g, b, alpha)`.
+  return shadePolygon(baseColor, directScale, lightColor, ambientColor, ambientIntensity);
 }

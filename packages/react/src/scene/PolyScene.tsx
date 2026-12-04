@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type {
   Polygon,
@@ -14,7 +14,7 @@ import type {
   PolyTextureProjection,
 } from "@layoutit/polycss-core";
 import { DEFAULT_SEAM_BLEED } from "@layoutit/polycss-core";
-import { adaptFallbackCamera } from "@layoutit/polycss/internal";
+import { adaptFallbackCamera, shadowOptionKey } from "@layoutit/polycss/internal";
 import {
   createPolyScene,
   injectPolyBaseStyles,
@@ -25,6 +25,8 @@ import {
 } from "@layoutit/polycss/runtime";
 import { useCameraContext } from "../camera/context";
 import { PolySceneContext } from "./sceneContext";
+
+const useIsomorphicLayoutEffect = typeof document !== "undefined" ? useLayoutEffect : useEffect;
 
 export interface PolySceneProps {
   /** Polygons to render directly on the scene root. Composes additively with `children`. */
@@ -119,24 +121,15 @@ function PolySceneInner({
 
   // Field-wise stable shadow identity so inline `shadow={{...}}` objects don't
   // trigger unnecessary shadow cache invalidations on parent re-renders.
+  const shadowKey = shadowOptionKey(shadow);
   const stableShadow = useMemo<PolyShadowOptions | undefined>(
     () => shadow,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      shadow?.color,
-      shadow?.opacity,
-      shadow?.lift,
-      shadow?.maxExtend,
-      shadow?.parametric,
-      shadow?.definition,
-      shadow?.dragDefinition,
-      shadow?.style,
-      shadow?.followAnimation,
-    ],
+    [shadowKey],
   );
 
   // Mount and adopt the React-owned cameraEl + sceneEl into @layoutit/polycss/runtime.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const sceneEl = localSceneElRef.current;
     if (!sceneEl) return;
     const doc = sceneEl.ownerDocument ?? (typeof document !== "undefined" ? document : undefined);
@@ -189,7 +182,7 @@ function PolySceneInner({
   }, [cameraElRef, cameraRef, runtimeCameraRef, runtimeSceneRef, runtimeSceneSlot, store]);
 
   // Sync scene-level options into the adopted runtime scene.
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const scene = runtimeSceneSlot.current;
     if (!scene) return;
     scene.setOptions({
@@ -227,7 +220,7 @@ function PolySceneInner({
   ]);
 
   // Sync explicit autoCenter source polygons (centerPolygons ?? polygons).
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const scene = runtimeSceneSlot.current;
     if (!scene) return;
     const source = centerPolygonsProp ?? (polygonsProp && polygonsProp.length > 0 ? polygonsProp : null);
@@ -238,7 +231,7 @@ function PolySceneInner({
 
   // Sync direct `<PolyScene polygons={...}>` geometry onto sceneEl without an
   // extra wrapper div (isSceneRootWrapper keeps sceneEl transform & classes intact).
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const scene = runtimeSceneSlot.current;
     const sceneEl = localSceneElRef.current;
     if (!scene || !sceneEl) return;
@@ -269,7 +262,7 @@ function PolySceneInner({
   }, [runtimeSceneSlot, polygonsProp]);
 
   // Keep camera transform synchronized after React commits (e.g. if style prop changed).
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     applyTransformDirect();
   });
 

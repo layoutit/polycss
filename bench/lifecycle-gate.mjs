@@ -227,48 +227,65 @@ function runSsrCases(selectedSsr) {
     const out = {};
 
     try {
-      const reactSceneHtml = ReactDOMServer.renderToString(
-        React.createElement(
-          reactMod.PolyPerspectiveCamera, { rotX: 30, rotY: 45 },
-          React.createElement(
-            reactMod.PolyScene, { directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 } },
-            React.createElement(reactMod.PolyMesh, {
-              id: "ssr-box",
-              polygons: [{ vertices: [[0,0,0],[1,0,0],[1,1,0],[0,1,0]], color: "#f00" }],
-              castShadow: true,
-            })
-          )
-        )
-      );
-      const vueSceneApp = Vue.createSSRApp({
-        render: () =>
-          Vue.h(vueMod.PolyPerspectiveCamera, { rotX: 30, rotY: 45 }, () =>
-            Vue.h(
-              vueMod.PolyScene,
-              { directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 } },
-              () =>
-                Vue.h(vueMod.PolyMesh, {
-                  id: "ssr-box",
-                  polygons: [{ vertices: [[0,0,0],[1,0,0],[1,1,0],[0,1,0]], color: "#f00" }],
-                  castShadow: true,
-                }),
-            ),
-          ),
-      });
-      const vueSceneHtml = await VueSSR.renderToString(vueSceneApp);
-      const ok =
-        !hasDom &&
-        typeof rt.createPolyScene === "function" &&
-        reactSceneHtml.includes("polycss-scene") &&
-        reactSceneHtml.includes("polycss-mesh") &&
-        vueSceneHtml.includes("polycss-scene") &&
-        vueSceneHtml.includes("polycss-mesh");
-      out["ssr-node-imports-and-scene"] = {
-        ok,
-        detail: ok
-          ? "domGlobals=false, reactSceneLen=" + reactSceneHtml.length + ", vueSceneLen=" + vueSceneHtml.length
-          : "Invalid SSR scene output (hasDom=" + hasDom + ", reactLen=" + reactSceneHtml.length + ", vueLen=" + vueSceneHtml.length + ")",
+      let fetchCalls = 0;
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = async () => {
+        fetchCalls += 1;
+        throw new Error("SSR must not call fetch");
       };
+      try {
+        const reactSceneHtml = ReactDOMServer.renderToString(
+          React.createElement(
+            reactMod.PolyPerspectiveCamera, { rotX: 30, rotY: 45 },
+            React.createElement(
+              reactMod.PolyScene, { directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 } },
+              React.createElement(reactMod.PolyMesh, {
+                id: "ssr-box",
+                polygons: [{ vertices: [[0,0,0],[1,0,0],[1,1,0],[0,1,0]], color: "#f00" }],
+                castShadow: true,
+              }),
+              React.createElement(reactMod.PolyTransformControls, { object: null }),
+            )
+          )
+        );
+        const vueSceneApp = Vue.createSSRApp({
+          render: () =>
+            Vue.h(vueMod.PolyPerspectiveCamera, { rotX: 30, rotY: 45 }, () =>
+              Vue.h(
+                vueMod.PolyScene,
+                { directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 } },
+                () => [
+                  Vue.h(vueMod.PolyMesh, {
+                    id: "ssr-box",
+                    polygons: [{ vertices: [[0,0,0],[1,0,0],[1,1,0],[0,1,0]], color: "#f00" }],
+                    castShadow: true,
+                  }),
+                  Vue.h(vueMod.PolyMesh, {
+                    id: "ssr-async",
+                    src: "/nonexistent-ssr.obj",
+                  }),
+                ],
+              ),
+            ),
+        });
+        const vueSceneHtml = await VueSSR.renderToString(vueSceneApp);
+        const ok =
+          !hasDom &&
+          fetchCalls === 0 &&
+          typeof rt.createPolyScene === "function" &&
+          reactSceneHtml.includes("polycss-scene") &&
+          reactSceneHtml.includes("polycss-mesh") &&
+          vueSceneHtml.includes("polycss-scene") &&
+          vueSceneHtml.includes("polycss-mesh");
+        out["ssr-node-imports-and-scene"] = {
+          ok,
+          detail: ok
+            ? "domGlobals=false, fetchCalls=0, reactSceneLen=" + reactSceneHtml.length + ", vueSceneLen=" + vueSceneHtml.length
+            : "Invalid SSR scene output (hasDom=" + hasDom + ", fetchCalls=" + fetchCalls + ", reactLen=" + reactSceneHtml.length + ", vueLen=" + vueSceneHtml.length + ")",
+        };
+      } finally {
+        globalThis.fetch = origFetch;
+      }
     } catch (err) {
       out["ssr-node-imports-and-scene"] = { ok: false, detail: String(err) };
     }

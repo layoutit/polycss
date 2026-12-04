@@ -87,7 +87,7 @@ export function restoreBakedSolidPaint(ctx: SceneContext, entry: MeshEntry): boo
 }
 
 export function prepareBakedSolidLightingPreview(ctx: SceneContext, entry: MeshEntry): boolean {
-  if ((ctx.options.current.textureLighting ?? "baked") !== "baked") return false;
+  if (effectiveTextureLighting(ctx, entry) !== "baked") return false;
   let prepared = false;
   for (const item of entry.rendered) {
     if (!item.plan || item.kind === "atlas" || item.plan.texture) continue;
@@ -101,7 +101,7 @@ export function prepareBakedSolidLightingPreview(ctx: SceneContext, entry: MeshE
 }
 
 export function installBakedSolidLightingPreview(ctx: SceneContext, entry: MeshEntry): boolean {
-  if ((ctx.options.current.textureLighting ?? "baked") !== "baked") return false;
+  if (effectiveTextureLighting(ctx, entry) !== "baked") return false;
   if (!entry.solidLightingPreviewPrepared && !prepareBakedSolidLightingPreview(ctx, entry)) return false;
   entry.solidLightingPreviewActive = true;
   return true;
@@ -141,6 +141,7 @@ export function commitBakedSolidLighting(ctx: SceneContext, renderEntry: RenderE
   sceneEl.style.removeProperty(BAKED_SOLID_PREVIEW_ACTIVE_VAR);
   for (const entry of meshes) {
     clearLightingVars(entry.wrapper);
+    entry.lightOverrideSignature = "clear";
     entry.solidLightingPreviewActive = false;
   }
   clearLightingVars(sceneEl);
@@ -153,6 +154,7 @@ export function clearBakedSolidLightingPreview(ctx: SceneContext): void {
     if (!entry.solidLightingPreviewActive) continue;
     restoreBakedSolidPaint(ctx, entry);
     clearLightingVars(entry.wrapper);
+    entry.lightOverrideSignature = "clear";
   }
   if ((ctx.options.current.textureLighting ?? "baked") !== "dynamic") {
     clearLightingVars(ctx.sceneEl);
@@ -169,6 +171,7 @@ export function applyPreviewMeshLightVars(
   entry: MeshEntry,
   next: Pick<Omit<PolySceneOptions, "camera">, "directionalLight" | "ambientLight">,
 ): void {
+  if (effectiveTextureLighting(ctx, entry) !== "baked") return;
   const currentOptions = ctx.options.current;
   const rotation = entry.handle.transform.rotation;
   const dir = next.directionalLight?.direction ?? currentOptions.directionalLight?.direction;

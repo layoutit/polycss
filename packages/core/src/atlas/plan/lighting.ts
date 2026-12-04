@@ -89,12 +89,7 @@ export function computePlanLighting(
   const lx = lightDir[0] / lLen, ly = lightDir[1] / lLen, lz = lightDir[2] / lLen;
   // Decoupled: directional and ambient sum independently. No (1 - ambient)
   // budget — matches three.js's lighting model.
-  const occluded = options.lightOccludedPolyIndices?.has(index) ?? false;
-  const directScale = occluded
-    ? 0
-    : lightIntensity * Math.max(0, normal[0] * lx + normal[1] * ly + normal[2] * lz);
-  // Point lights are occlusion-shaded the same as directional: a polygon the
-  // directional light can't reach (occluded) still gets point-light + ambient.
+  const directScale = lightIntensity * Math.max(0, normal[0] * lx + normal[1] * ly + normal[2] * lz);
   const pointContribs = computePointContribs(options.pointLights, pts, normal, tile, elev);
   const textureTint = textureTintFactors(directScale, lightColor, ambientColor, ambientIntensity, pointContribs);
   const shadedColor = shadePolygon(polygon.color ?? "#cccccc", directScale, lightColor, ambientColor, ambientIntensity, pointContribs);

@@ -16,7 +16,6 @@ export type {
   RenderTextureAtlasOptions,
   RenderedPoly,
   RenderTextureAtlasResult,
-  RenderTextureAtlasAsyncResult,
 } from "./types";
 export { packTextureAtlasPlansWithScale } from "./packing";
 export { buildTextureEdgeRepairSets, buildSeamBleedPolygonEdges, buildSeamBleedPolygonSet } from "@layoutit/polycss-core";
@@ -33,7 +32,6 @@ export {
 export {
   getSolidPaintDefaults,
   renderPolygonsWithTextureAtlas,
-  renderPolygonsWithTextureAtlasAsync,
   updateStableTriangleFrame,
   updatePolygonsWithStableTopology,
 } from "./renderPolygons";
@@ -46,5 +44,4 @@ export {
 export { formatBorderShapeEntryMatrix, cssBorderShapeForPlan } from "@layoutit/polycss-core";
 export {
   renderPolygonsWithStableTriangles,
-  updatePolygonsWithStableTriangles,
 } from "./stableTriangle";

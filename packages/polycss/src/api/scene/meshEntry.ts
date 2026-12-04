@@ -26,7 +26,7 @@ import { syncMountedRenderedForCameraChange } from "./mountSync";
 import { tryUpdatePolygonLeafOnly } from "./polygonPatch";
 import { renderEntryAtomic, requestRebakeAtlas, resolveMeshRenderOptions } from "./rebake";
 import { disposeReceiverShadowMounts } from "./receiverShadow";
-import { renderSceneEntry, renderSceneEntryChunked } from "./renderEntry";
+import { renderSceneEntry } from "./renderEntry";
 import type { SceneContext } from "./sceneContext";
 import { clearCasterItemsCache, clearReceiverShadowCache } from "./shadowCache";
 import {
@@ -481,31 +481,6 @@ export function addSceneMeshEntry(
         return;
       }
       renderEntry(entry);
-    },
-    async setPolygonsChunked(polygons: Polygon[], options?: {
-      merge?: boolean;
-      stableDom?: boolean;
-      recomputeAutoCenter?: boolean;
-    }) {
-      const version = ++polygonUpdateVersion;
-      mergeOnUpdate = options?.merge ?? mergeOnUpdate;
-      stableDomOnUpdate = options?.stableDom ?? stableDomOnUpdate;
-      entry.stableDom = stableDomOnUpdate;
-      entry.voxelSource = undefined;
-      entry.polygons = preparePolygons(polygons, mergeOnUpdate);
-      clearCurrentTriangleFrame();
-      handle.polygons = entry.polygons;
-      applyTransformOrigin(entry.polygons);
-      const shouldRecomputeAutoCenter = options?.recomputeAutoCenter ?? true;
-      const shouldCancel = () => entry.disposed || version !== polygonUpdateVersion;
-      const completed = await renderSceneEntryChunked(ctx, entry, shouldCancel);
-      if (!completed) {
-        // Only wipe DOM if the mesh was disposed; if superseded by a newer
-        // setPolygons/setPolygonsChunked call, that call already owns the DOM.
-        if (entry.disposed) clearRendered(ctx, entry);
-        return;
-      }
-      if (shouldRecomputeAutoCenter) recomputeAutoCenter();
     },
     setTransform(t: Partial<PolyMeshTransform>) {
       const hasOwn = (key: string): boolean => Object.prototype.hasOwnProperty.call(t, key);

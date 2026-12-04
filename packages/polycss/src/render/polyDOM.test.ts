@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   renderPolygonsWithTextureAtlas,
-  renderPolygonsWithTextureAtlasAsync,
   updatePolygonsWithStableTopology,
   type RenderedPoly,
   type RenderTextureAtlasOptions,
@@ -663,22 +662,6 @@ describe("renderPolygonsWithTextureAtlas", () => {
     expect(element.style.background).toContain("blob:solid-atlas");
     expect(element.style.visibility).toBe("");
     expect(element.style.transform).not.toBe(beforeTransform);
-    result.dispose();
-  });
-
-  it("async renderer returns the same solid triangle element shape", async () => {
-    const result = await renderPolygonsWithTextureAtlasAsync([FLAT_TRIANGLE, SECOND_FLAT_TRIANGLE]);
-    const element = result.rendered[0].element;
-    expect(result.rendered).toHaveLength(2);
-    expect(element.tagName.toLowerCase()).toBe("u");
-    expect(element.style.transform).toContain("matrix3d(");
-    expect(result.solidPaintDefaults.paintColor).toMatch(/^#[0-9a-f]{6}$/);
-    result.dispose();
-  });
-
-  it("async renderer returns empty output when cancelled before planning", async () => {
-    const result = await renderPolygonsWithTextureAtlasAsync([FLAT_TRIANGLE], {}, () => true);
-    expect(result.rendered).toEqual([]);
     result.dispose();
   });
 

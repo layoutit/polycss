@@ -610,15 +610,6 @@ async function createSolidTextureBaker(
   };
 }
 
-export async function bakeSolidTextureSampledPolygons(
-  polygons: Polygon[],
-  options: SolidTextureSampleOptions = {},
-): Promise<Polygon[]> {
-  const baker = await createSolidTextureBaker(polygons, options);
-  if (!baker) return polygons;
-  return baker.bake(polygons).polygons;
-}
-
 export async function bakeSolidTextureSamples(
   result: ParseResult,
   options: SolidTextureSampleOptions = {},

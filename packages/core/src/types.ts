@@ -1,5 +1,4 @@
 /* Core type and constant definitions shared across polycss runtime modules. */
-export const DEFAULT_PROJECTION = "cubic" as const;
 
 /**
  * How polygon lighting is applied by DOM renderers.

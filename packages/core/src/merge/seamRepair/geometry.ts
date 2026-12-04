@@ -1,10 +1,7 @@
 import { signedArea2D as signedArea } from "../../atlas/solidTriangle";
 import { crossVec as cross } from "../../math/vec3";
 import type { Polygon, Vec3 } from "../../types";
-import type {
-  SeamFacetSplitOptions as SplitOptions,
-  SeamOverlapOptions as OverlapOptions,
-} from "../seamRepairTypes";
+import type { SeamOverlapOptions as OverlapOptions } from "../seamRepairTypes";
 
 export type Vec2 = [number, number];
 
@@ -38,17 +35,13 @@ export type Near = { gap: number; facingA: number; facingB: number; aStart: numb
 
 export type Repair = { start: number; end: number; amount: number };
 
-export type Split = { rotX: number; rotY: number; viewAware: boolean; passes: number; budget: number };
-
 export type Overlap = { overlapPx: number; maxGapPx: number; capacityScale: number };
 
 export const DEFAULT_TILE = 50;
 export const MAX_NEAR_SEAM_GAP_PX = 14;
-export const DEFAULT_SEAM_SPLIT_BUDGET = 40;
 export const TRUE_GAP_OVERLAP_AMOUNT_RATIO = 0.175;
 export const DEFAULT_TRUE_GAP_OVERLAP_PX = 1.25;
 export const EPS = 1e-6;
-export const TOPOLOGY_EPS = 1e-4;
 
 function finiteOr(value: number | undefined, fallback: number) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -79,22 +72,8 @@ export function seamOverlapEnabled(
   return !(typeof rawOptions === "number" && rawOptions <= 0) && options.maxGapPx > EPS && options.capacityScale > EPS;
 }
 
-export function resolveSeamFacetSplitOptions(options?: SplitOptions) {
-  return {
-    rotX: finiteOr(options?.rotX, 65),
-    rotY: finiteOr(options?.rotY, 45),
-    viewAware: options?.viewAware !== false,
-    passes: Math.max(1, Math.min(3, Math.round(finiteOr(options?.passes, 2)))),
-    budget: Math.max(0, Math.min(256, Math.round(finiteOr(options?.budget, DEFAULT_SEAM_SPLIT_BUDGET)))),
-  };
-}
-
 export function cssPoints(vertices: Vec3[]): Vec3[] {
   return vertices.map((v): Vec3 => [v[1] * DEFAULT_TILE, v[0] * DEFAULT_TILE, v[2] * DEFAULT_TILE]);
-}
-
-export function fromCssPoint(point: Vec3): Vec3 {
-  return [point[1] / DEFAULT_TILE, point[0] / DEFAULT_TILE, point[2] / DEFAULT_TILE];
 }
 
 export function pointKey(point: Vec3) {
@@ -319,15 +298,4 @@ export function buildEdgeRecords(
 
 export function compatibleRepairMaterials(a: Edge, b: Edge) {
   return a.materialKey === b.materialKey && a.color === b.color;
-}
-
-export function sameTopologyPoint(a: Vec3, b: Vec3) {
-  return length(sub(a, b)) <= TOPOLOGY_EPS;
-}
-
-export function edgeRecordsTouch(a: Edge, b: Edge) {
-  return sameTopologyPoint(a.a, b.a) ||
-    sameTopologyPoint(a.a, b.b) ||
-    sameTopologyPoint(a.b, b.a) ||
-    sameTopologyPoint(a.b, b.b);
 }
