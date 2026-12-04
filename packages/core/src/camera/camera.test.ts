@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   capturePolyCameraSnapshot,
   createIsometricCamera,
-  normalizeInvertMultiplier,
   buildPolyCameraSceneTransform,
   polyCameraTargetToCss,
   resolvePolyCameraAppliedPerspectiveStyle,
@@ -15,32 +14,6 @@ describe("DEFAULT_CAMERA_STATE", () => {
     expect(DEFAULT_CAMERA_STATE.target).toEqual([0, 0, 0]);
     expect(DEFAULT_CAMERA_STATE.rotX).toBe(65);
     expect(DEFAULT_CAMERA_STATE.rotY).toBe(45);
-  });
-});
-
-describe("normalizeInvertMultiplier", () => {
-  it("returns -1 for true", () => {
-    expect(normalizeInvertMultiplier(true)).toBe(-1);
-  });
-
-  it("returns 1 for false", () => {
-    expect(normalizeInvertMultiplier(false)).toBe(1);
-  });
-
-  it("returns undefined for undefined", () => {
-    expect(normalizeInvertMultiplier(undefined)).toBeUndefined();
-  });
-
-  it("returns 1 for positive number", () => {
-    expect(normalizeInvertMultiplier(5)).toBe(1);
-  });
-
-  it("returns -1 for negative number", () => {
-    expect(normalizeInvertMultiplier(-3)).toBe(-1);
-  });
-
-  it("returns undefined for 0", () => {
-    expect(normalizeInvertMultiplier(0)).toBeUndefined();
   });
 });
 

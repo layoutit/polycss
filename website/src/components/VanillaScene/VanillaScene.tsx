@@ -33,7 +33,6 @@ import {
   bakedLightingSignature,
   fpvOptionsFromSceneOptions,
   lightHelperPosition,
-  type BakedSolidLightingPreviewSceneHandle,
   type VanillaSceneProps,
   type VanillaSceneTransientHandle,
 } from "./sceneHelpers";
@@ -153,7 +152,7 @@ export function VanillaScene({
       } else {
         scene.setOptions({ directionalLight: nextDirectionalLight });
       }
-      (scene as BakedSolidLightingPreviewSceneHandle).previewBakedSolidLighting?.({
+      scene.previewBakedSolidLighting({
         directionalLight: nextDirectionalLight,
         ambientLight: ambientFromOptions(nextOptions),
         skipShadows: !previewShadow,
@@ -503,7 +502,7 @@ export function VanillaScene({
       options.textureLighting === "baked" &&
       committedBakedLightingRef.current !== nextLightingSignature
     ) {
-      (scene as BakedSolidLightingPreviewSceneHandle).commitBakedSolidLighting?.();
+      scene.commitBakedSolidLighting();
       committedBakedLightingRef.current = nextLightingSignature;
     } else if (options.textureLighting !== "baked") {
       committedBakedLightingRef.current = nextLightingSignature;

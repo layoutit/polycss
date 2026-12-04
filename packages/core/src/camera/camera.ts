@@ -80,17 +80,6 @@ export type PolyCameraSnapshotSource = CameraHandle & {
   readonly perspectiveStyle?: string;
 };
 
-export function normalizeInvertMultiplier(value: number | boolean | undefined): number | undefined {
-  if (typeof value === "number") {
-    if (value === 0) return undefined;
-    return value < 0 ? -1 : 1;
-  }
-  if (typeof value === "boolean") {
-    return value ? -1 : 1;
-  }
-  return undefined;
-}
-
 export const DEFAULT_CAMERA_STATE: CameraState = {
   target: [0, 0, 0],
   rotX: 65,

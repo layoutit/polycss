@@ -1,28 +1,15 @@
-import { signedArea2D as signedArea } from "../../atlas/solidTriangle";
 import { boundsOverlap3D as edgeBoundsCouldOverlap } from "../../math/vec3";
 import type { Polygon, Vec3 } from "../../types";
-import type {
-  SeamOverlapCandidate as OverlapCandidate,
-  SeamOverlapCandidateKind as OverlapKind,
-  SeamOverlapDiagnostics as OverlapDiagnostics,
-} from "../seamRepairTypes";
+import type { SeamOverlapDiagnostics as OverlapDiagnostics } from "../seamRepairTypes";
 import {
   buildEdgeRecords,
   buildPolygonMetas,
   compatibleRepairMaterials,
-  cssPoints,
   dot,
-  edgeOutward2D,
-  edgeRecordsTouch,
-  edgeSafeCapacity,
   EPS,
-  fromCssPoint,
-  hasTexture,
-  isWeaklyConvex,
-  localBasis,
   MAX_NEAR_SEAM_GAP_PX,
 } from "./geometry";
-import type { Edge, Near, Overlap, Repair, Vec2 } from "./geometry";
+import type { Edge, Near, Overlap, Repair } from "./geometry";
 
 const MIN_RESIDUAL_PATCH_GAP_PX = 0.25;
 const MIN_PARALLEL_DOT = 0.985;
@@ -32,43 +19,6 @@ const NEAR_SEAM_SWEEP_PAIR_LIMIT = 2_000_000;
 const NEAR_SEAM_EXTENDED_SWEEP_PAIR_LIMIT = 25_000_000;
 const NEAR_SEAM_GRID_AVG_CELLS_PER_RECORD_LIMIT = 256;
 const NEAR_SEAM_GRID_MAX_CELLS_PER_RECORD_LIMIT = 8192;
-
-function classifyCandidate(a: Edge, b: Edge) {
-  return compatibleRepairMaterials(a, b)
-    ? edgeRecordsTouch(a, b) ? "connected-facet" : "true-gap"
-    : "material-boundary";
-}
-
-function seamOverlapCandidate(
-  kind: OverlapKind,
-  a: Edge,
-  b: Edge,
-  info: Near,
-  targetClosurePx: number,
-  appliedClosurePx: number,
-) {
-  return {
-    kind,
-    aPolygon: a.polygon,
-    aEdge: a.edge,
-    bPolygon: b.polygon,
-    bEdge: b.edge,
-    aColor: a.color,
-    bColor: b.color,
-    aMaterialKey: a.materialKey,
-    bMaterialKey: b.materialKey,
-    gapPx: info.gap,
-    spanPx: info.aEnd - info.aStart,
-    aStartPx: info.aStart,
-    aEndPx: info.aEnd,
-    bStartPx: info.bStart,
-    bEndPx: info.bEnd,
-    targetClosurePx,
-    appliedClosurePx,
-    residualGapPx: Math.max(0, info.gap - appliedClosurePx),
-    residualTargetPx: Math.max(0, targetClosurePx - appliedClosurePx),
-  };
-}
 
 function addEdgeRepair(
   repairs: Array<Map<number, Repair[]>>,
@@ -126,16 +76,14 @@ function finishDiagnostics(
 export function buildSeamEdgeAmounts(
   polygons: Polygon[],
   options: Overlap,
-  collectCandidates = false,
   diagnosticsOnly = false,
 ) {
   const metas = buildPolygonMetas(polygons);
   const records = buildEdgeRecords(polygons, metas, options.capacityScale);
   const repairs = diagnosticsOnly ? [] : polygons.map(() => new Map<number, Repair[]>());
   const diagnostics = emptyDiagnostics();
-  const candidates = collectCandidates ? [] as OverlapCandidate[] : undefined;
   if (records.length === 0) {
-    return { edgeRepairs: repairs, diagnostics, candidates };
+    return { edgeRepairs: repairs, diagnostics };
   }
 
   const edgeOwners = new Map<string, Edge[]>();
@@ -150,11 +98,10 @@ export function buildSeamEdgeAmounts(
     diagnostics.exactPairs += owners.length === 2 ? 1 : owners.length;
   }
 
-  buildNearSeamEdgeAmounts(records, edgeOwners, repairs, diagnostics, options, candidates);
+  buildNearSeamEdgeAmounts(records, edgeOwners, repairs, diagnostics, options);
   return {
     edgeRepairs: repairs,
     diagnostics: diagnosticsOnly ? diagnostics : finishDiagnostics(repairs, diagnostics),
-    candidates,
   };
 }
 
@@ -164,7 +111,6 @@ function buildNearSeamEdgeAmounts(
   repairs: Array<Map<number, Repair[]>>,
   diagnostics: OverlapDiagnostics,
   options: Overlap,
-  candidates: OverlapCandidate[] | undefined,
 ) {
   const maxGap = options.maxGapPx;
   const exactSharedKeys = new Set<string>();
@@ -177,24 +123,16 @@ function buildNearSeamEdgeAmounts(
     const candidate = first.index < second.index ? second : first;
     if (candidate.polygon === record.polygon) return;
     if (record.key === candidate.key && exactSharedKeys.has(record.key)) return;
-    if (!candidates && !compatibleRepairMaterials(record, candidate)) return;
+    if (!compatibleRepairMaterials(record, candidate)) return;
     if (!edgeBoundsCouldOverlap(record, candidate, maxGap)) return;
     if (Math.abs(dot(record.dir, candidate.dir)) < MIN_PARALLEL_DOT) return;
 
     const info = nearSeamInfo(record, candidate, maxGap);
     if (!info) return;
-    const kind = classifyCandidate(record, candidate);
     const targetClosure = info.gap + options.overlapPx;
-    if (kind === "material-boundary") {
-      candidates?.push(seamOverlapCandidate(kind, record, candidate, info, targetClosure, 0));
-      return;
-    }
 
     let remainingClosure = targetClosure;
-    if (remainingClosure <= MIN_RESIDUAL_PATCH_GAP_PX) {
-      candidates?.push(seamOverlapCandidate(kind, record, candidate, info, targetClosure, 0));
-      return;
-    }
+    if (remainingClosure <= MIN_RESIDUAL_PATCH_GAP_PX) return;
 
     const maxClosureA = record.capacity * info.facingA;
     const maxClosureB = candidate.capacity * info.facingB;
@@ -212,7 +150,6 @@ function buildNearSeamEdgeAmounts(
       remainingClosure -= extraB;
     }
 
-    candidates?.push(seamOverlapCandidate(kind, record, candidate, info, targetClosure, closureA + closureB));
     if (repairs.length > 0 && closureA > EPS) {
       addEdgeRepair(repairs, record, info.aStart, info.aEnd, closureA / info.facingA);
     }
@@ -396,117 +333,4 @@ function nearSeamInfo(a: Edge, b: Edge, maxGap: number) {
     bStart: Math.min(b0T, b1T),
     bEnd: Math.max(b0T, b1T),
   };
-}
-
-function repairPoint(a: Vec2, b: Vec2, edgeLength: number, distance: number): Vec2 {
-  const t = edgeLength <= EPS ? 0 : Math.max(0, Math.min(1, distance / edgeLength));
-  return [
-    a[0] + (b[0] - a[0]) * t,
-    a[1] + (b[1] - a[1]) * t,
-  ];
-}
-
-function pushUniquePoint(points: Vec2[], point: Vec2) {
-  const last = points[points.length - 1];
-  if (last && Math.hypot(last[0] - point[0], last[1] - point[1]) <= EPS) return;
-  points.push(point);
-}
-
-function normalizeRepairSegments(
-  segments: Repair[] | undefined,
-  edgeLength: number,
-  capacity: number,
-) {
-  if (!segments?.length || edgeLength <= EPS || capacity <= EPS) return [];
-  const stops = new Set<number>([0, edgeLength]);
-  for (const segment of segments) {
-    const start = Math.max(0, Math.min(edgeLength, segment.start));
-    const end = Math.max(0, Math.min(edgeLength, segment.end));
-    if (end - start <= EPS || segment.amount <= EPS) continue;
-    stops.add(start);
-    stops.add(end);
-  }
-
-  const sortedStops = Array.from(stops).sort((a, b) => a - b);
-  const normalized: Repair[] = [];
-  for (let i = 0; i + 1 < sortedStops.length; i += 1) {
-    const start = sortedStops[i];
-    const end = sortedStops[i + 1];
-    if (end - start <= EPS) continue;
-    const mid = (start + end) / 2;
-    let amount = 0;
-    for (const segment of segments) {
-      if (mid + EPS < segment.start || mid - EPS > segment.end) continue;
-      amount = Math.max(amount, segment.amount);
-    }
-    const safeAmount = Math.min(capacity, amount);
-    if (safeAmount > EPS) normalized.push({ start, end, amount: safeAmount });
-  }
-  return normalized;
-}
-
-function isValidRepairedPolygon(source: Vec2[], repaired: Vec2[]) {
-  if (repaired.length < 3 || !isWeaklyConvex(repaired)) return false;
-  const sourceArea = signedArea(source);
-  const repairedArea = signedArea(repaired);
-  return Math.sign(repairedArea) === Math.sign(sourceArea) && Math.abs(repairedArea) >= Math.abs(sourceArea) - EPS;
-}
-
-export function patchPolygon(
-  polygon: Polygon,
-  edgeRepairs: ReadonlyMap<number, Repair[]>,
-  capacityScale: number,
-) {
-  if (edgeRepairs.size === 0 || polygon.vertices.length < 3 || hasTexture(polygon)) return polygon;
-
-  const points = cssPoints(polygon.vertices);
-  const basis = localBasis(points);
-  if (!basis || !isWeaklyConvex(basis.local)) return polygon;
-
-  const repaired: Vec2[] = [];
-  for (let edgeIndex = 0; edgeIndex < basis.local.length; edgeIndex += 1) {
-    const a = basis.local[edgeIndex];
-    const b = basis.local[(edgeIndex + 1) % basis.local.length];
-    const edgeLength = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const outward = edgeOutward2D(basis.local, basis.area, edgeIndex);
-    if (!outward || edgeLength <= EPS) return polygon;
-    const segments = normalizeRepairSegments(
-      edgeRepairs.get(edgeIndex),
-      edgeLength,
-      edgeSafeCapacity(basis.local, edgeIndex) * capacityScale,
-    );
-
-    pushUniquePoint(repaired, a);
-    let cursor = 0;
-    for (const segment of segments) {
-      if (segment.start > cursor + EPS) {
-        pushUniquePoint(repaired, repairPoint(a, b, edgeLength, segment.start));
-      }
-
-      const start = repairPoint(a, b, edgeLength, segment.start);
-      const end = repairPoint(a, b, edgeLength, segment.end);
-      pushUniquePoint(repaired, [
-        start[0] + outward[0] * segment.amount,
-        start[1] + outward[1] * segment.amount,
-      ]);
-      pushUniquePoint(repaired, [
-        end[0] + outward[0] * segment.amount,
-        end[1] + outward[1] * segment.amount,
-      ]);
-      if (segment.end < edgeLength - EPS) pushUniquePoint(repaired, end);
-      cursor = segment.end;
-    }
-  }
-
-  const first = repaired[0];
-  const last = repaired[repaired.length - 1];
-  if (first && last && Math.hypot(first[0] - last[0], first[1] - last[1]) <= EPS) repaired.pop();
-  if (!isValidRepairedPolygon(basis.local, repaired)) return polygon;
-
-  const vertices = repaired.map(([x, y]) => fromCssPoint([
-    basis.origin[0] + x * basis.xAxis[0] + y * basis.yAxis[0],
-    basis.origin[1] + x * basis.xAxis[1] + y * basis.yAxis[1],
-    basis.origin[2] + x * basis.xAxis[2] + y * basis.yAxis[2],
-  ]));
-  return { ...polygon, vertices };
 }

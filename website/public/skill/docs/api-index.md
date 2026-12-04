@@ -93,9 +93,8 @@ React or Vue app import them from `@layoutit/polycss-core`.
 
 `optimizeMeshPolygons`, `optimizeMeshParseResult`,
 `optimizeAnimatedMeshPolygons`, `mergePolygons`, `cullInteriorPolygons`,
-`simplifyTriangleMeshPolygons`, `coverPlanarPolygons`, `repairMeshSeams`,
-`bakeSolidTextureSamples`, `bakeSolidTextureSampledPolygons`,
-`seamOverlapDiagnostics`, `seamOverlapPolygons`, `seamFacetSplitPolygons`.
+`simplifyTriangleMeshPolygons`, `coverPlanarPolygons`,
+`bakeSolidTextureSamples`, `seamOverlapDiagnostics`.
 
 ## Camera and coordinate math (all packages)
 

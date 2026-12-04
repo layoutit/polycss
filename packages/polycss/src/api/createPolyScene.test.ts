@@ -1412,12 +1412,8 @@ describe("createPolyScene", () => {
       const triangleLeaf = host.querySelector("u") as HTMLElement;
       const initialColor = leaf.style.color;
       const initialTriangleBackgroundColor = triangleLeaf.style.backgroundColor;
-      const previewScene = scene as PolySceneHandle & {
-        previewBakedSolidLighting(next: Pick<PolySceneOptions, "directionalLight" | "ambientLight">): boolean;
-        clearBakedSolidLightingPreview(): void;
-      };
 
-      expect(previewScene.previewBakedSolidLighting({
+      expect(scene.previewBakedSolidLighting({
         directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 1 },
         ambientLight: { color: "#ffffff", intensity: 0.4 },
       })).toBe(true);
@@ -1433,7 +1429,7 @@ describe("createPolyScene", () => {
       expect(leaf.style.color).toBe("");
       expect(triangleLeaf.style.backgroundColor).toBe(initialTriangleBackgroundColor);
 
-      previewScene.clearBakedSolidLightingPreview();
+      scene.clearBakedSolidLightingPreview();
 
       expect(sceneEl.style.getPropertyValue("--plz")).toBe("");
       expect(sceneEl.style.getPropertyValue("--polycss-light-preview-active")).toBe("");
@@ -1452,12 +1448,8 @@ describe("createPolyScene", () => {
       const initialLeaf = leaf;
       const initialColor = leaf.style.color;
       const initialTriangleBackgroundColor = triangleLeaf.style.backgroundColor;
-      const previewScene = scene as PolySceneHandle & {
-        previewBakedSolidLighting(next: Pick<PolySceneOptions, "directionalLight" | "ambientLight">): boolean;
-        commitBakedSolidLighting(): boolean;
-      };
 
-      previewScene.previewBakedSolidLighting({
+      scene.previewBakedSolidLighting({
         directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 1 },
         ambientLight: { color: "#ffffff", intensity: 0.4 },
       });
@@ -1465,7 +1457,7 @@ describe("createPolyScene", () => {
         directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 1 },
         ambientLight: { color: "#ffffff", intensity: 0.4 },
       });
-      expect(previewScene.commitBakedSolidLighting()).toBe(true);
+      expect(scene.commitBakedSolidLighting()).toBe(true);
 
       expect(host.querySelector("b, i, u")).toBe(initialLeaf);
       expect(leaf.style.color).not.toBe("");
@@ -1480,15 +1472,12 @@ describe("createPolyScene", () => {
       scene = makeScene(host, { textureLighting: "baked" });
       scene.add(makeParseResult([texturedTriangle()]), { merge: false });
       const initialLeaf = host.querySelector("s") as HTMLElement;
-      const previewScene = scene as PolySceneHandle & {
-        commitBakedSolidLighting(): boolean;
-      };
 
       scene.setOptions({
         directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 1 },
       });
 
-      expect(previewScene.commitBakedSolidLighting()).toBe(true);
+      expect(scene.commitBakedSolidLighting()).toBe(true);
       // Post-fix: commit uses `rebakeRenderEntryInPlace` rather than the
       // destructive `renderEntry`, so the same `<s>` DOM node stays
       // mounted and only its atlas bitmap URL gets swapped. That removes
@@ -2617,12 +2606,8 @@ describe("createPolyScene", () => {
       const initialTransform = initialSvg.style.transform;
       const initialPathD = initialSvg.querySelector("path")?.getAttribute("d");
       const initialDirection = scene.getOptions().directionalLight?.direction;
-      const previewScene = scene as PolySceneHandle & {
-        previewBakedSolidLighting(next: Pick<PolySceneOptions, "directionalLight" | "ambientLight">): boolean;
-        clearBakedSolidLightingPreview(): void;
-      };
 
-      previewScene.previewBakedSolidLighting({
+      scene.previewBakedSolidLighting({
         directionalLight: { direction: [1, 0, 1] },
       });
 
@@ -2633,7 +2618,7 @@ describe("createPolyScene", () => {
       expect(nextTransform !== initialTransform || nextPathD !== initialPathD).toBe(true);
       expect(scene.getOptions().directionalLight?.direction).toBe(initialDirection);
 
-      previewScene.clearBakedSolidLightingPreview();
+      scene.clearBakedSolidLightingPreview();
 
       expect(initialSvg.style.transform).toBe(initialTransform);
       expect(initialSvg.querySelector("path")?.getAttribute("d")).toBe(initialPathD);
@@ -2649,13 +2634,8 @@ describe("createPolyScene", () => {
       const initialSvg = host.querySelector(".polycss-shadow") as SVGSVGElement;
       const initialTransform = initialSvg.style.transform;
       const initialPathD = initialSvg.querySelector("path")?.getAttribute("d");
-      const previewScene = scene as PolySceneHandle & {
-        previewBakedSolidLighting(next: Pick<PolySceneOptions, "directionalLight" | "ambientLight"> & {
-          skipShadows?: boolean;
-        }): boolean;
-      };
 
-      expect(previewScene.previewBakedSolidLighting({
+      expect(scene.previewBakedSolidLighting({
         directionalLight: { direction: [1, 0, 1] },
         skipShadows: true,
       })).toBe(true);
@@ -2675,11 +2655,8 @@ describe("createPolyScene", () => {
       const initialSvg = host.querySelector(".polycss-shadow") as SVGSVGElement;
       const initialTransform = initialSvg.style.transform;
       const initialPathD = initialSvg.querySelector("path")?.getAttribute("d");
-      const previewScene = scene as PolySceneHandle & {
-        previewBakedSolidLighting(next: Pick<PolySceneOptions, "directionalLight" | "ambientLight">): boolean;
-      };
 
-      previewScene.previewBakedSolidLighting({
+      scene.previewBakedSolidLighting({
         directionalLight: { direction: [1, 0, 1] },
       });
       const previewTransform = initialSvg.style.transform;

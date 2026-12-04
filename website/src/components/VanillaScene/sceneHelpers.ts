@@ -7,7 +7,6 @@ import type {
 import type {
   ParseResult,
   PolyMeshHandle as VanillaPolyMeshHandle,
-  PolySceneHandle,
   Vec3,
 } from "@layoutit/polycss";
 import type { GizmoMode, SceneOptionsState } from "../types";
@@ -28,15 +27,6 @@ export interface VanillaSceneTransientHandle {
   applySceneOptions(options: SceneOptionsState): void;
   applyLightOptions(options: SceneOptionsState, preview?: { shadow?: boolean }): void;
 }
-
-export type BakedSolidLightingPreviewSceneHandle = PolySceneHandle & {
-  previewBakedSolidLighting?: (next: {
-    directionalLight?: PolyDirectionalLight;
-    ambientLight?: PolyAmbientLight;
-    skipShadows?: boolean;
-  }) => boolean;
-  commitBakedSolidLighting?: () => boolean;
-};
 
 export interface VanillaSceneProps {
   polygons: Polygon[];

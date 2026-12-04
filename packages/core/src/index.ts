@@ -1,7 +1,16 @@
 // @layoutit/polycss-core — Pure-math polygon rendering engine (zero browser globals).
 //
-// Public exports define the supported core package surface. Anything not
-// exported here is implementation detail.
+// Organized into two tiers so callers and agents can distinguish user-facing
+// headless APIs from internal renderer/morph plumbing without changing import paths:
+//   - PART 1: Public User & Headless API (types, parsers, mesh ops, helpers, camera, animation, stats)
+//   - PART 2: Renderer & Morph Contract (atlas/strategy planning, controls math, shadows, transforms)
+//
+// WARNING: @layoutit/polycss-morph pins core exports against the npm-published version
+// (checked by `pnpm check:packs`). Never remove or rename morph-pinned symbols in Part 2.
+
+// ═══════════════════════════════════════════════════════════════════
+// PART 1 — PUBLIC USER & HEADLESS API
+// ═══════════════════════════════════════════════════════════════════
 
 // ── Types ─────────────────────────────────────────────────────────
 export type {
@@ -42,11 +51,9 @@ export type {
   NormalizeResult,
 } from "./scene/context";
 
-// ── Polygon geometry helper ──────────────────────────────────────
+// ── Polygon geometry & rotation math ─────────────────────────────
 export { polygonFaces } from "./scene/polygonGeometry";
 export type { PolygonFace } from "./scene/polygonGeometry";
-
-// ── Rotation math ────────────────────────────────────────────────
 export { rotateVec3, inverseRotateVec3, rotateVec3InWrapperCssFrame } from "./math/rotation";
 export {
   quatFromAxisAngle,
@@ -60,7 +67,6 @@ export type { Quat } from "./math/quaternion";
 // ── Camera ────────────────────────────────────────────────────────
 export {
   createIsometricCamera,
-  normalizeInvertMultiplier,
   buildPolyCameraSceneTransform,
   polyCameraTargetToCss,
   resolvePolyCameraAppliedPerspectiveStyle,
@@ -83,10 +89,9 @@ export type {
 export { screenToWorldRay, screenToWorldOnSphere } from "./camera/unproject";
 export type { ScreenToWorldOptions } from "./camera/unproject";
 
-// ── Color & lighting ─────────────────────────────────────────────
+// ── Color ─────────────────────────────────────────────────────────
 export { parseColor } from "./color/lighting";
 export type { ParsedColor } from "./color/lighting";
-
 export {
   parsePureColor,
   parseHexColor,
@@ -96,7 +101,34 @@ export {
   normalizeSolidColorKey,
 } from "./color/color";
 
-// ── Mesh post-processing ──────────────────────────────────────────
+// ── Parsers ───────────────────────────────────────────────────────
+export type {
+  ParseAnimationClip,
+  ParseAnimationController,
+  PolyVoxelCell,
+  PolyVoxelFace,
+  PolyVoxelSource,
+  ParseStlColor,
+  ParseStlSolid,
+  ParseStlTopology,
+  ParseResult,
+} from "./parser/types";
+export { parseObj } from "./parser/parseObj";
+export type { ObjParseOptions } from "./parser/parseObj";
+export { parseMtl } from "./parser/parseMtl";
+export type { MtlParseResult } from "./parser/parseMtl";
+export { parseGltf } from "./parser/parseGltf";
+export type { GltfParseOptions } from "./parser/parseGltf";
+export { bakeSolidTextureSamples } from "./parser/solidTextureSamples";
+export type { SolidTextureSampleOptions } from "./parser/solidTextureSamples";
+export { parseVox } from "./parser/parseVox";
+export type { VoxParseOptions } from "./parser/parseVox";
+export { parseStl } from "./parser/parseStl";
+export type { StlParseOptions } from "./parser/parseStl";
+export { loadMesh } from "./parser/loadMesh";
+export type { LoadMeshOptions } from "./parser/loadMesh";
+
+// ── Mesh post-processing & culling ───────────────────────────────
 export { mergePolygons } from "./merge/mergePolygons";
 export {
   dedupeOverlappingPolygons,
@@ -106,34 +138,16 @@ export type { DedupeOverlappingPolygonsOptions } from "./merge/dedupeOverlapping
 export { coverPlanarPolygons } from "./merge/coverPlanarPolygons";
 export type { CoverPlanarPolygonsOptions } from "./merge/coverPlanarPolygons";
 export { optimizeMeshPolygons } from "./merge/optimizePolygons";
-export type {
-  OptimizeMeshPolygonsOptions,
-} from "./merge/optimizePolygons";
+export type { OptimizeMeshPolygonsOptions } from "./merge/optimizePolygons";
 export { optimizeMeshParseResult } from "./parser/optimizeMeshParseResult";
-export type {
-  OptimizeMeshParseResultOptions,
-} from "./parser/optimizeMeshParseResult";
+export type { OptimizeMeshParseResultOptions } from "./parser/optimizeMeshParseResult";
 export { simplifyTriangleMeshPolygons } from "./merge/simplifyTriangleMesh";
-export type {
-  SimplifyTriangleMeshPolygonsOptions,
-} from "./merge/simplifyTriangleMesh";
+export type { SimplifyTriangleMeshPolygonsOptions } from "./merge/simplifyTriangleMesh";
 export {
-  DEFAULT_SEAM_FACET_SPLIT_OPTIONS,
   DEFAULT_SEAM_OVERLAP_OPTIONS,
-  repairMeshSeams,
-  seamFacetSplitPolygons,
-  seamFacetSplitReport,
   seamOverlapDiagnostics,
-  seamOverlapPolygons,
-  seamOverlapReport,
 } from "./merge/seamRepair";
 export type {
-  SeamFacetSplitCandidate,
-  SeamFacetSplitCandidateReason,
-  SeamFacetSplitOptions,
-  SeamFacetSplitReport,
-  SeamOverlapCandidate,
-  SeamOverlapCandidateKind,
   SeamOverlapDiagnostics,
   SeamOverlapOptions,
 } from "./merge/seamRepair";
@@ -159,9 +173,88 @@ export type {
   CameraCullRotation,
 } from "./cull/cameraBackfaceCulling";
 
-// ── Helper geometry (boxes, axes, light marker, transform arrows / rings) ─
-export { axesHelperPolygons, boxPolygons, arrowPolygons, ringPolygons, ringQuadPolygons, planePolygons, octahedronPolygons, spherePolygons, tetrahedronPolygons, icosahedronPolygons, dodecahedronPolygons, cylinderPolygons, conePolygons, torusPolygons } from "./helpers";
-export type { AxesHelperOptions, BoxFace, BoxFaceOptions, BoxPolygonsOptions, ArrowPolygonsOptions, RingPolygonsOptions, RingQuadPolygonsOptions, PlanePolygonsOptions, OctahedronPolygonsOptions, SpherePolygonsOptions, TetrahedronPolygonsOptions, IcosahedronPolygonsOptions, DodecahedronPolygonsOptions, CylinderPolygonsOptions, ConePolygonsOptions, TorusPolygonsOptions } from "./helpers";
+// ── Helper geometry (boxes, axes, primitives, gizmo shapes) ──────
+export {
+  axesHelperPolygons,
+  boxPolygons,
+  arrowPolygons,
+  ringPolygons,
+  ringQuadPolygons,
+  planePolygons,
+  octahedronPolygons,
+  spherePolygons,
+  tetrahedronPolygons,
+  icosahedronPolygons,
+  dodecahedronPolygons,
+  cylinderPolygons,
+  conePolygons,
+  torusPolygons,
+} from "./helpers";
+export type {
+  AxesHelperOptions,
+  BoxFace,
+  BoxFaceOptions,
+  BoxPolygonsOptions,
+  ArrowPolygonsOptions,
+  RingPolygonsOptions,
+  RingQuadPolygonsOptions,
+  PlanePolygonsOptions,
+  OctahedronPolygonsOptions,
+  SpherePolygonsOptions,
+  TetrahedronPolygonsOptions,
+  IcosahedronPolygonsOptions,
+  DodecahedronPolygonsOptions,
+  CylinderPolygonsOptions,
+  ConePolygonsOptions,
+  TorusPolygonsOptions,
+} from "./helpers";
+
+// ── Animation ─────────────────────────────────────────────────────
+export {
+  createPolyAnimationMixer,
+  LoopOnce,
+  LoopRepeat,
+  LoopPingPong,
+} from "./animation";
+export { optimizeAnimatedMeshPolygons } from "./animation/optimizeAnimatedMeshPolygons";
+export type { OptimizeAnimatedMeshPolygonsOptions } from "./animation/optimizeAnimatedMeshPolygons";
+export type {
+  PolyAnimationClip,
+  PolyAnimationAction,
+  PolyAnimationMixer,
+  PolyAnimationTarget,
+  LoopMode,
+} from "./animation";
+
+// ── Render stats & diagnostics ───────────────────────────────────
+export {
+  collectPolyRenderStats,
+  collectPolyTextureReadiness,
+  queryPolyLeaves,
+} from "./render/renderStats";
+export type {
+  PolyLeafInfo,
+  PolyRenderLeafStrategy,
+  PolyRenderStats,
+  PolyRenderStatsElement,
+  PolyRenderStatsOptions,
+  PolyRenderStatsRoot,
+  PolyRenderSurfaceLeafCounts,
+  PolyCameraSnapshotStats,
+  PolySnapshotRenderStats,
+  PolyTextureRenderStats,
+  PolyTextureReadiness,
+} from "./render/renderStats";
+
+// ═══════════════════════════════════════════════════════════════════
+// PART 2 — RENDERER & MORPH CONTRACT (@layoutit/polycss, @layoutit/polycss-morph)
+// ═══════════════════════════════════════════════════════════════════
+
+// ── Transforms (CSS scene / mesh / iframe) ───────────────────────
+export { buildPolyIframeTransform, buildPolyMeshTransform } from "./transform/meshTransform";
+export type { PolyMeshTransformInput } from "./transform/meshTransform";
+export { buildPolySceneTransform } from "./transform/sceneTransform";
+export type { PolySceneTransformInput } from "./transform/sceneTransform";
 
 // ── Controls math (orbit / map, first-person, transform gizmo) ────
 export {
@@ -224,22 +317,16 @@ export {
 } from "./controls/gizmo";
 export type { GizmoScreenAxis } from "./controls/gizmo";
 
-// ── Shadow ────────────────────────────────────────────────────────
+// ── Cast & receiver shadows ──────────────────────────────────────
 export {
-  buildBakedShadowProjectionMatrix,
   convexHull2D,
   ensureCcw2D,
-  isBakedShadowCaster,
-  isPointShadowCaster,
   projectCssVertexToGround,
-  projectCssVertexToGroundFromPoint,
 } from "./shadow/projection";
 export { computeParametricShadowSilhouette } from "./shadow/parametricSilhouette";
 export { computeCoverageShadowSilhouette } from "./shadow/coverageSilhouette";
 export {
   buildParametricCasterOverride,
-  isFlatCaster,
-  isConvexCaster,
   type ParametricOverrideInput,
   type ParametricOverrideResult,
 } from "./shadow/parametricOverride";
@@ -266,10 +353,6 @@ export {
   worldPositionToPolyCss,
 } from "./shadow/receiverFaceGroups";
 export type { ReceiverPlaneGroup } from "./shadow/receiverFaceGroups";
-export { buildPolyIframeTransform, buildPolyMeshTransform } from "./transform/meshTransform";
-export type { PolyMeshTransformInput } from "./transform/meshTransform";
-export { buildPolySceneTransform } from "./transform/sceneTransform";
-export type { PolySceneTransformInput } from "./transform/sceneTransform";
 export {
   buildSharedEdgeMap,
   computeMergedReceiverShadows,
@@ -300,54 +383,11 @@ export {
 } from "./shadow/silhouette";
 export type { EdgeOwners } from "./shadow/silhouette";
 
-// ── Animation ─────────────────────────────────────────────────────
-export {
-  createPolyAnimationMixer,
-  LoopOnce,
-  LoopRepeat,
-  LoopPingPong,
-} from "./animation";
-export { optimizeAnimatedMeshPolygons } from "./animation/optimizeAnimatedMeshPolygons";
-export type { OptimizeAnimatedMeshPolygonsOptions } from "./animation/optimizeAnimatedMeshPolygons";
-export type {
-  PolyAnimationClip,
-  PolyAnimationAction,
-  PolyAnimationMixer,
-  PolyAnimationTarget,
-  LoopMode,
-} from "./animation";
-
-// ── Parsers ───────────────────────────────────────────────────────
-export type {
-  ParseAnimationClip,
-  ParseAnimationController,
-  PolyVoxelCell,
-  PolyVoxelFace,
-  PolyVoxelSource,
-  ParseStlColor,
-  ParseStlSolid,
-  ParseStlTopology,
-  ParseResult,
-} from "./parser/types";
-export { parseObj } from "./parser/parseObj";
-export type { ObjParseOptions } from "./parser/parseObj";
-export { parseMtl } from "./parser/parseMtl";
-export type { MtlParseResult } from "./parser/parseMtl";
-export { parseGltf } from "./parser/parseGltf";
-export type { GltfParseOptions } from "./parser/parseGltf";
-export {
-  bakeSolidTextureSamples,
-  bakeSolidTextureSampledPolygons,
-} from "./parser/solidTextureSamples";
-export type { SolidTextureSampleOptions } from "./parser/solidTextureSamples";
-export { parseVox } from "./parser/parseVox";
-export type { VoxParseOptions } from "./parser/parseVox";
-export { parseStl } from "./parser/parseStl";
-export type { StlParseOptions } from "./parser/parseStl";
-export { loadMesh } from "./parser/loadMesh";
-export type { LoadMeshOptions } from "./parser/loadMesh";
-
-// ── Atlas (pure math) ────────────────────────────────────────────
+// ── Atlas & render-strategy math (pinned by @layoutit/polycss + @layoutit/polycss-morph) ──
+// Morph-pinned runtime imports:
+//   SOLID_TRIANGLE_CANONICAL_SIZE, computeSolidTrianglePlanFromCssPoints,
+//   computeProjectiveQuadCoefficients, resolveProjectiveQuadGuards,
+//   computeTextureAtlasPlanPublic, packTextureAtlasPlansWithScaleCore, crossVec
 export {
   DEFAULT_TILE,
   DEFAULT_LIGHT_DIR,
@@ -363,7 +403,7 @@ export {
   SOLID_TRIANGLE_BLEED,
   DEFAULT_MATRIX_DECIMALS,
   SOLID_QUAD_CANONICAL_SIZE,
-  SOLID_TRIANGLE_CANONICAL_SIZE,
+  SOLID_TRIANGLE_CANONICAL_SIZE, // pinned by @layoutit/polycss-morph
   BORDER_SHAPE_BLEED,
   PROJECTIVE_QUAD_DENOM_EPS,
   PROJECTIVE_QUAD_MAX_WEIGHT_RATIO,
@@ -381,7 +421,7 @@ export type {
   UvAffine,
   UvSampleRect,
   TextureTrianglePlan,
-  TextureAtlasPlan,
+  TextureAtlasPlan, // pinned by @layoutit/polycss-morph
   BorderShapeBounds,
   CornerShapeCorner,
   CornerShapeRadius,
@@ -394,10 +434,10 @@ export type {
   SolidTrianglePrimitive,
   PolyRenderStrategiesOption,
   SeamBleedInsets,
-  PackedTextureAtlasEntry,
+  PackedTextureAtlasEntry, // pinned by @layoutit/polycss-morph
   PackedPage,
   PackedAtlas,
-  SolidTriangleBasis,
+  SolidTriangleBasis, // pinned by @layoutit/polycss-morph
   SolidTriangleColorPlan,
   SolidTrianglePlan,
   SolidTriangleComputeOptions,
@@ -470,17 +510,17 @@ export {
 export {
   computeSolidTriangleColorPlan,
   computeSolidTrianglePlan,
-  computeSolidTrianglePlanFromCssPoints,
+  computeSolidTrianglePlanFromCssPoints, // pinned by @layoutit/polycss-morph
 } from "./atlas/solidTrianglePlan";
 export {
-  resolveProjectiveQuadGuards,
-  computeProjectiveQuadCoefficients,
+  resolveProjectiveQuadGuards, // pinned by @layoutit/polycss-morph
+  computeProjectiveQuadCoefficients, // pinned by @layoutit/polycss-morph
   computeProjectiveQuadMatrix,
-  crossVec,
+  crossVec, // pinned by @layoutit/polycss-morph
   buildBasisHints,
   isFullRectBasis,
   computeTextureAtlasPlan,
-  computeTextureAtlasPlanPublic,
+  computeTextureAtlasPlanPublic, // pinned by @layoutit/polycss-morph
 } from "./atlas/plan";
 export {
   resolvePolyTextureLeafGeometry,
@@ -493,25 +533,5 @@ export {
 } from "./atlas/textureSource";
 export {
   atlasCanonicalSizeForEntry,
-  packTextureAtlasPlansWithScaleCore,
+  packTextureAtlasPlansWithScaleCore, // pinned by @layoutit/polycss-morph
 } from "./atlas/packing";
-
-// ── Render stats ─────────────────────────────────────────────────
-export {
-  collectPolyRenderStats,
-  collectPolyTextureReadiness,
-  queryPolyLeaves,
-} from "./render/renderStats";
-export type {
-  PolyLeafInfo,
-  PolyRenderLeafStrategy,
-  PolyRenderStats,
-  PolyRenderStatsElement,
-  PolyRenderStatsOptions,
-  PolyRenderStatsRoot,
-  PolyRenderSurfaceLeafCounts,
-  PolyCameraSnapshotStats,
-  PolySnapshotRenderStats,
-  PolyTextureRenderStats,
-  PolyTextureReadiness,
-} from "./render/renderStats";

@@ -77,7 +77,7 @@ already-loaded input.
   `axesHelperPolygons`, and the Platonic solids.
 - **Mesh optimization** — `optimizeMeshPolygons`, `mergePolygons`,
   `dedupeOverlappingPolygons`, `cullInteriorPolygons`,
-  `simplifyTriangleMeshPolygons`, `repairMeshSeams`.
+  `simplifyTriangleMeshPolygons`, `seamOverlapDiagnostics`.
 - **Culling** — `polygonFacesCamera`, `polygonCssSurfaceNormal`,
   `cameraCullNormalGroups`, and the voxel camera-cull helpers.
 - **Shadow projection** — `buildParametricCasterOverride`,
