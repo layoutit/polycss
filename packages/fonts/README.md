@@ -1,6 +1,6 @@
 # @layoutit/polycss-fonts
 
-Turn **fonts + text into extruded 3D polygon meshes** for [PolyCSS](https://github.com/LayoutitStudio/polycss). Framework-agnostic: it returns plain `Polygon[]`, so the same call works in the vanilla, React, and Vue renderers — no per-framework wrappers.
+Turn **fonts + text into extruded 3D polygon meshes** for [PolyCSS](https://github.com/layoutit/polycss). Framework-agnostic: it returns plain `Polygon[]`, so the same call works in the vanilla, React, and Vue renderers — no per-framework wrappers.
 
 ```bash
 pnpm add @layoutit/polycss-fonts @layoutit/polycss

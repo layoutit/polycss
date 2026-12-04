@@ -91,7 +91,7 @@ const ldJson = {
   url: siteUrl,
   image: ogImage,
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  sameAs: ["https://github.com/LayoutitStudio/polycss"],
+  sameAs: ["https://github.com/layoutit/polycss"],
   publisher: {
     "@type": "Organization",
     name: "PolyCSS",
@@ -155,7 +155,7 @@ const ldJson = {
             <div class="cta">
               <a
                 class="github-social"
-                href="https://github.com/LayoutitStudio/polycss"
+                href="https://github.com/layoutit/polycss"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -273,7 +273,7 @@ const ldJson = {
     // GitHub star count
     async function fetchStars() {
       try {
-        const res = await fetch("https://api.github.com/repos/LayoutitStudio/polycss");
+        const res = await fetch("https://api.github.com/repos/layoutit/polycss");
         if (!res.ok) return;
         const json = await res.json();
         if (typeof json?.stargazers_count === "number") {
