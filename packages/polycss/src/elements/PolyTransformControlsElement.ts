@@ -14,14 +14,16 @@
  *   polycss:object-change — fires on each drag tick with
  *     { detail: { position?, rotation? } }
  */
-import { PolySceneElement } from "./PolySceneElement";
-import { PolyMeshElement } from "./PolyMeshElement";
 import {
   createTransformControls,
   type PolyTransformControlsHandle,
   type PolyTransformControlsOptions,
 } from "../api/createTransformControls";
-import { parseNumber } from "./parseAttr";
+import type { PolyMeshHandle } from "../api/createPolyScene";
+import { parseBoolAttr, parseNumber } from "./parseAttr";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
+
+type MeshTargetElement = Element & { getMeshHandle?: () => PolyMeshHandle | null };
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -47,30 +49,44 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
 
   private _tc: PolyTransformControlsHandle | null = null;
   private _pendingReadyCleanup: (() => void) | null = null;
+  private _targetListenerCleanup: (() => void) | null = null;
+  private _connected = false;
 
-  private _findScene(): PolySceneElement | null {
-    let node: Node | null = this.parentNode;
-    while (node) {
-      if (node instanceof PolySceneElement) return node;
-      node = node.parentNode;
-    }
-    return null;
-  }
-
-  private _findTargetMesh(): PolyMeshElement | null {
-    const selector = this.getAttribute("target");
+  private _findTargetMesh(): MeshTargetElement | null {
+    const selector = this.getAttribute("target")?.trim();
     if (!selector) return null;
-    const sceneEl = this._findScene();
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return null;
-    // Try as id first, then as CSS selector
     let el: Element | null = null;
-    try {
-      el = sceneEl.querySelector(`#${selector}`) ??
-           sceneEl.querySelector(selector);
-    } catch {
-      el = sceneEl.querySelector(`[id="${selector}"]`);
+    // Bare id shorthand (e.g. target="hero") first, then full CSS selector,
+    // then literal id scan for ids with non-identifier characters.
+    if (/^[A-Za-z_][\w-]*$/.test(selector)) {
+      el = sceneEl.querySelector(`#${selector}`);
     }
-    if (el instanceof PolyMeshElement) return el;
+    if (!el) {
+      try {
+        el = sceneEl.querySelector(selector);
+      } catch {
+        el = null;
+      }
+    }
+    if (!el) {
+      const candidates = sceneEl.querySelectorAll("[id]");
+      for (let i = 0; i < candidates.length; i += 1) {
+        if (candidates[i]!.id === selector) {
+          el = candidates[i]!;
+          break;
+        }
+      }
+    }
+    if (!el) return null;
+    const candidate = el as MeshTargetElement;
+    if (
+      typeof candidate.getMeshHandle === "function" ||
+      el.tagName.toLowerCase() === "poly-mesh"
+    ) {
+      return candidate;
+    }
     return null;
   }
 
@@ -80,8 +96,8 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
     if (mode !== undefined) opts.mode = mode;
     const size = parseNumber(this.getAttribute("size"));
     if (size !== undefined) opts.size = size;
-    const enabledAttr = this.getAttribute("enabled");
-    if (enabledAttr !== null) opts.enabled = enabledAttr !== "false" && enabledAttr !== "0";
+    const enabled = parseBoolAttr(this.getAttribute("enabled"));
+    if (enabled !== undefined) opts.enabled = enabled;
     opts.onObjectChange = (event) => {
       this.dispatchEvent(
         new CustomEvent("polycss:object-change", {
@@ -98,39 +114,59 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
     this._pendingReadyCleanup = null;
   }
 
+  private _clearTargetListener(): void {
+    this._targetListenerCleanup?.();
+    this._targetListenerCleanup = null;
+  }
+
+  private _bindTarget(): void {
+    this._clearTargetListener();
+    if (!this._tc) return;
+    const meshEl = this._findTargetMesh();
+    if (!meshEl) {
+      this._tc.attach(null);
+      return;
+    }
+    const meshHandle = meshEl.getMeshHandle?.() ?? null;
+    this._tc.attach(meshHandle);
+    // Attach once async <poly-mesh> finishes loading (and re-attach on src reloads).
+    const onLoaded = (): void => {
+      if (!this._connected || !this._tc) return;
+      this._tc.attach(meshEl.getMeshHandle?.() ?? null);
+    };
+    meshEl.addEventListener("polycss:loaded", onLoaded);
+    this._targetListenerCleanup = () => {
+      meshEl.removeEventListener("polycss:loaded", onLoaded);
+    };
+  }
+
   private _attach(): void {
     if (this._tc) return;
     this._clearPendingReady();
-    const sceneEl = this._findScene();
-    const handle = sceneEl?.getScene();
+    const sceneEl = findSceneElement(this);
+    const handle = getSceneHandle(sceneEl);
     if (!handle) {
       if (sceneEl) {
-        const onReady = (): void => {
-          this._clearPendingReady();
-          if (!this.isConnected) return;
-          this._attach();
-        };
-        sceneEl.addEventListener("polycss:scene-ready", onReady);
-        this._pendingReadyCleanup = () =>
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = waitForSceneReady(sceneEl, () => {
+          this._pendingReadyCleanup = null;
+          if (this._connected) this._attach();
+        });
       }
       return;
     }
     this._tc = createTransformControls(handle, this._readOptions());
-    // Try to attach to target mesh if specified
-    const meshEl = this._findTargetMesh();
-    if (meshEl) {
-      const meshHandle = meshEl.getMeshHandle();
-      if (meshHandle) this._tc.attach(meshHandle);
-    }
+    this._bindTarget();
   }
 
   connectedCallback(): void {
+    this._connected = true;
     this._attach();
   }
 
   disconnectedCallback(): void {
+    this._connected = false;
     this._clearPendingReady();
+    this._clearTargetListener();
     if (this._tc) {
       this._tc.destroy();
       this._tc = null;
@@ -143,13 +179,15 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
-    if (!this.isConnected || !this._tc) return;
+    if (!this._connected || !this._tc) return;
     if (name === "mode") {
-      const mode = parseMode(newValue);
-      if (mode) this._tc.setMode(mode);
+      this._tc.setMode(parseMode(newValue) ?? "translate");
     } else if (name === "target") {
-      const meshEl = this._findTargetMesh();
-      this._tc.attach(meshEl ? (meshEl.getMeshHandle() ?? null) : null);
+      this._bindTarget();
+    } else if (name === "size") {
+      this._tc.setOptions({ size: parseNumber(newValue) ?? 1 });
+    } else if (name === "enabled") {
+      this._tc.setOptions({ enabled: parseBoolAttr(newValue) ?? true });
     }
   }
 }

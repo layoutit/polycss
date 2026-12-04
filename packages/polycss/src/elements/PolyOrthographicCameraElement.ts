@@ -1,8 +1,9 @@
 /**
  * <poly-orthographic-camera> — standalone orthographic camera element.
  *
- * Wraps `createPolyOrthographicCamera`. Sets CSS `perspective: none` on the
- * camera wrapper, disabling perspective projection.
+ * Pure camera context provider wrapping `createPolyOrthographicCamera`.
+ * Descendant `<poly-scene>` elements pick up this camera handle via
+ * `getCamera()` and own the single `.polycss-camera` viewport element.
  *
  * Attributes (all optional):
  *   zoom          — number
@@ -15,8 +16,8 @@ import {
   createPolyOrthographicCamera,
   type PolyOrthographicCameraHandle,
 } from "../api/createPolyCamera";
-import { mountCameraWrapper, teardownCameraWrapper } from "./cameraWrapper";
 import { parseNumber, parseVec3 } from "./parseAttr";
+import { notifyOwnedScenes, parseSingleCameraAttrPatch } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -38,7 +39,6 @@ export class PolyOrthographicCameraElement extends ELEMENT_BASE {
   }
 
   private _camera: PolyOrthographicCameraHandle | null = null;
-  private _wrapper: HTMLElement | null = null;
 
   /** Returns the camera handle, or null if not yet connected. */
   getCamera(): PolyOrthographicCameraHandle | null {
@@ -59,12 +59,10 @@ export class PolyOrthographicCameraElement extends ELEMENT_BASE {
     if (this._camera) return;
     const opts = this._readOptions();
     this._camera = createPolyOrthographicCamera(opts);
-    this._wrapper = mountCameraWrapper(this, this._camera.perspectiveStyle);
+    this.dispatchEvent(new CustomEvent("polycss:camera-ready", { bubbles: false }));
   }
 
   private _teardown(): void {
-    teardownCameraWrapper(this, this._wrapper);
-    this._wrapper = null;
     this._camera = null;
   }
 
@@ -77,22 +75,15 @@ export class PolyOrthographicCameraElement extends ELEMENT_BASE {
   }
 
   attributeChangedCallback(
-    _name: string,
+    name: string,
     oldValue: string | null,
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
     if (!this._camera) return;
-    const opts = this._readOptions();
-    if (opts.zoom !== undefined) this._camera.update({ zoom: opts.zoom });
-    if (opts.rotX !== undefined) this._camera.update({ rotX: opts.rotX });
-    if (opts.rotY !== undefined) this._camera.update({ rotY: opts.rotY });
-    if (opts.target !== undefined) this._camera.update({ target: opts.target });
-    if (opts.distance !== undefined) this._camera.update({ distance: opts.distance });
-    // Push the updated transform into the scene root. <poly-scene> is a
-    // DESCENDANT of <poly-orthographic-camera>, not an ancestor.
-    const sceneEl = this.querySelector("poly-scene");
-    const sc = (sceneEl as unknown as { getScene?: () => { applyCamera: () => void } | null } | null)?.getScene?.();
-    sc?.applyCamera();
+    const patch = parseSingleCameraAttrPatch(name, newValue);
+    if (!patch) return;
+    this._camera.update(patch);
+    notifyOwnedScenes(this, this._camera);
   }
 }

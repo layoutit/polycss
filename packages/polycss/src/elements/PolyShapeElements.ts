@@ -25,21 +25,14 @@ import {
   torusPolygons,
   recenterPolygons as recenter,
 } from "@layoutit/polycss-core";
-import type { PolyMeshHandle, PolySceneHandle } from "../api/createPolyScene";
-import type { PolySceneElement } from "./PolySceneElement";
+import type { PolyMeshHandle } from "../api/createPolyScene";
 import { parseVec3 } from "./parseAttr";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
     ? HTMLElement
     : (class {} as unknown as typeof HTMLElement);
-
-function findScene(el: HTMLElement): PolySceneElement | null {
-  const found = el.closest("poly-scene") as unknown as
-    | (PolySceneElement & { getScene?: () => unknown })
-    | null;
-  return found ?? null;
-}
 
 function numAttr(el: HTMLElement, name: string, fallback: number): number {
   const raw = el.getAttribute(name);
@@ -81,6 +74,7 @@ function parseScaleAttr(el: HTMLElement): number | Vec3 | undefined {
  */
 abstract class PolyShapeElement extends ELEMENT_BASE {
   private _handle: PolyMeshHandle | null = null;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   abstract buildPolygons(): Polygon[];
 
@@ -124,7 +118,13 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
     this._mount();
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _tearDown(): void {
+    this._clearPendingSceneReady();
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
       this._handle = null;
@@ -132,10 +132,18 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
   }
 
   private _mount(): void {
-    const sceneEl = findScene(this);
+    if (this._handle) return;
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
-    const scene = (sceneEl as unknown as { getScene?: () => PolySceneHandle | null }).getScene?.();
-    if (!scene) return;
+    const scene = getSceneHandle(sceneEl);
+    if (!scene) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) this._mount();
+      });
+      return;
+    }
 
     let polygons = this.buildPolygons();
     if (this.hasAttribute("auto-center")) {
@@ -219,11 +227,12 @@ export class PolyRingElement extends PolyShapeElement {
     const axisRaw = numAttr(this, "axis", 2);
     const axis = (axisRaw === 0 || axisRaw === 1 || axisRaw === 2 ? axisRaw : 2) as 0 | 1 | 2;
     const halfThicknessAttr = this.getAttribute("half-thickness");
+    const parsedHalf = halfThicknessAttr ? parseFloat(halfThicknessAttr) : undefined;
     return ringPolygons({
       axis,
       radius: numAttr(this, "radius", 50),
       segments: numAttr(this, "segments", 32),
-      halfThickness: halfThicknessAttr ? parseFloat(halfThicknessAttr) : undefined,
+      halfThickness: parsedHalf !== undefined && Number.isFinite(parsedHalf) ? parsedHalf : undefined,
       color: strAttr(this, "color"),
     });
   }
@@ -305,9 +314,10 @@ export class PolyCylinderElement extends PolyShapeElement {
 
   buildPolygons(): Polygon[] {
     const radiusTopAttr = this.getAttribute("radius-top");
+    const parsedRadiusTop = radiusTopAttr ? parseFloat(radiusTopAttr) : undefined;
     return cylinderPolygons({
       radius: numAttr(this, "radius", 50),
-      radiusTop: radiusTopAttr ? parseFloat(radiusTopAttr) : undefined,
+      radiusTop: parsedRadiusTop !== undefined && Number.isFinite(parsedRadiusTop) ? parsedRadiusTop : undefined,
       height: numAttr(this, "height", 100),
       radialSegments: numAttr(this, "radial-segments", 12),
       color: strAttr(this, "color"),

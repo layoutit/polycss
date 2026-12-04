@@ -2,10 +2,14 @@
  * Shared base custom element for `<poly-orbit-controls>` and
  * `<poly-map-controls>`.
  */
-import { PolySceneElement } from "./PolySceneElement";
 import type { PolySceneHandle } from "../api/createPolyScene";
-import type { PolyControlsBaseOptions, PolyControlsHandle } from "../api/controls/common";
+import {
+  BASE_DEFAULTS,
+  type PolyControlsBaseOptions,
+  type PolyControlsHandle,
+} from "../api/controls/common";
 import { parseNumber, parseBoolAttr, parseInvert, parseAxis } from "./parseAttr";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -60,33 +64,17 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
   }
 
   private _readOptions(): PolyControlsBaseOptions {
-    const opts: PolyControlsBaseOptions = {};
-    const drag = parseBoolAttr(this.getAttribute("drag"));
-    if (drag !== undefined) opts.drag = drag;
-    const wheel = parseBoolAttr(this.getAttribute("wheel"));
-    if (wheel !== undefined) opts.wheel = wheel;
-    if (this.hasAttribute("dolly")) opts.dolly = true;
-    const minDistance = parseNumber(this.getAttribute("min-distance"));
-    if (minDistance !== undefined) opts.minDistance = minDistance;
-    const maxDistance = parseNumber(this.getAttribute("max-distance"));
-    if (maxDistance !== undefined) opts.maxDistance = maxDistance;
-    const invert = parseInvert(this.getAttribute("invert"));
-    if (invert !== undefined) opts.invert = invert;
-    const zoomMin = parseNumber(this.getAttribute("zoom-min"));
-    const zoomMax = parseNumber(this.getAttribute("zoom-max"));
-    if (zoomMin !== undefined) opts.minZoom = zoomMin;
-    if (zoomMax !== undefined) opts.maxZoom = zoomMax;
-    opts.animate = this._readAnimate() ?? false;
-    return opts;
-  }
-
-  private _findScene(): PolySceneElement | null {
-    let node: Node | null = this.parentNode;
-    while (node) {
-      if (node instanceof PolySceneElement) return node;
-      node = node.parentNode;
-    }
-    return null;
+    return {
+      drag: parseBoolAttr(this.getAttribute("drag")) ?? BASE_DEFAULTS.drag,
+      wheel: parseBoolAttr(this.getAttribute("wheel")) ?? BASE_DEFAULTS.wheel,
+      dolly: parseBoolAttr(this.getAttribute("dolly")) ?? BASE_DEFAULTS.dolly,
+      minDistance: parseNumber(this.getAttribute("min-distance")) ?? BASE_DEFAULTS.minDistance,
+      maxDistance: parseNumber(this.getAttribute("max-distance")) ?? BASE_DEFAULTS.maxDistance,
+      invert: parseInvert(this.getAttribute("invert")) ?? BASE_DEFAULTS.invert,
+      minZoom: parseNumber(this.getAttribute("zoom-min")) ?? BASE_DEFAULTS.minZoom,
+      maxZoom: parseNumber(this.getAttribute("zoom-max")) ?? BASE_DEFAULTS.maxZoom,
+      animate: this._readAnimate() ?? BASE_DEFAULTS.animate,
+    };
   }
 
   private _clearPendingReady(): void {
@@ -97,18 +85,14 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
   private _attach(): void {
     if (this._controls) return;
     this._clearPendingReady();
-    const sceneEl = this._findScene();
-    const handle = sceneEl?.getScene();
+    const sceneEl = findSceneElement(this);
+    const handle = getSceneHandle(sceneEl);
     if (!handle) {
       if (sceneEl) {
-        const onReady = (): void => {
-          this._clearPendingReady();
-          if (!this.isConnected) return;
-          this._attach();
-        };
-        sceneEl.addEventListener("polycss:scene-ready", onReady);
-        this._pendingReadyCleanup = () =>
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = waitForSceneReady(sceneEl, () => {
+          this._pendingReadyCleanup = null;
+          if (this.isConnected) this._attach();
+        });
       }
       return;
     }

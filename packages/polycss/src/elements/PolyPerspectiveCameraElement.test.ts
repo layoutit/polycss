@@ -9,10 +9,14 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PolyPerspectiveCameraElement } from "./PolyPerspectiveCameraElement";
+import { PolySceneElement } from "./PolySceneElement";
 
 beforeAll(() => {
   if (!customElements.get("poly-perspective-camera")) {
     customElements.define("poly-perspective-camera", PolyPerspectiveCameraElement);
+  }
+  if (!customElements.get("poly-scene")) {
+    customElements.define("poly-scene", PolySceneElement);
   }
 });
 
@@ -44,14 +48,19 @@ describe("<poly-perspective-camera>", () => {
     expect(handleAfter).toBe(handleBefore);
   });
 
-  it("updates the wrapper's CSS perspective when `perspective` changes", () => {
+  it("updates the descendant scene's single .polycss-camera CSS perspective when `perspective` changes", () => {
     const el = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
     el.setAttribute("perspective", "32000");
+    const sceneEl = document.createElement("poly-scene");
+    el.appendChild(sceneEl);
     host.appendChild(el);
-    const wrapper = el.querySelector(".polycss-camera") as HTMLElement;
+    const wrappers = el.querySelectorAll(".polycss-camera");
+    expect(wrappers.length).toBe(1);
+    const wrapper = wrappers[0] as HTMLElement;
     expect(wrapper.style.perspective).toBe("32000px");
     el.setAttribute("perspective", "2000");
     expect(wrapper.style.perspective).toBe("2000px");
+    expect(el.getCamera()!.perspectiveStyle).toBe("2000px");
   });
 
   it("forwards rot-x updates to the live camera handle", () => {
@@ -71,5 +80,31 @@ describe("<poly-perspective-camera>", () => {
     el.setAttribute("perspective", "2000");
     el.setAttribute("rot-x", "90");
     expect(handle.state.rotX).toBe(90);
+    expect(handle.perspectiveStyle).toBe("2000px");
+  });
+
+  it("keeps live perspective across descendant <poly-scene> applyCamera calls", () => {
+    host.innerHTML = `
+      <poly-perspective-camera perspective="800">
+        <poly-scene></poly-scene>
+      </poly-perspective-camera>
+    `;
+    const camEl = host.querySelector("poly-perspective-camera") as PolyPerspectiveCameraElement;
+    const sceneEl = host.querySelector("poly-scene") as unknown as {
+      getScene: () => { camera: { type: string; perspectiveStyle: string }; applyCamera: () => void } | null;
+      querySelector: (s: string) => HTMLElement | null;
+    };
+    const scene = sceneEl.getScene()!;
+    expect(scene.camera.type).toBe("perspective");
+    expect(scene.camera.perspectiveStyle).toBe("800px");
+
+    camEl.setAttribute("perspective", "1600");
+    camEl.setAttribute("rot-x", "45");
+    scene.applyCamera();
+
+    expect(scene.camera.perspectiveStyle).toBe("1600px");
+    const sceneCameraDiv = sceneEl.querySelector(":scope > .polycss-camera");
+    expect(sceneCameraDiv?.style.perspective).toBe("1600px");
+    expect(sceneCameraDiv?.getAttribute("data-polycss-camera-perspective")).toBe("1600px");
   });
 });

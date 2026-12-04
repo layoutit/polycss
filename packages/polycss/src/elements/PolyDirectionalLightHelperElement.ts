@@ -13,8 +13,8 @@
 import { octahedronPolygons } from "@layoutit/polycss-core";
 import type { ParseResult, Vec3 } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
-import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -33,10 +33,6 @@ const DEFAULT_DISTANCE = 5;
 const DEFAULT_SIZE = 0.35;
 const DEFAULT_COLOR = "#ffd54a";
 
-function findScene(el: HTMLElement): PolySceneElement | null {
-  return (el.closest("poly-scene") as unknown as PolySceneElement | null) ?? null;
-}
-
 function parseNumber(value: string | null, fallback: number): number {
   if (value == null) return fallback;
   const n = parseFloat(value);
@@ -49,6 +45,7 @@ export class PolyDirectionalLightHelperElement extends ELEMENT_BASE {
   }
 
   private _handle: PolyMeshHandle | null = null;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   connectedCallback(): void {
     this._mount();
@@ -75,6 +72,11 @@ export class PolyDirectionalLightHelperElement extends ELEMENT_BASE {
     this._handle.setTransform({ position: this._meshPosition() });
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _meshPosition(): Vec3 | undefined {
     const direction = parseVec3(this.getAttribute("direction"));
     if (!direction) return undefined;
@@ -92,10 +94,18 @@ export class PolyDirectionalLightHelperElement extends ELEMENT_BASE {
   }
 
   private _mount(): void {
-    const sceneEl = findScene(this);
+    if (this._handle) return;
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
-    const scene = sceneEl.getScene();
-    if (!scene) return;
+    const scene = getSceneHandle(sceneEl);
+    if (!scene) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) this._mount();
+      });
+      return;
+    }
     const size = parseNumber(this.getAttribute("size"), DEFAULT_SIZE);
     const color = this.getAttribute("color") ?? DEFAULT_COLOR;
     const parsed: ParseResult = {
@@ -117,6 +127,7 @@ export class PolyDirectionalLightHelperElement extends ELEMENT_BASE {
   }
 
   private _tearDown(): void {
+    this._clearPendingSceneReady();
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
       this._handle = null;

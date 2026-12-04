@@ -101,6 +101,7 @@ const targets = [
     entry: resolve(packagesRoot, "polycss/src/elements/index.ts"),
     out: resolve(bundleDir, "polycss-elements.js"),
     gate: true,
+    lifecycle: true,
   },
   {
     label: "render stats helper",

@@ -38,6 +38,17 @@ import {
 } from "./PolyShapeElements";
 
 if (typeof customElements !== "undefined") {
+  // Register camera elements before <poly-scene> so pre-parsed HTML like
+  // `<poly-perspective-camera><poly-scene>` upgrades the ancestor camera first.
+  if (!customElements.get("poly-perspective-camera")) {
+    customElements.define("poly-perspective-camera", PolyPerspectiveCameraElement);
+  }
+  if (!customElements.get("poly-orthographic-camera")) {
+    customElements.define("poly-orthographic-camera", PolyOrthographicCameraElement);
+  }
+  if (!customElements.get("poly-camera")) {
+    customElements.define("poly-camera", PolyCameraElement);
+  }
   if (!customElements.get("poly-scene")) {
     customElements.define("poly-scene", PolySceneElement);
   }
@@ -67,15 +78,6 @@ if (typeof customElements !== "undefined") {
   }
   if (!customElements.get("poly-first-person-controls")) {
     customElements.define("poly-first-person-controls", PolyFirstPersonControlsElement);
-  }
-  if (!customElements.get("poly-perspective-camera")) {
-    customElements.define("poly-perspective-camera", PolyPerspectiveCameraElement);
-  }
-  if (!customElements.get("poly-orthographic-camera")) {
-    customElements.define("poly-orthographic-camera", PolyOrthographicCameraElement);
-  }
-  if (!customElements.get("poly-camera")) {
-    customElements.define("poly-camera", PolyCameraElement);
   }
   if (!customElements.get("poly-transform-controls")) {
     customElements.define("poly-transform-controls", PolyTransformControlsElement);

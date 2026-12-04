@@ -214,5 +214,52 @@ describe("PolySceneElement", () => {
         el.attributeChangedCallback("rot-x", "0", "10"),
       ).not.toThrow();
     });
+
+    it("updates implicit camera perspective live and survives subsequent applyCamera calls", () => {
+      const el = document.createElement("poly-scene") as PolySceneElement;
+      el.setAttribute("perspective", "800px");
+      host.appendChild(el);
+
+      const cameraEl = el.querySelector(".polycss-camera") as HTMLElement;
+      expect(cameraEl.style.perspective).toBe("800px");
+
+      el.setAttribute("perspective", "1600px");
+      expect(cameraEl.style.perspective).toBe("1600px");
+      expect(cameraEl.getAttribute("data-polycss-camera-perspective")).toBe("1600px");
+      expect(el.getScene()!.camera.perspectiveStyle).toBe("1600px");
+
+      // Subsequent camera moves must NOT snap perspective back to 800px.
+      el.setAttribute("rot-x", "45");
+      expect(cameraEl.style.perspective).toBe("1600px");
+      expect(cameraEl.getAttribute("data-polycss-camera-perspective")).toBe("1600px");
+
+      // Toggling to orthographic must also survive applyCamera().
+      el.setAttribute("perspective", "false");
+      el.getScene()!.applyCamera();
+      expect(el.getScene()!.camera.type).toBe("orthographic");
+      expect(cameraEl.style.perspective).toBe("1000000px");
+      expect(cameraEl.getAttribute("data-polycss-camera-perspective")).toBe("none");
+    });
+
+    it("clears directionalLight when directional-direction attribute is removed", () => {
+      const el = document.createElement("poly-scene") as PolySceneElement;
+      el.setAttribute("directional-direction", "1,1,1");
+      host.appendChild(el);
+
+      expect(el.getScene()!.getOptions().directionalLight).toBeDefined();
+      el.removeAttribute("directional-direction");
+      expect(el.getScene()!.getOptions().directionalLight).toBeUndefined();
+    });
+
+    it("preserves unrelated imperative setOptions when toggling another attribute", () => {
+      const el = document.createElement("poly-scene") as PolySceneElement;
+      host.appendChild(el);
+      el.getScene()!.setOptions({ textureQuality: 0.5 });
+      expect(el.getScene()!.getOptions().textureQuality).toBe(0.5);
+
+      el.setAttribute("auto-center", "");
+      expect(el.getScene()!.getOptions().autoCenter).toBe(true);
+      expect(el.getScene()!.getOptions().textureQuality).toBe(0.5);
+    });
   });
 });

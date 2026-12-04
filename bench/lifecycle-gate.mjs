@@ -99,6 +99,11 @@ export const BROWSER_LIFECYCLE_CASES = [
     kind: "browser",
     title: "React StrictMode + Vue sibling PolyOrbitControls wheel interaction",
   },
+  {
+    id: "custom-elements-preparsed-upgrade",
+    kind: "browser",
+    title: "Custom elements pre-parsed HTML upgrade, async target, and reconnect in Chromium",
+  },
 ];
 
 export const ALL_LIFECYCLE_CASES = [...SSR_LIFECYCLE_CASES, ...BROWSER_LIFECYCLE_CASES];

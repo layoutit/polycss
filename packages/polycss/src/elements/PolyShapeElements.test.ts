@@ -217,4 +217,23 @@ describe("leaf DOM production", () => {
     boxEl.setAttribute("exclude-from-auto-center", "");
     expect(meshHandle.transform.excludeFromAutoCenter).toBe(true);
   });
+
+  it("mounts when connected before parent poly-scene upgrades (getScene undefined -> polycss:scene-ready)", () => {
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    const box = document.createElement("poly-box");
+    box.setAttribute("size", "100");
+    Object.defineProperty(scene, "getScene", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    scene.appendChild(box);
+    host.appendChild(scene);
+    expect(scene.querySelectorAll("i,b,s,u").length).toBe(0);
+
+    delete (scene as unknown as Record<string, unknown>).getScene;
+    scene.dispatchEvent(new CustomEvent("polycss:scene-ready", { detail: { scene: scene.getScene() } }));
+    expect(scene.querySelectorAll("i,b,s,u").length).toBeGreaterThan(0);
+  });
 });

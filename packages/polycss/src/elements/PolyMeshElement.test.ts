@@ -346,5 +346,128 @@ describe("PolyMeshElement", () => {
         expect(scene.querySelectorAll("i,b,s,u").length).toBeGreaterThan(0);
       });
     });
+
+    it("reloads when auto-center is toggled live and updates exclude-from-auto-center", async () => {
+      let fetchCount = 0;
+      globalThis.fetch = vi.fn(async () => {
+        fetchCount++;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => TRIANGLE_OBJ,
+          arrayBuffer: async () => new TextEncoder().encode(TRIANGLE_OBJ).buffer,
+        };
+      }) as unknown as typeof globalThis.fetch;
+
+      const scene = document.createElement("poly-scene") as PolySceneElement;
+      const mesh = document.createElement("poly-mesh") as PolyMeshElement;
+      mesh.setAttribute("src", "tri.obj");
+      scene.appendChild(mesh);
+      host.appendChild(scene);
+
+      await vi.waitFor(() => {
+        expect(mesh.getMeshHandle()).not.toBeNull();
+      });
+      expect(fetchCount).toBe(1);
+      expect(mesh.getMeshHandle()!.transform.excludeFromAutoCenter).toBe(false);
+
+      mesh.setAttribute("exclude-from-auto-center", "");
+      expect(mesh.getMeshHandle()!.transform.excludeFromAutoCenter).toBe(true);
+
+      mesh.setAttribute("auto-center", "");
+      await vi.waitFor(() => {
+        expect(fetchCount).toBe(2);
+      });
+    });
+
+    it("mounts when connected before parent poly-scene upgrades (getScene undefined -> polycss:scene-ready)", async () => {
+      globalThis.fetch = mockFetch(TRIANGLE_OBJ);
+      const scene = document.createElement("poly-scene") as PolySceneElement;
+      const mesh = document.createElement("poly-mesh") as PolyMeshElement;
+      mesh.setAttribute("src", "tri.obj");
+      // Simulate real child-first upgrade where un-upgraded <poly-scene> has no getScene method yet.
+      Object.defineProperty(scene, "getScene", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      scene.appendChild(mesh);
+      host.appendChild(scene);
+      expect(mesh.getMeshHandle()).toBeNull();
+
+      // Upgrade restores prototype getScene and fires polycss:scene-ready.
+      delete (scene as unknown as Record<string, unknown>).getScene;
+      scene.dispatchEvent(new CustomEvent("polycss:scene-ready", { detail: { scene: scene.getScene() } }));
+      await vi.waitFor(() => {
+        expect(mesh.getMeshHandle()).not.toBeNull();
+      });
+    });
+
+    it("does not leak listeners or fetch twice when src is set before connecting", async () => {
+      let fetchCount = 0;
+      globalThis.fetch = vi.fn(async () => {
+        fetchCount++;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => TRIANGLE_OBJ,
+          arrayBuffer: async () => new TextEncoder().encode(TRIANGLE_OBJ).buffer,
+        };
+      }) as unknown as typeof globalThis.fetch;
+
+      const scene = document.createElement("poly-scene") as PolySceneElement;
+      const removedMesh = document.createElement("poly-mesh") as PolyMeshElement;
+      scene.appendChild(removedMesh);
+      removedMesh.setAttribute("src", "never.obj");
+      scene.removeChild(removedMesh);
+
+      const liveMesh = document.createElement("poly-mesh") as PolyMeshElement;
+      scene.appendChild(liveMesh);
+      liveMesh.setAttribute("src", "tri.obj");
+      host.appendChild(scene);
+
+      await vi.waitFor(() => {
+        expect(liveMesh.getMeshHandle()).not.toBeNull();
+      });
+      expect(fetchCount).toBe(1);
+    });
+
+    it("suppresses polycss:error for a superseded failed fetch", async () => {
+      let rejectFirst!: (err: Error) => void;
+      let call = 0;
+      globalThis.fetch = vi.fn(() => {
+        call += 1;
+        if (call === 1) {
+          return new Promise((_, reject) => {
+            rejectFirst = reject;
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: async () => TRIANGLE_OBJ,
+          arrayBuffer: async () => new TextEncoder().encode(TRIANGLE_OBJ).buffer,
+        });
+      }) as unknown as typeof globalThis.fetch;
+
+      const scene = document.createElement("poly-scene") as PolySceneElement;
+      const mesh = document.createElement("poly-mesh") as PolyMeshElement;
+      let errorCount = 0;
+      mesh.addEventListener("polycss:error", () => {
+        errorCount += 1;
+      });
+      mesh.setAttribute("src", "first.obj");
+      scene.appendChild(mesh);
+      host.appendChild(scene);
+
+      mesh.setAttribute("src", "second.obj");
+      await vi.waitFor(() => {
+        expect(mesh.getMeshHandle()).not.toBeNull();
+      });
+      rejectFirst(new Error("stale failure"));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(errorCount).toBe(0);
+    });
   });
 });

@@ -7,18 +7,35 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PolySceneElement } from "./PolySceneElement";
+import { PolyOrbitControlsElement } from "./PolyOrbitControlsElement";
 import { PolyMapControlsElement } from "./PolyMapControlsElement";
+import { PolyFirstPersonControlsElement } from "./PolyFirstPersonControlsElement";
+import { PolyIframeElement } from "./PolyIframeElement";
 import { PolyPerspectiveCameraElement } from "./PolyPerspectiveCameraElement";
 import { PolyOrthographicCameraElement } from "./PolyOrthographicCameraElement";
 import { PolyTransformControlsElement } from "./PolyTransformControlsElement";
 import { PolySelectElement } from "./PolySelectElement";
+import { PolyMeshElement } from "./PolyMeshElement";
+import { PolyPolygonElement } from "./PolyPolygonElement";
+import { PolyBoxElement } from "./PolyShapeElements";
+import { PolyAxesHelperElement } from "./PolyAxesHelperElement";
+import { PolyDirectionalLightHelperElement } from "./PolyDirectionalLightHelperElement";
 
 beforeAll(() => {
   if (!customElements.get("poly-scene")) {
     customElements.define("poly-scene", PolySceneElement);
   }
+  if (!customElements.get("poly-orbit-controls")) {
+    customElements.define("poly-orbit-controls", PolyOrbitControlsElement);
+  }
   if (!customElements.get("poly-map-controls")) {
     customElements.define("poly-map-controls", PolyMapControlsElement);
+  }
+  if (!customElements.get("poly-first-person-controls")) {
+    customElements.define("poly-first-person-controls", PolyFirstPersonControlsElement);
+  }
+  if (!customElements.get("poly-iframe")) {
+    customElements.define("poly-iframe", PolyIframeElement);
   }
   if (!customElements.get("poly-perspective-camera")) {
     customElements.define("poly-perspective-camera", PolyPerspectiveCameraElement);
@@ -31,6 +48,21 @@ beforeAll(() => {
   }
   if (!customElements.get("poly-select")) {
     customElements.define("poly-select", PolySelectElement);
+  }
+  if (!customElements.get("poly-mesh")) {
+    customElements.define("poly-mesh", PolyMeshElement);
+  }
+  if (!customElements.get("poly-polygon")) {
+    customElements.define("poly-polygon", PolyPolygonElement);
+  }
+  if (!customElements.get("poly-box")) {
+    customElements.define("poly-box", PolyBoxElement);
+  }
+  if (!customElements.get("poly-axes-helper")) {
+    customElements.define("poly-axes-helper", PolyAxesHelperElement);
+  }
+  if (!customElements.get("poly-directional-light-helper")) {
+    customElements.define("poly-directional-light-helper", PolyDirectionalLightHelperElement);
   }
 });
 
@@ -173,26 +205,37 @@ describe("PolyPerspectiveCameraElement", () => {
     expect(el.getCamera()!.type).toBe("perspective");
   });
 
-  it("creates a .polycss-camera wrapper on connect", () => {
+  it("provides a single .polycss-camera wrapper via its descendant <poly-scene> without duplicating wrappers", () => {
     const el = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
+    const sceneEl = document.createElement("poly-scene");
+    el.appendChild(sceneEl);
     host.appendChild(el);
-    const wrapper = el.querySelector(".polycss-camera");
-    expect(wrapper).not.toBeNull();
+    const wrappers = el.querySelectorAll(".polycss-camera");
+    expect(wrappers.length).toBe(1);
+    expect(sceneEl.contains(wrappers[0])).toBe(true);
   });
 
-  it("applies default perspective of 32000px to wrapper", () => {
+  it("applies default perspective of 32000px", () => {
     const el = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
+    const sceneEl = document.createElement("poly-scene");
+    el.appendChild(sceneEl);
     host.appendChild(el);
-    const wrapper = el.querySelector(".polycss-camera") as HTMLElement;
+    expect(el.getCamera()!.perspectiveStyle).toBe("32000px");
+    const wrapper = sceneEl.querySelector(".polycss-camera") as HTMLElement;
     expect(wrapper.style.perspective).toBe("32000px");
   });
 
-  it("applies custom perspective attribute", () => {
+  it("applies custom perspective attribute and rejects non-positive values", () => {
     const el = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
     el.setAttribute("perspective", "600");
+    const sceneEl = document.createElement("poly-scene");
+    el.appendChild(sceneEl);
     host.appendChild(el);
-    const wrapper = el.querySelector(".polycss-camera") as HTMLElement;
+    const wrapper = sceneEl.querySelector(".polycss-camera") as HTMLElement;
     expect(wrapper.style.perspective).toBe("600px");
+    el.setAttribute("perspective", "-500");
+    expect(el.getCamera()!.perspectiveStyle).toBe("32000px");
+    expect(wrapper.style.perspective).toBe("32000px");
   });
 
   it("handles zoom attribute", () => {
@@ -232,12 +275,14 @@ describe("PolyOrthographicCameraElement", () => {
     expect(el.getCamera()!.type).toBe("orthographic");
   });
 
-  it("sets perspective: none on the camera wrapper", () => {
+  it("applies orthographic perspective (1000000px) to descendant <poly-scene> with one wrapper", () => {
     const el = document.createElement("poly-orthographic-camera") as PolyOrthographicCameraElement;
+    const sceneEl = document.createElement("poly-scene");
+    el.appendChild(sceneEl);
     host.appendChild(el);
-    const wrapper = el.querySelector(".polycss-camera") as HTMLElement;
-    expect(wrapper).not.toBeNull();
-    expect(wrapper.style.perspective).toBe("none");
+    const wrappers = el.querySelectorAll(".polycss-camera");
+    expect(wrappers.length).toBe(1);
+    expect((wrappers[0] as HTMLElement).style.perspective).toBe("1000000px");
   });
 
   it("handles zoom attribute", () => {
@@ -373,5 +418,276 @@ describe("PolySelectElement", () => {
     host.appendChild(sceneEl);
     // Should attach without errors
     expect(sceneEl.contains(el)).toBe(true);
+  });
+
+  it("attaches controls, select, transform-controls, and iframe when parent <poly-scene> upgrades later", () => {
+    const sceneEl = document.createElement("poly-scene") as PolySceneElement;
+    const origProto = Object.getPrototypeOf(sceneEl);
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      delete (sceneEl as unknown as Record<string, unknown>)._scene;
+      Object.setPrototypeOf(sceneEl, origProto);
+    };
+    try {
+      // Simulate a true un-upgraded <poly-scene>: not instanceof PolySceneElement,
+      // no getScene/sceneRoot yet, and short-circuit cached connectedCallback until upgrade.
+      Object.defineProperty(sceneEl, "_scene", {
+        value: { destroy: () => {} },
+        configurable: true,
+        writable: true,
+      });
+      Object.setPrototypeOf(sceneEl, HTMLElement.prototype);
+      expect(sceneEl instanceof PolySceneElement).toBe(false);
+
+      const orbit = document.createElement("poly-orbit-controls") as PolyOrbitControlsElement;
+      const fp = document.createElement("poly-first-person-controls") as PolyFirstPersonControlsElement;
+      const sel = document.createElement("poly-select") as PolySelectElement;
+      const tc = document.createElement("poly-transform-controls") as PolyTransformControlsElement;
+      const iframe = document.createElement("poly-iframe") as PolyIframeElement;
+      iframe.setAttribute("src", "about:blank");
+
+      sceneEl.append(orbit, fp, sel, tc, iframe);
+      expect(() => host.appendChild(sceneEl)).not.toThrow();
+      expect(orbit.getControls()).toBeNull();
+      expect(iframe.getIframeElement()).toBeNull();
+
+      // Upgrade <poly-scene> and run connectedCallback (which dispatches polycss:scene-ready).
+      restore();
+      sceneEl.connectedCallback();
+
+      expect(orbit.getControls()).not.toBeNull();
+      expect(iframe.getIframeElement()).not.toBeNull();
+      expect((fp as unknown as { _controls: unknown })._controls).not.toBeNull();
+      expect((sel as unknown as { _selection: unknown })._selection).not.toBeNull();
+      expect((tc as unknown as { _tc: unknown })._tc).not.toBeNull();
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("Custom element lifecycle & attribute hardening", () => {
+  let host: HTMLElement;
+  const origFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+    if (host.parentNode) host.parentNode.removeChild(host);
+  });
+
+  it("updates all owned <poly-scene> descendants without crossing nested camera boundaries", () => {
+    const outer = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
+    outer.setAttribute("perspective", "1000");
+    outer.setAttribute("rot-y", "45");
+    const s1 = document.createElement("poly-scene") as PolySceneElement;
+    const s2 = document.createElement("poly-scene") as PolySceneElement;
+    const inner = document.createElement("poly-orthographic-camera") as PolyOrthographicCameraElement;
+    inner.setAttribute("rot-y", "10");
+    const sInner = document.createElement("poly-scene") as PolySceneElement;
+    inner.appendChild(sInner);
+    outer.append(s1, s2, inner);
+    host.appendChild(outer);
+
+    outer.setAttribute("perspective", "500");
+    outer.setAttribute("rot-y", "120");
+
+    expect(s1.getScene()!.cameraEl.dataset.polycssCameraPerspective).toBe("500px");
+    expect(s2.getScene()!.cameraEl.dataset.polycssCameraPerspective).toBe("500px");
+    expect(s1.getScene()!.cameraEl.dataset.polycssCameraRotY).toBe("120");
+    expect(s2.getScene()!.cameraEl.dataset.polycssCameraRotY).toBe("120");
+    // Inner camera owns sInner; outer updates must not clobber it.
+    expect(sInner.getScene()!.cameraEl.dataset.polycssCameraRotY).toBe("10");
+
+    inner.setAttribute("rot-y", "135");
+    expect(sInner.getScene()!.cameraEl.dataset.polycssCameraRotY).toBe("135");
+    expect(s1.getScene()!.cameraEl.dataset.polycssCameraRotY).toBe("120");
+  });
+
+  it("preserves live orbit-mutated camera state when changing an unrelated attribute", () => {
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    scene.setAttribute("rot-x", "65");
+    scene.setAttribute("zoom", "1");
+    host.appendChild(scene);
+    scene.getScene()!.camera.update({ rotX: 20 });
+    scene.setAttribute("zoom", "2");
+    expect(scene.getScene()!.camera.state.rotX).toBe(20);
+    expect(scene.getScene()!.camera.state.zoom).toBe(2);
+
+    const cam = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
+    cam.setAttribute("rot-x", "65");
+    cam.setAttribute("zoom", "1");
+    const nested = document.createElement("poly-scene") as PolySceneElement;
+    cam.appendChild(nested);
+    host.appendChild(cam);
+    cam.getCamera()!.update({ rotX: 22 });
+    cam.setAttribute("zoom", "3");
+    expect(cam.getCamera()!.state.rotX).toBe(22);
+    expect(cam.getCamera()!.state.zoom).toBe(3);
+  });
+
+  it("resets removed camera attributes to defaults and rejects negative perspective on <poly-scene>", () => {
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    scene.setAttribute("rot-x", "30");
+    scene.setAttribute("zoom", "3");
+    scene.setAttribute("perspective", "800");
+    host.appendChild(scene);
+
+    scene.removeAttribute("rot-x");
+    scene.removeAttribute("zoom");
+    expect(scene.getScene()!.camera.state.rotX).toBe(65);
+    expect(scene.getScene()!.camera.state.zoom).toBe(0.65);
+
+    scene.setAttribute("perspective", "-500");
+    expect(scene.getScene()!.camera.perspectiveStyle).toBe("none");
+    expect(scene.getScene()!.camera.type).toBe("orthographic");
+  });
+
+  it("notifies <poly-orthographic-camera> subscribers once per attribute change", () => {
+    const cam = document.createElement("poly-orthographic-camera") as PolyOrthographicCameraElement;
+    cam.setAttribute("zoom", "1");
+    cam.setAttribute("rot-x", "60");
+    cam.setAttribute("rot-y", "40");
+    host.appendChild(cam);
+    const spy = vi.fn();
+    cam.getCamera()!.subscribe(spy);
+    cam.setAttribute("zoom", "2");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("attaches <poly-transform-controls> to async <poly-mesh>, CSS class targets, and live size/enabled", async () => {
+    const MINIMAL_OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    let resolveFetch!: () => void;
+    globalThis.fetch = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = () =>
+            resolve({
+              ok: true,
+              status: 200,
+              text: async () => MINIMAL_OBJ,
+            } as Response);
+        }),
+    ) as unknown as typeof fetch;
+
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    const mesh = document.createElement("poly-mesh") as PolyMeshElement;
+    mesh.id = "hero";
+    mesh.className = "hero-mesh";
+    mesh.setAttribute("src", "http://localhost/hero.obj");
+    const tc = document.createElement("poly-transform-controls") as PolyTransformControlsElement;
+    tc.setAttribute("target", ".hero-mesh");
+    scene.append(mesh, tc);
+    host.appendChild(scene);
+
+    expect(scene.getScene()!.meshes().length).toBe(0);
+    resolveFetch();
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Mesh (1) + translate gizmo (9) = 10
+    expect(scene.getScene()!.meshes().length).toBe(10);
+
+    // Live size attribute rebuilds gizmos in place with scaled geometry
+    const beforeGizmo = scene.getScene()!.meshes().find((m) => m.id === "__poly-gizmo-x")!;
+    const beforeSpan = Math.max(
+      ...beforeGizmo.polygons.flatMap((p) => p.vertices.map((v) => Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]))),
+    );
+    tc.setAttribute("size", "2");
+    const afterGizmo = scene.getScene()!.meshes().find((m) => m.id === "__poly-gizmo-x")!;
+    const afterSpan = Math.max(
+      ...afterGizmo.polygons.flatMap((p) => p.vertices.map((v) => Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]))),
+    );
+    expect(afterSpan).toBeGreaterThan(beforeSpan);
+
+    // Live enabled="false" disables gizmo pointer interaction without throwing
+    tc.setAttribute("enabled", "false");
+    const onChange = vi.fn();
+    tc.addEventListener("polycss:object-change", onChange);
+    const arrowEl = scene.querySelector(".polycss-transform-arrow--x") as HTMLElement;
+    const leaf = arrowEl.querySelector("i,b,s,u") as HTMLElement;
+    leaf.getBoundingClientRect = () =>
+      ({ left: -2, top: -1, right: 2, bottom: 1, width: 4, height: 2, x: -2, y: -1, toJSON() { return this; } }) as DOMRect;
+    scene.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 0, clientY: 0, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 25, clientY: 0, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 25, clientY: 0, pointerId: 1 }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Removing mode reverts rotate -> translate
+    tc.setAttribute("mode", "rotate");
+    expect(scene.querySelectorAll(".polycss-transform-ring").length).toBe(3);
+    tc.removeAttribute("mode");
+    expect(scene.querySelectorAll(".polycss-transform-arrow").length).toBe(6);
+  });
+
+  it("reverts <poly-orbit-controls> dolly to zoom when dolly attribute is removed or set false", () => {
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    host.appendChild(scene);
+    const orbit = document.createElement("poly-orbit-controls") as PolyOrbitControlsElement;
+    orbit.setAttribute("dolly", "");
+    scene.appendChild(orbit);
+    orbit.removeAttribute("dolly");
+
+    const beforeDist = scene.getScene()!.camera.state.distance;
+    const beforeZoom = scene.getScene()!.camera.state.zoom;
+    scene.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }));
+    expect(scene.getScene()!.camera.state.distance).toBe(beforeDist);
+    expect(scene.getScene()!.camera.state.zoom).not.toBe(beforeZoom);
+
+    orbit.setAttribute("dolly", "false");
+    const dist2 = scene.getScene()!.camera.state.distance;
+    const zoom2 = scene.getScene()!.camera.state.zoom;
+    scene.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }));
+    expect(scene.getScene()!.camera.state.distance).toBe(dist2);
+    expect(scene.getScene()!.camera.state.zoom).not.toBe(zoom2);
+  });
+
+  it("removes src attribute cleanly on <poly-iframe> instead of setting empty string", () => {
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    host.appendChild(scene);
+    const el = document.createElement("poly-iframe") as PolyIframeElement;
+    el.setAttribute("src", "about:blank");
+    scene.appendChild(el);
+    expect(el.getIframeElement()!.getAttribute("src")).toBe("about:blank");
+    el.removeAttribute("src");
+    expect(el.getIframeElement()!.hasAttribute("src")).toBe(false);
+  });
+
+  it("keeps connectedCallback idempotent on mesh-adding elements and gates pre-connect attribute changes", async () => {
+    const MINIMAL_OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => MINIMAL_OBJ,
+    })) as unknown as typeof fetch;
+    globalThis.fetch = fetchSpy;
+
+    const scene = document.createElement("poly-scene") as PolySceneElement;
+    host.appendChild(scene);
+
+    const box = document.createElement("poly-box") as PolyBoxElement;
+    const poly = document.createElement("poly-polygon") as PolyPolygonElement;
+    poly.setAttribute("vertices", "[[0,0,0],[1,0,0],[0,1,0]]");
+    const axes = document.createElement("poly-axes-helper") as PolyAxesHelperElement;
+    const light = document.createElement("poly-directional-light-helper") as PolyDirectionalLightHelperElement;
+    const mesh = document.createElement("poly-mesh") as PolyMeshElement;
+    mesh.setAttribute("src", "http://localhost/idempotent.obj");
+
+    scene.append(box, poly, axes, light, mesh);
+    // Simulate a duplicate connectedCallback invocation (e.g. upgrade edge cases).
+    box.connectedCallback();
+    poly.connectedCallback();
+    axes.connectedCallback();
+    light.connectedCallback();
+    mesh.connectedCallback();
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(scene.getScene()!.meshes().length).toBe(5);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

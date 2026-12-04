@@ -886,6 +886,100 @@ const CASES: Record<string, CaseRunner> = {
       appV.unmount();
     }
   },
+
+  "custom-elements-preparsed-upgrade": async () => {
+    const host = makeHost();
+    let fetches = 0;
+    let sceneReadyEvents = 0;
+    const origFetch = window.fetch.bind(window);
+    window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("chicken.obj")) fetches += 1;
+      return origFetch(input, init);
+    }) as typeof window.fetch;
+
+    try {
+      // Mount pre-parsed HTML BEFORE customElements.define() runs so Chromium
+      // fires WHATWG upgrade attributeChangedCallback before connectedCallback.
+      host.innerHTML = `
+        <poly-perspective-camera id="ce-cam" perspective="900" rot-x="55">
+          <poly-scene id="ce-scene">
+            <poly-box id="ce-box"></poly-box>
+            <poly-polygon id="ce-poly" vertices="[[0,0,0],[1,0,0],[0,1,0]]" color="#e04040"></poly-polygon>
+            <poly-mesh id="ce-mesh" class="ce-target" src="/gallery/obj/chicken.obj"></poly-mesh>
+            <poly-transform-controls id="ce-tc" target=".ce-target"></poly-transform-controls>
+          </poly-scene>
+        </poly-perspective-camera>
+      `;
+      const camEl = host.querySelector("#ce-cam") as HTMLElement & {
+        getCamera?: () => { state: { rotX?: number }; perspectiveStyle: string; update: (p: { rotX?: number }) => void } | null;
+      };
+      const sceneEl = host.querySelector("#ce-scene") as HTMLElement & {
+        getScene?: () => {
+          camera: unknown;
+          cameraEl: HTMLElement;
+          meshes: () => unknown[];
+          applyCamera: () => void;
+        } | null;
+      };
+      const polyEl = host.querySelector("#ce-poly") as HTMLElement;
+      sceneEl.addEventListener("polycss:scene-ready", () => {
+        sceneReadyEvents += 1;
+      });
+
+      const elementsBundle = "./polycss-elements.js";
+      await import(/* @vite-ignore */ elementsBundle);
+
+      // Wait for async <poly-mesh> + <poly-transform-controls> gizmos (3 meshes + 9 gizmos = 12).
+      await waitUntil(
+        () => (sceneEl.getScene()?.meshes().length ?? 0) === 12,
+        8000,
+        "pre-parsed <poly-mesh> + <poly-transform-controls> mount",
+      );
+      await nextFrames(2);
+
+      const scene = sceneEl.getScene()!;
+      const cam = camEl.getCamera()!;
+      const camWrappers = camEl.querySelectorAll(".polycss-camera").length;
+      assert(fetches === 1, `Expected 1 fetch on pre-parsed upgrade, got ${fetches}`);
+      assert(sceneReadyEvents === 1, `Expected 1 scene-ready event, got ${sceneReadyEvents}`);
+      assert(camWrappers === 1, `Expected 1 .polycss-camera wrapper, got ${camWrappers}`);
+      assert(scene.camera === cam, "Scene did not adopt ancestor camera handle");
+
+      // Removing <poly-polygon> must remove its mesh cleanly (zero zombie leak from pre-connect attr upgrade).
+      polyEl.remove();
+      assert(
+        scene.meshes().length === 11,
+        `Expected 11 meshes after removing <poly-polygon>, got ${scene.meshes().length}`,
+      );
+
+      // Live perspective change survives applyCamera(), and unrelated attr preserves orbit state.
+      cam.update({ rotX: 25 });
+      camEl.setAttribute("perspective", "1600");
+      camEl.setAttribute("zoom", "1.5");
+      scene.applyCamera();
+      assert(cam.perspectiveStyle === "1600px", `Expected live perspectiveStyle 1600px, got ${cam.perspectiveStyle}`);
+      assert(scene.cameraEl.style.perspective === "1600px", `Expected cameraEl perspective 1600px, got ${scene.cameraEl.style.perspective}`);
+      assert(cam.state.rotX === 25, `Expected live rotX 25 preserved, got ${cam.state.rotX}`);
+
+      // Disconnect + reconnect camera tree must cleanly remount with 1 wrapper and exact mesh count.
+      camEl.remove();
+      assert(sceneEl.getScene() === null, "Expected scene destroyed on camera disconnect");
+      host.appendChild(camEl);
+      await waitUntil(
+        () => (sceneEl.getScene()?.meshes().length ?? 0) === 11,
+        8000,
+        "reconnected <poly-perspective-camera> remount",
+      );
+      const afterReconnectWrappers = camEl.querySelectorAll(".polycss-camera").length;
+      assert(afterReconnectWrappers === 1, `Expected 1 wrapper after reconnect, got ${afterReconnectWrappers}`);
+      assert(fetches === 2, `Expected exactly 2 total fetches (1 initial + 1 reconnect), got ${fetches}`);
+
+      return `fetches=${fetches}, wrappers=${afterReconnectWrappers}, meshes=12->11, persp=${cam.perspectiveStyle}`;
+    } finally {
+      window.fetch = origFetch;
+      host.innerHTML = "";
+    }
+  },
 };
 
 declare global {
