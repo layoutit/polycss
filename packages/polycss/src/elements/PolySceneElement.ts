@@ -31,11 +31,10 @@ import {
   type PolySceneOptions,
   type PolySceneHandle,
 } from "../api/createPolyScene";
-import {
-  createPolyOrthographicCamera,
-  createPolyPerspectiveCamera,
-  type PolyOrthographicCameraHandle,
-  type PolyPerspectiveCameraHandle,
+import { createLiveRuntimeCamera } from "../api/cameraSnapshotAttrs";
+import type {
+  PolyOrthographicCameraHandle,
+  PolyPerspectiveCameraHandle,
 } from "../api/createPolyCamera";
 import { parseNumber, parseVec3 } from "./parseAttr";
 
@@ -138,51 +137,47 @@ export class PolySceneElement extends ELEMENT_BASE {
     return null;
   }
 
-  private _buildImplicitCamera(): PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle {
+  private _readPerspectiveState(): { projection: "perspective" | "orthographic"; perspectiveStyle: string } {
     const perspective = parsePerspective(this.getAttribute("perspective"));
+    if (typeof perspective === "number") {
+      return { projection: "perspective", perspectiveStyle: `${perspective}px` };
+    }
+    return { projection: "orthographic", perspectiveStyle: "none" };
+  }
+
+  private _buildImplicitCamera(): PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle {
+    const initial = this._readPerspectiveState();
     const rotX = parseNumber(this.getAttribute("rot-x"));
     const rotY = parseNumber(this.getAttribute("rot-y"));
     const zoom = parseNumber(this.getAttribute("zoom"));
     const distance = parseNumber(this.getAttribute("distance"));
     const target = parseVec3(this.getAttribute("target"));
-    const opts = {
+    return createLiveRuntimeCamera({
+      initialProjection: initial.projection,
+      initialPerspectiveStyle: initial.perspectiveStyle,
       ...(rotX !== undefined ? { rotX } : {}),
       ...(rotY !== undefined ? { rotY } : {}),
       ...(zoom !== undefined ? { zoom } : {}),
       ...(distance !== undefined ? { distance } : {}),
       ...(target !== undefined ? { target } : {}),
-    };
-    if (perspective === false) {
-      // `perspective="false"` → orthographic
-      return createPolyOrthographicCamera(opts);
-    }
-    if (perspective !== undefined) {
-      // Explicit numeric perspective → perspective camera
-      return createPolyPerspectiveCamera({ ...opts, perspective });
-    }
-    // No perspective attribute → default orthographic
-    return createPolyOrthographicCamera(opts);
+      getProjection: () => this._readPerspectiveState().projection,
+      getPerspectiveStyle: () => this._readPerspectiveState().perspectiveStyle,
+    });
   }
 
   private _readNonCameraOptions(): Omit<PolySceneOptions, "camera"> {
-    const directionalLight = this._readDirectionalLight();
-    const ambientLight = this._readAmbientLight();
-    const opts: Omit<PolySceneOptions, "camera"> = {};
-    opts.textureLighting = parseTextureLighting(this.getAttribute("texture-lighting")) ?? "baked";
-    const textureQuality = parseTextureQuality(this.getAttribute("texture-quality"));
-    if (textureQuality !== undefined) opts.textureQuality = textureQuality;
-    opts.textureLeafSizing =
-      parseTextureLeafSizing(this.getAttribute("texture-leaf-sizing")) ?? "canonical";
-    const textureImageRendering = parseTextureImageRendering(this.getAttribute("texture-image-rendering"));
-    if (textureImageRendering !== undefined) opts.textureImageRendering = textureImageRendering;
-    const textureBackend = parseTextureBackend(this.getAttribute("texture-backend"));
-    if (textureBackend !== undefined) opts.textureBackend = textureBackend;
-    const textureProjection = parseTextureProjection(this.getAttribute("texture-projection"));
-    if (textureProjection !== undefined) opts.textureProjection = textureProjection;
-    opts.autoCenter = this.hasAttribute("auto-center");
-    if (directionalLight) opts.directionalLight = directionalLight;
-    if (ambientLight) opts.ambientLight = ambientLight;
-    return opts;
+    return {
+      textureLighting: parseTextureLighting(this.getAttribute("texture-lighting")) ?? "baked",
+      textureQuality: parseTextureQuality(this.getAttribute("texture-quality")),
+      textureLeafSizing:
+        parseTextureLeafSizing(this.getAttribute("texture-leaf-sizing")) ?? "canonical",
+      textureImageRendering: parseTextureImageRendering(this.getAttribute("texture-image-rendering")),
+      textureBackend: parseTextureBackend(this.getAttribute("texture-backend")),
+      textureProjection: parseTextureProjection(this.getAttribute("texture-projection")),
+      autoCenter: this.hasAttribute("auto-center"),
+      directionalLight: this._readDirectionalLight(),
+      ambientLight: this._readAmbientLight(),
+    };
   }
 
   private _readDirectionalLight(): PolyDirectionalLight | undefined {
@@ -246,26 +241,83 @@ export class PolySceneElement extends ELEMENT_BASE {
     if (oldValue === newValue) return;
     if (!this._scene) return;
 
-    // If we own an implicit camera, update it when camera-related attrs change.
-    if (this._implicitCamera) {
-      const cameraAttrs = ["rot-x", "rot-y", "zoom", "distance", "target"];
-      if (cameraAttrs.includes(name)) {
+    const cameraAttrs = ["perspective", "rot-x", "rot-y", "zoom", "distance", "target"];
+    if (cameraAttrs.includes(name)) {
+      if (!this._implicitCamera) return;
+      if (name !== "perspective") {
         const rotX = parseNumber(this.getAttribute("rot-x"));
         const rotY = parseNumber(this.getAttribute("rot-y"));
         const zoom = parseNumber(this.getAttribute("zoom"));
         const distance = parseNumber(this.getAttribute("distance"));
         const target = parseVec3(this.getAttribute("target"));
-        if (rotX !== undefined) this._implicitCamera.update({ rotX });
-        if (rotY !== undefined) this._implicitCamera.update({ rotY });
-        if (zoom !== undefined) this._implicitCamera.update({ zoom });
-        if (distance !== undefined) this._implicitCamera.update({ distance });
-        if (target !== undefined) this._implicitCamera.update({ target });
-        this._scene.applyCamera();
-        return;
+        const patch: {
+          rotX?: number;
+          rotY?: number;
+          zoom?: number;
+          distance?: number;
+          target?: Vec3;
+        } = {};
+        if (rotX !== undefined) patch.rotX = rotX;
+        if (rotY !== undefined) patch.rotY = rotY;
+        if (zoom !== undefined) patch.zoom = zoom;
+        if (distance !== undefined) patch.distance = distance;
+        if (target !== undefined) patch.target = target;
+        if (Object.keys(patch).length > 0) this._implicitCamera.update(patch);
       }
+      this._scene.applyCamera();
+      return;
     }
 
-    // Non-camera attrs → update scene options.
-    this._scene.setOptions(this._readNonCameraOptions());
+    // Non-camera attrs → update only the changed option group so removing an
+    // attribute clears it without clobbering unrelated imperative setOptions().
+    switch (name) {
+      case "texture-lighting":
+        this._scene.setOptions({
+          textureLighting: parseTextureLighting(this.getAttribute("texture-lighting")) ?? "baked",
+        });
+        return;
+      case "texture-quality":
+        this._scene.setOptions({
+          textureQuality: parseTextureQuality(this.getAttribute("texture-quality")),
+        });
+        return;
+      case "texture-leaf-sizing":
+        this._scene.setOptions({
+          textureLeafSizing:
+            parseTextureLeafSizing(this.getAttribute("texture-leaf-sizing")) ?? "canonical",
+        });
+        return;
+      case "texture-image-rendering":
+        this._scene.setOptions({
+          textureImageRendering: parseTextureImageRendering(
+            this.getAttribute("texture-image-rendering"),
+          ),
+        });
+        return;
+      case "texture-backend":
+        this._scene.setOptions({
+          textureBackend: parseTextureBackend(this.getAttribute("texture-backend")),
+        });
+        return;
+      case "texture-projection":
+        this._scene.setOptions({
+          textureProjection: parseTextureProjection(this.getAttribute("texture-projection")),
+        });
+        return;
+      case "auto-center":
+        this._scene.setOptions({ autoCenter: this.hasAttribute("auto-center") });
+        return;
+      case "directional-direction":
+      case "directional-color":
+      case "directional-intensity":
+        this._scene.setOptions({ directionalLight: this._readDirectionalLight() });
+        return;
+      case "ambient-color":
+      case "ambient-intensity":
+        this._scene.setOptions({ ambientLight: this._readAmbientLight() });
+        return;
+      default:
+        this._scene.setOptions(this._readNonCameraOptions());
+    }
   }
 }

@@ -14,10 +14,8 @@
  *   target        — "x,y,z" comma-separated world coordinates
  *   distance      — number, camera pull-back in CSS pixels
  */
-import {
-  createPolyPerspectiveCamera,
-  type PolyPerspectiveCameraHandle,
-} from "../api/createPolyCamera";
+import type { PolyPerspectiveCameraHandle } from "../api/createPolyCamera";
+import { createLiveRuntimeCamera } from "../api/cameraSnapshotAttrs";
 import { mountCameraWrapper, teardownCameraWrapper } from "./cameraWrapper";
 import { parseNumber, parseVec3 } from "./parseAttr";
 
@@ -60,10 +58,26 @@ export class PolyPerspectiveCameraElement extends ELEMENT_BASE {
     };
   }
 
+  private _readPerspectiveStyle(): string {
+    const px = parseNumber(this.getAttribute("perspective"));
+    return px !== undefined ? `${px}px` : "32000px";
+  }
+
   private _mount(): void {
     if (this._camera) return;
     const opts = this._readOptions();
-    this._camera = createPolyPerspectiveCamera(opts);
+    const initialPerspectiveStyle = this._readPerspectiveStyle();
+    this._camera = createLiveRuntimeCamera({
+      initialProjection: "perspective",
+      initialPerspectiveStyle,
+      zoom: opts.zoom,
+      rotX: opts.rotX,
+      rotY: opts.rotY,
+      target: opts.target,
+      distance: opts.distance,
+      getProjection: () => "perspective",
+      getPerspectiveStyle: () => this._readPerspectiveStyle(),
+    }) as PolyPerspectiveCameraHandle;
     this._wrapper = mountCameraWrapper(this, this._camera.perspectiveStyle);
   }
 
@@ -90,11 +104,12 @@ export class PolyPerspectiveCameraElement extends ELEMENT_BASE {
     if (!this._camera || !this._wrapper) return;
     const opts = this._readOptions();
     if (name === "perspective") {
-      // Update the wrapper's CSS perspective in place. Recreating the camera
-      // handle here would orphan the scene's captured reference (it would
-      // keep pointing at the old handle and ignore every later update).
-      const px = opts.perspective !== undefined ? `${opts.perspective}px` : "32000px";
-      this._wrapper.style.perspective = px;
+      // Update the wrapper's CSS perspective in place and push through to any
+      // descendant <poly-scene> whose live camera getter now reflects the new px.
+      this._wrapper.style.perspective = this._camera.perspectiveStyle;
+      const sceneEl = this.querySelector("poly-scene");
+      const sc = (sceneEl as unknown as { getScene?: () => { applyCamera: () => void } | null } | null)?.getScene?.();
+      sc?.applyCamera();
       return;
     }
     // Mutate the existing handle in place — the scene captured this object

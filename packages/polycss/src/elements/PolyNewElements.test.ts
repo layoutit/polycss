@@ -7,7 +7,10 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PolySceneElement } from "./PolySceneElement";
+import { PolyOrbitControlsElement } from "./PolyOrbitControlsElement";
 import { PolyMapControlsElement } from "./PolyMapControlsElement";
+import { PolyFirstPersonControlsElement } from "./PolyFirstPersonControlsElement";
+import { PolyIframeElement } from "./PolyIframeElement";
 import { PolyPerspectiveCameraElement } from "./PolyPerspectiveCameraElement";
 import { PolyOrthographicCameraElement } from "./PolyOrthographicCameraElement";
 import { PolyTransformControlsElement } from "./PolyTransformControlsElement";
@@ -17,8 +20,17 @@ beforeAll(() => {
   if (!customElements.get("poly-scene")) {
     customElements.define("poly-scene", PolySceneElement);
   }
+  if (!customElements.get("poly-orbit-controls")) {
+    customElements.define("poly-orbit-controls", PolyOrbitControlsElement);
+  }
   if (!customElements.get("poly-map-controls")) {
     customElements.define("poly-map-controls", PolyMapControlsElement);
+  }
+  if (!customElements.get("poly-first-person-controls")) {
+    customElements.define("poly-first-person-controls", PolyFirstPersonControlsElement);
+  }
+  if (!customElements.get("poly-iframe")) {
+    customElements.define("poly-iframe", PolyIframeElement);
   }
   if (!customElements.get("poly-perspective-camera")) {
     customElements.define("poly-perspective-camera", PolyPerspectiveCameraElement);
@@ -232,12 +244,12 @@ describe("PolyOrthographicCameraElement", () => {
     expect(el.getCamera()!.type).toBe("orthographic");
   });
 
-  it("sets perspective: none on the camera wrapper", () => {
+  it("sets applied orthographic perspective (1000000px) on the camera wrapper", () => {
     const el = document.createElement("poly-orthographic-camera") as PolyOrthographicCameraElement;
     host.appendChild(el);
     const wrapper = el.querySelector(".polycss-camera") as HTMLElement;
     expect(wrapper).not.toBeNull();
-    expect(wrapper.style.perspective).toBe("none");
+    expect(wrapper.style.perspective).toBe("1000000px");
   });
 
   it("handles zoom attribute", () => {
@@ -373,5 +385,52 @@ describe("PolySelectElement", () => {
     host.appendChild(sceneEl);
     // Should attach without errors
     expect(sceneEl.contains(el)).toBe(true);
+  });
+
+  it("attaches controls, select, transform-controls, and iframe when parent <poly-scene> upgrades later", () => {
+    const sceneEl = document.createElement("poly-scene") as PolySceneElement;
+    const origProto = Object.getPrototypeOf(sceneEl);
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      delete (sceneEl as unknown as Record<string, unknown>)._scene;
+      Object.setPrototypeOf(sceneEl, origProto);
+    };
+    try {
+      // Simulate a true un-upgraded <poly-scene>: not instanceof PolySceneElement,
+      // no getScene/sceneRoot yet, and short-circuit cached connectedCallback until upgrade.
+      Object.defineProperty(sceneEl, "_scene", {
+        value: { destroy: () => {} },
+        configurable: true,
+        writable: true,
+      });
+      Object.setPrototypeOf(sceneEl, HTMLElement.prototype);
+      expect(sceneEl instanceof PolySceneElement).toBe(false);
+
+      const orbit = document.createElement("poly-orbit-controls") as PolyOrbitControlsElement;
+      const fp = document.createElement("poly-first-person-controls") as PolyFirstPersonControlsElement;
+      const sel = document.createElement("poly-select") as PolySelectElement;
+      const tc = document.createElement("poly-transform-controls") as PolyTransformControlsElement;
+      const iframe = document.createElement("poly-iframe") as PolyIframeElement;
+      iframe.setAttribute("src", "about:blank");
+
+      sceneEl.append(orbit, fp, sel, tc, iframe);
+      expect(() => host.appendChild(sceneEl)).not.toThrow();
+      expect(orbit.getControls()).toBeNull();
+      expect(iframe.getIframeElement()).toBeNull();
+
+      // Upgrade <poly-scene> and run connectedCallback (which dispatches polycss:scene-ready).
+      restore();
+      sceneEl.connectedCallback();
+
+      expect(orbit.getControls()).not.toBeNull();
+      expect(iframe.getIframeElement()).not.toBeNull();
+      expect((fp as unknown as { _controls: unknown })._controls).not.toBeNull();
+      expect((sel as unknown as { _selection: unknown })._selection).not.toBeNull();
+      expect((tc as unknown as { _tc: unknown })._tc).not.toBeNull();
+    } finally {
+      restore();
+    }
   });
 });

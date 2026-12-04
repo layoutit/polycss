@@ -13,9 +13,9 @@
  *   polycss:select — fires on every selection change with
  *     { detail: { selected: PolyMeshHandle[] } }
  */
-import { PolySceneElement } from "./PolySceneElement";
 import { createSelect, type PolySelectionHandle } from "../api/createSelect";
 import type { PolyMeshHandle } from "../api/createPolyScene";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -34,15 +34,6 @@ export class PolySelectElement extends ELEMENT_BASE {
 
   private _selection: PolySelectionHandle | null = null;
   private _pendingReadyCleanup: (() => void) | null = null;
-
-  private _findScene(): PolySceneElement | null {
-    let node: Node | null = this.parentNode;
-    while (node) {
-      if (node instanceof PolySceneElement) return node;
-      node = node.parentNode;
-    }
-    return null;
-  }
 
   private _readOptions() {
     return {
@@ -67,18 +58,14 @@ export class PolySelectElement extends ELEMENT_BASE {
   private _attach(): void {
     if (this._selection) return;
     this._clearPendingReady();
-    const sceneEl = this._findScene();
-    const handle = sceneEl?.getScene();
+    const sceneEl = findSceneElement(this);
+    const handle = getSceneHandle(sceneEl);
     if (!handle) {
       if (sceneEl) {
-        const onReady = (): void => {
-          this._clearPendingReady();
-          if (!this.isConnected) return;
-          this._attach();
-        };
-        sceneEl.addEventListener("polycss:scene-ready", onReady);
-        this._pendingReadyCleanup = () =>
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = waitForSceneReady(sceneEl, () => {
+          this._pendingReadyCleanup = null;
+          if (this.isConnected) this._attach();
+        });
       }
       return;
     }

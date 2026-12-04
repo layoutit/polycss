@@ -15,6 +15,7 @@ import { loadMesh, recenterPolygons as recenter } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
 import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
+import { getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -29,6 +30,7 @@ const OBSERVED_ATTRS = [
   "scale",
   "rotation",
   "auto-center",
+  "exclude-from-auto-center",
   "cast-shadow",
   "receive-shadow",
   "target-size",
@@ -85,6 +87,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
   private _handle: PolyMeshHandle | null = null;
   private _parseResult: ParseResult | null = null;
   private _loadToken = 0;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   /** Returns the current mesh handle, or null if not yet loaded. */
   getMeshHandle(): PolyMeshHandle | null {
@@ -109,6 +112,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       name === "src" ||
       name === "mtl" ||
       name === "mesh-resolution" ||
+      name === "auto-center" ||
       name === "target-size" ||
       name === "default-color" ||
       name === "palette" ||
@@ -116,7 +120,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       name === "exclude-objects"
     ) {
       this._tearDown();
-      this._maybeLoad();
+      if (this.isConnected) void this._maybeLoad();
       return;
     }
     // Transform attributes only — update without re-parsing.
@@ -127,10 +131,17 @@ export class PolyMeshElement extends ELEMENT_BASE {
       rotation: parseVec3(this.getAttribute("rotation")),
       castShadow: this.hasAttribute("cast-shadow"),
       receiveShadow: this.hasAttribute("receive-shadow"),
+      excludeFromAutoCenter: this.hasAttribute("exclude-from-auto-center"),
     });
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _tearDown(): void {
+    this._clearPendingSceneReady();
     this._loadToken += 1;
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
@@ -140,10 +151,19 @@ export class PolyMeshElement extends ELEMENT_BASE {
   }
 
   private async _maybeLoad(): Promise<void> {
+    if (!this.isConnected) return;
     const src = this.getAttribute("src");
     if (!src) return;
     const sceneEl = findScene(this);
     if (!sceneEl) return;
+    if (!getSceneHandle(sceneEl)) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) void this._maybeLoad();
+      });
+      return;
+    }
 
     const token = ++this._loadToken;
 
@@ -163,6 +183,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
         : undefined;
       parsed = await loadMesh(src, loadOpts);
     } catch (err) {
+      if (token !== this._loadToken) return;
       this.dispatchEvent(
         new CustomEvent("polycss:error", { detail: err, bubbles: true }),
       );
@@ -175,7 +196,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       return;
     }
 
-    const scene = sceneEl.getScene();
+    const scene = getSceneHandle(sceneEl);
     if (!scene) {
       try { parsed.dispose(); } catch { /* ignore */ }
       return;
@@ -193,6 +214,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       rotation: parseVec3(this.getAttribute("rotation")),
       castShadow: this.hasAttribute("cast-shadow"),
       receiveShadow: this.hasAttribute("receive-shadow"),
+      excludeFromAutoCenter: this.hasAttribute("exclude-from-auto-center"),
     });
 
     this.dispatchEvent(

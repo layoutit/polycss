@@ -22,8 +22,8 @@
  */
 import { BASE_TILE, buildPolyIframeTransform } from "@layoutit/polycss-core";
 import type { Vec3 } from "@layoutit/polycss-core";
-import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
+import { findSceneElement, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -59,16 +59,6 @@ function parseNumber(value: string | null, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function findSceneRoot(el: HTMLElement): HTMLElement | null {
-  const sceneCustomEl = el.closest("poly-scene") as
-    | (PolySceneElement & Element)
-    | null;
-  if (!sceneCustomEl) return null;
-  // createPolyScene mounts `.polycss-scene` two levels deep inside
-  // `<poly-scene>` (`<poly-scene> > .polycss-camera > .polycss-scene`).
-  return sceneCustomEl.querySelector(".polycss-scene") as HTMLElement | null;
-}
-
 export class PolyIframeElement extends ELEMENT_BASE {
   static get observedAttributes(): string[] {
     return [...OBSERVED_ATTRS];
@@ -76,6 +66,7 @@ export class PolyIframeElement extends ELEMENT_BASE {
 
   private _wrapper: HTMLDivElement | null = null;
   private _iframe: HTMLIFrameElement | null = null;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   /** The iframe element this <poly-iframe> mounted, or null when detached. */
   getIframeElement(): HTMLIFrameElement | null {
@@ -111,9 +102,26 @@ export class PolyIframeElement extends ELEMENT_BASE {
     this._applyGeometry();
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _mount(): void {
-    const sceneRoot = findSceneRoot(this);
-    if (!sceneRoot) return;
+    if (this._wrapper) return;
+    const sceneEl = findSceneElement(this);
+    if (!sceneEl) return;
+    // createPolyScene mounts `.polycss-scene` two levels deep inside
+    // `<poly-scene>` (`<poly-scene> > .polycss-camera > .polycss-scene`).
+    const sceneRoot = sceneEl.querySelector(".polycss-scene") as HTMLElement | null;
+    if (!sceneRoot) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) this._mount();
+      });
+      return;
+    }
     const doc = this.ownerDocument;
     if (!doc) return;
 
@@ -164,6 +172,7 @@ export class PolyIframeElement extends ELEMENT_BASE {
   }
 
   private _teardown(): void {
+    this._clearPendingSceneReady();
     if (this._wrapper?.parentNode) {
       this._wrapper.parentNode.removeChild(this._wrapper);
     }

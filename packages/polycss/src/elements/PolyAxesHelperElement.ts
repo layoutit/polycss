@@ -12,7 +12,7 @@
 import { axesHelperPolygons } from "@layoutit/polycss-core";
 import type { ParseResult } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
-import type { PolySceneElement } from "./PolySceneElement";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -28,10 +28,6 @@ const OBSERVED_ATTRS = [
   "z-color",
 ] as const;
 
-function findScene(el: HTMLElement): PolySceneElement | null {
-  return (el.closest("poly-scene") as unknown as PolySceneElement | null) ?? null;
-}
-
 function parseNumber(value: string | null): number | undefined {
   if (value == null) return undefined;
   const n = parseFloat(value);
@@ -44,6 +40,7 @@ export class PolyAxesHelperElement extends ELEMENT_BASE {
   }
 
   private _handle: PolyMeshHandle | null = null;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   connectedCallback(): void {
     this._mount();
@@ -62,6 +59,11 @@ export class PolyAxesHelperElement extends ELEMENT_BASE {
     if (this._handle) this._remount();
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _polygons(): ReturnType<typeof axesHelperPolygons> {
     return axesHelperPolygons({
       size: parseNumber(this.getAttribute("size")),
@@ -74,10 +76,17 @@ export class PolyAxesHelperElement extends ELEMENT_BASE {
   }
 
   private _mount(): void {
-    const sceneEl = findScene(this);
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
-    const scene = sceneEl.getScene();
-    if (!scene) return;
+    const scene = getSceneHandle(sceneEl);
+    if (!scene) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) this._mount();
+      });
+      return;
+    }
     const parsed: ParseResult = {
       polygons: this._polygons(),
       objectUrls: [],
@@ -93,6 +102,7 @@ export class PolyAxesHelperElement extends ELEMENT_BASE {
   }
 
   private _tearDown(): void {
+    this._clearPendingSceneReady();
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
       this._handle = null;

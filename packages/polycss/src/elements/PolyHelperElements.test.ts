@@ -123,4 +123,32 @@ describe("PolyDirectionalLightHelperElement", () => {
     host.innerHTML = `<poly-directional-light-helper direction="0,0,1"></poly-directional-light-helper>`;
     expect(host.querySelectorAll(".polycss-mesh").length).toBe(0);
   });
+
+  it("defers mount until polycss:scene-ready when parent <poly-scene> is un-upgraded", () => {
+    const scene = document.createElement("poly-scene") as unknown as HTMLElement & {
+      getScene?: () => { meshes: () => unknown[] } | null;
+    };
+    Object.defineProperty(scene, "getScene", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    const axes = document.createElement("poly-axes-helper");
+    const light = document.createElement("poly-directional-light-helper");
+    light.setAttribute("direction", "0,0,1");
+    const removedAxes = document.createElement("poly-axes-helper");
+
+    scene.appendChild(axes);
+    scene.appendChild(light);
+    scene.appendChild(removedAxes);
+    expect(() => host.appendChild(scene)).not.toThrow();
+    expect(scene.querySelectorAll(".polycss-mesh").length).toBe(0);
+
+    // Disconnecting before scene-ready must cancel listener cleanly.
+    scene.removeChild(removedAxes);
+
+    delete (scene as unknown as Record<string, unknown>).getScene;
+    scene.dispatchEvent(new CustomEvent("polycss:scene-ready", { bubbles: false }));
+    expect(scene.getScene!()!.meshes().length).toBe(2);
+  });
 });

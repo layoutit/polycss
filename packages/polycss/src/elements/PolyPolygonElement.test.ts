@@ -273,4 +273,25 @@ describe("PolyPolygonElement — inside poly-scene", () => {
     }).not.toThrow();
     cleanup();
   });
+
+  it("mounts when connected before parent poly-scene upgrades (getScene undefined -> polycss:scene-ready)", () => {
+    const scene = sceneEl as PolySceneElement;
+    // Simulate real child-first upgrade where un-upgraded <poly-scene> has no getScene method yet.
+    Object.defineProperty(scene, "getScene", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    const poly = document.createElement("poly-polygon") as PolyPolygonElement;
+    poly.setAttribute("vertices", TRIANGLE_VERTICES);
+    poly.setAttribute("color", "#ff0000");
+    expect(() => scene.appendChild(poly)).not.toThrow();
+    expect(scene.querySelectorAll("i,b,s,u").length).toBe(0);
+
+    delete (scene as unknown as Record<string, unknown>).getScene;
+    scene.dispatchEvent(new CustomEvent("polycss:scene-ready", { detail: { scene: scene.getScene() } }));
+    expect(scene.querySelectorAll("i,b,s,u").length).toBeGreaterThan(0);
+    cleanup();
+  });
 });

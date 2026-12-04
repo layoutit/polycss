@@ -14,7 +14,6 @@
  *   polycss:object-change — fires on each drag tick with
  *     { detail: { position?, rotation? } }
  */
-import { PolySceneElement } from "./PolySceneElement";
 import { PolyMeshElement } from "./PolyMeshElement";
 import {
   createTransformControls,
@@ -22,6 +21,7 @@ import {
   type PolyTransformControlsOptions,
 } from "../api/createTransformControls";
 import { parseNumber } from "./parseAttr";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -48,19 +48,10 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
   private _tc: PolyTransformControlsHandle | null = null;
   private _pendingReadyCleanup: (() => void) | null = null;
 
-  private _findScene(): PolySceneElement | null {
-    let node: Node | null = this.parentNode;
-    while (node) {
-      if (node instanceof PolySceneElement) return node;
-      node = node.parentNode;
-    }
-    return null;
-  }
-
   private _findTargetMesh(): PolyMeshElement | null {
     const selector = this.getAttribute("target");
     if (!selector) return null;
-    const sceneEl = this._findScene();
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return null;
     // Try as id first, then as CSS selector
     let el: Element | null = null;
@@ -101,18 +92,14 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
   private _attach(): void {
     if (this._tc) return;
     this._clearPendingReady();
-    const sceneEl = this._findScene();
-    const handle = sceneEl?.getScene();
+    const sceneEl = findSceneElement(this);
+    const handle = getSceneHandle(sceneEl);
     if (!handle) {
       if (sceneEl) {
-        const onReady = (): void => {
-          this._clearPendingReady();
-          if (!this.isConnected) return;
-          this._attach();
-        };
-        sceneEl.addEventListener("polycss:scene-ready", onReady);
-        this._pendingReadyCleanup = () =>
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = waitForSceneReady(sceneEl, () => {
+          this._pendingReadyCleanup = null;
+          if (this.isConnected) this._attach();
+        });
       }
       return;
     }

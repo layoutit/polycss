@@ -28,6 +28,7 @@ import {
 import type { PolyMeshHandle, PolySceneHandle } from "../api/createPolyScene";
 import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
+import { getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -81,6 +82,7 @@ function parseScaleAttr(el: HTMLElement): number | Vec3 | undefined {
  */
 abstract class PolyShapeElement extends ELEMENT_BASE {
   private _handle: PolyMeshHandle | null = null;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   abstract buildPolygons(): Polygon[];
 
@@ -124,7 +126,13 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
     this._mount();
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _tearDown(): void {
+    this._clearPendingSceneReady();
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
       this._handle = null;
@@ -134,8 +142,15 @@ abstract class PolyShapeElement extends ELEMENT_BASE {
   private _mount(): void {
     const sceneEl = findScene(this);
     if (!sceneEl) return;
-    const scene = (sceneEl as unknown as { getScene?: () => PolySceneHandle | null }).getScene?.();
-    if (!scene) return;
+    const scene = getSceneHandle(sceneEl);
+    if (!scene) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) this._mount();
+      });
+      return;
+    }
 
     let polygons = this.buildPolygons();
     if (this.hasAttribute("auto-center")) {

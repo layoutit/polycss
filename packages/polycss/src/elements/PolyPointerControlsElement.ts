@@ -2,10 +2,10 @@
  * Shared base custom element for `<poly-orbit-controls>` and
  * `<poly-map-controls>`.
  */
-import { PolySceneElement } from "./PolySceneElement";
 import type { PolySceneHandle } from "../api/createPolyScene";
 import type { PolyControlsBaseOptions, PolyControlsHandle } from "../api/controls/common";
 import { parseNumber, parseBoolAttr, parseInvert, parseAxis } from "./parseAttr";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -80,15 +80,6 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
     return opts;
   }
 
-  private _findScene(): PolySceneElement | null {
-    let node: Node | null = this.parentNode;
-    while (node) {
-      if (node instanceof PolySceneElement) return node;
-      node = node.parentNode;
-    }
-    return null;
-  }
-
   private _clearPendingReady(): void {
     this._pendingReadyCleanup?.();
     this._pendingReadyCleanup = null;
@@ -97,18 +88,14 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
   private _attach(): void {
     if (this._controls) return;
     this._clearPendingReady();
-    const sceneEl = this._findScene();
-    const handle = sceneEl?.getScene();
+    const sceneEl = findSceneElement(this);
+    const handle = getSceneHandle(sceneEl);
     if (!handle) {
       if (sceneEl) {
-        const onReady = (): void => {
-          this._clearPendingReady();
-          if (!this.isConnected) return;
-          this._attach();
-        };
-        sceneEl.addEventListener("polycss:scene-ready", onReady);
-        this._pendingReadyCleanup = () =>
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = waitForSceneReady(sceneEl, () => {
+          this._pendingReadyCleanup = null;
+          if (this.isConnected) this._attach();
+        });
       }
       return;
     }

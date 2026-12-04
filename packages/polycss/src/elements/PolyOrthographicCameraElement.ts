@@ -11,6 +11,7 @@
  *   target        — "x,y,z" comma-separated world coordinates
  *   distance      — number, camera pull-back in CSS pixels
  */
+import { resolvePolyCameraAppliedPerspectiveStyle } from "@layoutit/polycss-core";
 import {
   createPolyOrthographicCamera,
   type PolyOrthographicCameraHandle,
@@ -59,7 +60,10 @@ export class PolyOrthographicCameraElement extends ELEMENT_BASE {
     if (this._camera) return;
     const opts = this._readOptions();
     this._camera = createPolyOrthographicCamera(opts);
-    this._wrapper = mountCameraWrapper(this, this._camera.perspectiveStyle);
+    this._wrapper = mountCameraWrapper(
+      this,
+      resolvePolyCameraAppliedPerspectiveStyle(this._camera.perspectiveStyle),
+    );
   }
 
   private _teardown(): void {

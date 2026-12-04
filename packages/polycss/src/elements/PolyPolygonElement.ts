@@ -12,6 +12,7 @@ import type { ParseResult, Polygon, Vec2, Vec3 } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
 import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
+import { getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -59,6 +60,7 @@ export class PolyPolygonElement extends ELEMENT_BASE {
   }
 
   private _handle: PolyMeshHandle | null = null;
+  private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   connectedCallback(): void {
     this._mount();
@@ -81,7 +83,13 @@ export class PolyPolygonElement extends ELEMENT_BASE {
     if (this.isConnected) this._mount();
   }
 
+  private _clearPendingSceneReady(): void {
+    this._pendingSceneReadyCleanup?.();
+    this._pendingSceneReadyCleanup = null;
+  }
+
   private _tearDown(): void {
+    this._clearPendingSceneReady();
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
       this._handle = null;
@@ -91,8 +99,15 @@ export class PolyPolygonElement extends ELEMENT_BASE {
   private _mount(): void {
     const sceneEl = findScene(this);
     if (!sceneEl) return;
-    const scene = sceneEl.getScene();
-    if (!scene) return;
+    const scene = getSceneHandle(sceneEl);
+    if (!scene) {
+      this._clearPendingSceneReady();
+      this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
+        this._pendingSceneReadyCleanup = null;
+        if (this.isConnected) this._mount();
+      });
+      return;
+    }
 
     const vertices = parseJsonOrNull<Vec3[]>(this.getAttribute("vertices"));
     if (!vertices || !Array.isArray(vertices) || vertices.length < 3) return;
