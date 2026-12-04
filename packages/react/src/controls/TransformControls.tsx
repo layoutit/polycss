@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { DEFAULT_CAMERA_STATE, type Vec3 } from "@layoutit/polycss-core";
+import type { GizmoMode } from "@layoutit/polycss/runtime";
 import {
   RING_MASK_INNER_RATIO,
   RING_MASK_OUTER_RATIO,
@@ -23,7 +24,6 @@ import {
   startDeclarativeRingDrag,
   type DeclarativeGizmoDragState,
   type GizmoArrowSpec,
-  type GizmoMode,
   type GizmoPlaneSpec,
   type GizmoRingSpec,
   type TransformGizmoCache,
@@ -153,6 +153,13 @@ export function PolyTransformControls({
 
   const target = resolveObject(object);
   const polygons = target ? target.getPolygons() : [];
+
+  useEffect(() => {
+    if (!target || !enabled) {
+      activeDragCancelRef.current?.();
+      activeDragCancelRef.current = null;
+    }
+  }, [target, enabled]);
 
   const entries = useMemo(
     () =>

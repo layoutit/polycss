@@ -12,6 +12,8 @@
 
 // ── Imperative scene API ──────────────────────────────────────────
 export { createPolyScene } from "./api/createPolyScene";
+export { pointInMeshElement } from "./api/meshHitTest";
+export type { GizmoMode } from "./api/controls/gizmoEngine";
 export type {
   PolyCameraControlTarget,
   PolySceneElements,

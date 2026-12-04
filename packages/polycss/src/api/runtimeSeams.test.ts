@@ -637,5 +637,9 @@ describe("@layoutit/polycss/runtime subpath hygiene", () => {
     expect("PolySceneElement" in runtimeExports).toBe(false);
     expect("exportPolySceneSnapshot" in runtimeExports).toBe(false);
     expect("createPolyBox" in runtimeExports).toBe(false);
+    expect("createSelectionController" in runtimeExports).toBe(false);
+    expect("attachDeclarativeGizmoFallback" in runtimeExports).toBe(false);
+    expect("setInlineStyleProperty" in runtimeExports).toBe(false);
+    expect(typeof runtimeExports.pointInMeshElement).toBe("function");
   });
 });

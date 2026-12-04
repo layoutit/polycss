@@ -260,48 +260,50 @@ export function makeAnimLoop(
 } {
   let animFrameId: number | null = null;
   let animLastTime = 0;
-
-  const animTick = (now: number): void => {
-    if (animFrameId === null || isStopped()) {
-      animFrameId = null;
-      return;
-    }
-    const opts = getOpts();
-    if (!opts.animate) {
-      animFrameId = null;
-      return;
-    }
-    if (!isAnimPaused()) {
-      const dt = Math.min(ANIM_DT_CLAMP_MS, animLastTime ? now - animLastTime : ANIM_FRAME_MS);
-      animLastTime = now;
-      const delta = opts.animate.speed * (dt / ANIM_FRAME_MS);
-      const cameraState = scene.camera.state;
-      if (opts.animate.axis === "x") {
-        const next = (((cameraState.rotX ?? 65) + delta) % 360 + 360) % 360;
-        scene.camera.update({ rotX: next });
-      } else {
-        const next = (((cameraState.rotY ?? 45) + delta) % 360 + 360) % 360;
-        scene.camera.update({ rotY: next });
-      }
-      scene.applyCamera();
-      emitChange(snapshot);
-    } else {
-      animLastTime = now;
-    }
-    if (animFrameId === null || isStopped() || !getOpts().animate) {
-      animFrameId = null;
-      return;
-    }
-    animFrameId = win.requestAnimationFrame(animTick);
-  };
+  let loopGen = 0;
 
   const start = (): void => {
     if (animFrameId !== null || !getOpts().animate || isStopped()) return;
     animLastTime = 0;
+    const gen = ++loopGen;
+    const animTick = (now: number): void => {
+      if (gen !== loopGen || animFrameId === null || isStopped()) {
+        if (gen === loopGen) animFrameId = null;
+        return;
+      }
+      const opts = getOpts();
+      if (!opts.animate) {
+        animFrameId = null;
+        return;
+      }
+      if (!isAnimPaused()) {
+        const dt = Math.min(ANIM_DT_CLAMP_MS, animLastTime ? now - animLastTime : ANIM_FRAME_MS);
+        animLastTime = now;
+        const delta = opts.animate.speed * (dt / ANIM_FRAME_MS);
+        const cameraState = scene.camera.state;
+        if (opts.animate.axis === "x") {
+          const next = (((cameraState.rotX ?? 65) + delta) % 360 + 360) % 360;
+          scene.camera.update({ rotX: next });
+        } else {
+          const next = (((cameraState.rotY ?? 45) + delta) % 360 + 360) % 360;
+          scene.camera.update({ rotY: next });
+        }
+        scene.applyCamera();
+        emitChange(snapshot);
+      } else {
+        animLastTime = now;
+      }
+      if (gen !== loopGen || animFrameId === null || isStopped() || !getOpts().animate) {
+        if (gen === loopGen) animFrameId = null;
+        return;
+      }
+      animFrameId = win.requestAnimationFrame(animTick);
+    };
     animFrameId = win.requestAnimationFrame(animTick);
   };
 
   const stop = (): void => {
+    loopGen++;
     if (animFrameId === null) return;
     win.cancelAnimationFrame(animFrameId);
     animFrameId = null;

@@ -45,9 +45,12 @@ const OFFAXIS_TRIANGLE_VERTS: [number, number, number][] = [
   [0, 1, 1],
 ];
 
+const mountedRoots: Array<ReturnType<typeof createRoot>> = [];
+
 function renderPoly(props: Partial<PolyProps> & { vertices: [number, number, number][] }): HTMLElement {
   const container = document.createElement("div");
   const root = createRoot(container);
+  mountedRoots.push(root);
   act(() =>
     root.render(
       React.createElement(Poly, {
@@ -59,6 +62,13 @@ function renderPoly(props: Partial<PolyProps> & { vertices: [number, number, num
   );
   return container;
 }
+
+afterEach(() => {
+  while (mountedRoots.length > 0) {
+    const root = mountedRoots.pop()!;
+    act(() => root.unmount());
+  }
+});
 
 function getPoly(container: HTMLElement): HTMLElement {
   const poly = container.querySelector("i,b,s,u") as HTMLElement | null;

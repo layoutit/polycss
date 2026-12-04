@@ -153,11 +153,12 @@ function PolyInner({
       textureProjection,
     });
     setRenderedState({ result: next, tick: 0 });
-    const leaf = next.rendered[0]?.element;
-    if (leaf && leaf.tagName.toLowerCase() === "s") {
+    const entry = next.rendered[0];
+    if (entry?.kind === "atlas") {
+      const initialStyle = entry.element.getAttribute("style") ?? "";
       next.pagesReady?.then(
         () => {
-          if (alive) {
+          if (alive && (entry.element.getAttribute("style") ?? "") !== initialStyle) {
             setRenderedState((prev) =>
               prev && prev.result === next ? { result: next, tick: prev.tick + 1 } : prev,
             );

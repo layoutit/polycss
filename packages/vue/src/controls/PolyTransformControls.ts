@@ -11,11 +11,13 @@ import {
   onMounted,
   ref,
   computed,
+  watch,
   type ComputedRef,
   type PropType,
   type Ref,
 } from "vue";
 import type { Vec3 } from "@layoutit/polycss-core";
+import type { GizmoMode } from "@layoutit/polycss/runtime";
 import {
   RING_MASK_INNER_RATIO,
   RING_MASK_OUTER_RATIO,
@@ -27,7 +29,6 @@ import {
   startDeclarativeRingDrag,
   type DeclarativeGizmoDragState,
   type GizmoArrowSpec,
-  type GizmoMode,
   type GizmoPlaneSpec,
   type GizmoRingSpec,
   type TransformGizmoCache,
@@ -170,6 +171,13 @@ export const PolyTransformControls = defineComponent({
     });
 
     let activeDragCancel: (() => void) | null = null;
+
+    watch([target, () => props.enabled], ([nextTarget, nextEnabled]) => {
+      if (!nextTarget || !nextEnabled) {
+        activeDragCancel?.();
+        activeDragCancel = null;
+      }
+    });
 
     onBeforeUnmount(() => {
       unsubscribeCamera?.();

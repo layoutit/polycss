@@ -143,7 +143,7 @@ export class PolyTransformControlsElement extends ELEMENT_BASE {
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
-    if (!this._tc) return;
+    if (!this.isConnected || !this._tc) return;
     if (name === "mode") {
       const mode = parseMode(newValue);
       if (mode) this._tc.setMode(mode);

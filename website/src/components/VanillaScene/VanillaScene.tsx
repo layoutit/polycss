@@ -624,6 +624,7 @@ export function VanillaScene({
     directionalLight,
     polygons,
     options,
+    stableDomForMesh,
     parseResult,
     notifySceneDomChange,
   });

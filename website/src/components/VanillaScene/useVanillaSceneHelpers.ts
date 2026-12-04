@@ -24,6 +24,7 @@ export function useVanillaHelperMeshes({
   directionalLight,
   polygons,
   options,
+  stableDomForMesh,
   parseResult,
   notifySceneDomChange,
 }: {
@@ -39,6 +40,7 @@ export function useVanillaHelperMeshes({
   directionalLight: PolyDirectionalLight;
   polygons: Polygon[];
   options: SceneOptionsState;
+  stableDomForMesh: boolean;
   parseResult?: ParseResult;
   notifySceneDomChange: () => void;
 }): void {
@@ -79,6 +81,7 @@ export function useVanillaHelperMeshes({
     options.textureQuality,
     options.textureLighting,
     options.perspective,
+    stableDomForMesh,
     parseResult,
     notifySceneDomChange,
   ]);
@@ -130,6 +133,7 @@ export function useVanillaHelperMeshes({
     options.textureLighting,
     options.groundColor,
     options.perspective,
+    stableDomForMesh,
     parseResult,
     notifySceneDomChange,
   ]);
@@ -179,6 +183,7 @@ export function useVanillaHelperMeshes({
     options.textureQuality,
     options.textureLighting,
     options.perspective,
+    stableDomForMesh,
     parseResult,
     notifySceneDomChange,
   ]);

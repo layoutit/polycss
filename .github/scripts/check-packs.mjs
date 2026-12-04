@@ -110,6 +110,29 @@ export function validateTarballInventory(pkgName, packedManifest, tarEntries) {
   return errors;
 }
 
+export function validateInternalSubpathContract(pkgName, packedManifest, distFiles) {
+  const errors = [];
+  let importsInternalJs = false;
+  for (const { name, content } of distFiles) {
+    const code = content.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    if (!code.includes("@layoutit/polycss/internal")) continue;
+    if (/\.d\.[cm]?ts$/.test(name)) {
+      errors.push(`${pkgName}: public declaration dist/${name} leaks "@layoutit/polycss/internal"`);
+    } else if (/\.[cm]?js$/.test(name)) {
+      importsInternalJs = true;
+    }
+  }
+  if (importsInternalJs) {
+    const polycssSpec = packedManifest.dependencies?.["@layoutit/polycss"];
+    if (typeof polycssSpec !== "string" || !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(polycssSpec)) {
+      errors.push(
+        `${pkgName}: imports @layoutit/polycss/internal but packed dependency "@layoutit/polycss" is "${polycssSpec}" instead of an exact lockstep version (use "workspace:*")`,
+      );
+    }
+  }
+  return errors;
+}
+
 export function extractNamedImportsFromDist(jsSource, targetSpecifier) {
   const escaped = targetSpecifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*["']${escaped}["']`, "g");
@@ -234,6 +257,13 @@ export async function checkAllPublishablePacks({ root = repoRoot } = {}) {
         const tarList = tarListOut.split("\n").filter(Boolean);
         const packedManifest = JSON.parse(packedPkgJson);
         const errors = validateTarballInventory(pkgName, packedManifest, tarList);
+        const distDir = join(dir, "dist");
+        if (existsSync(distDir)) {
+          const distFiles = readdirSync(distDir)
+            .filter((f) => /\.(?:d\.[cm]?ts|[cm]?js)$/.test(f))
+            .map((name) => ({ name, content: readFileSync(join(distDir, name), "utf8") }));
+          errors.push(...validateInternalSubpathContract(pkgName, packedManifest, distFiles));
+        }
         return {
           name: pkgName,
           files: tarList.length,

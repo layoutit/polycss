@@ -1,7 +1,17 @@
 import { parsePureColor } from "@layoutit/polycss-react";
-import { setInlineStyleProperty } from "@layoutit/polycss/internal";
 import type { MatrixPrecision, BorderShapePrecision } from "../types";
 import { getInlineStyleDeclaration } from "./cssValues";
+
+function setInlineStyleProperty(el: HTMLElement, property: string, value: string): void {
+  const current = el.getAttribute("style") ?? "";
+  const declaration = `${property}:${value}`;
+  const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(^|;)\\s*${escaped}\\s*:[^;]*`, "i");
+  const next = pattern.test(current)
+    ? current.replace(pattern, (_match, prefix: string) => `${prefix}${declaration}`)
+    : `${current}${current.trim() && !current.trim().endsWith(";") ? ";" : ""}${declaration}`;
+  if (next !== current) el.setAttribute("style", next);
+}
 
 export function roundMatrix3dValue(value: string, decimals: number): string {
   return value.replace(/matrix3d\(([^)]+)\)/g, (_match, body: string) => {

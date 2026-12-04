@@ -13,7 +13,6 @@ import {
   PolyTransformControls,
   useCameraContext,
 } from "@layoutit/polycss-react";
-import { swallowNextClick } from "@layoutit/polycss/internal";
 import type {
   PolyAmbientLight,
   PolyDirectionalLight,
@@ -24,6 +23,15 @@ import type {
   Vec3,
 } from "@layoutit/polycss-react";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
+
+function swallowNextClick(): void {
+  const swallow = (e: Event): void => {
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+  };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+}
 import { meshResolutionShowsMesh, type SceneOptionsState } from "../../types";
 import { FPV_PERSPECTIVE } from "../../fpv";
 import { BUILDER_GROUND_SPAN, BUILDER_MAX_CAMERA_ROT_X } from "../defaults";

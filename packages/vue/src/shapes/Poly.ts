@@ -172,8 +172,8 @@ export const Poly = defineComponent({
       (next, prev) => {
         if (prev && prev !== next) prev.dispose();
         currentResult = next;
-        const leaf = next?.rendered[0]?.element;
-        if (leaf && leaf.tagName.toLowerCase() === "s") {
+        const entry = next?.rendered[0];
+        if (entry?.kind === "atlas") {
           next?.pagesReady?.then(
             () => {
               if (currentResult === next) atlasTick.value += 1;

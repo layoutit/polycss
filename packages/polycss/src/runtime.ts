@@ -73,6 +73,8 @@ export type {
   PolyTransformControlsObjectChangeEvent,
   PolyTransformControlsOptions,
 } from "./api/createTransformControls";
+export type { GizmoMode } from "./api/controls/gizmoEngine";
+export { pointInMeshElement } from "./api/meshHitTest";
 
 // ── Low-level atlas & voxel renderers ─────────────────────────────
 export {
