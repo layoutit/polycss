@@ -18,7 +18,6 @@ import {
 } from "./render/planning";
 import { attachAtlasPageHydration, emitPolygonLeaf } from "./render/emitLeaves";
 
-export { renderPolygonsWithTextureAtlasAsync } from "./render/asyncRender";
 export { updateStableTriangleFrame } from "./render/stableTriangleFrame";
 export { updatePolygonsWithStableTopology } from "./render/stableTopologyUpdate";
 

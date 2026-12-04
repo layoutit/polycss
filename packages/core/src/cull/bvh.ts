@@ -1,8 +1,7 @@
 /**
  * Shared flat-array SAH BVH and Möller–Trumbore ray-triangle intersection.
  *
- * Used by `cullInteriorPolygons` and `computeLightVisibility` for fast any-hit
- * ray occlusion queries.
+ * Used by `cullInteriorPolygons` for fast any-hit ray occlusion queries.
  */
 
 export const BVH_PARALLEL_EPS = 1e-9;

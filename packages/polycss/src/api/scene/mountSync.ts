@@ -1,8 +1,7 @@
 /**
  * Mount synchronization composites — (re)mounting a mesh entry's rendered
  * leaves against the current camera-cull set, with optional Lambert
- * bucketing in dynamic lighting mode and a chunked async variant for large
- * meshes.
+ * bucketing in dynamic lighting mode.
  *
  * Sits above cameraCull + mountLifecycle and below the render orchestration
  * in createPolyScene. Extracted verbatim; closure-captured scene state comes
@@ -28,11 +27,6 @@ import {
 } from "./cameraCull";
 import type { SceneContext } from "./sceneContext";
 import type { MeshEntry } from "./internalTypes";
-
-// Used only by the internal async mesh update path. Batching DOM insertion
-// keeps large gallery meshes below Chrome's long-task warning threshold
-// without changing the synchronous public setPolygons() contract.
-const ASYNC_MOUNT_BATCH_SIZE = 750;
 
 export function syncMountedRendered(ctx: SceneContext, entry: MeshEntry): void {
   const doc = ctx.doc;
@@ -110,43 +104,6 @@ export function syncMountedRendered(ctx: SceneContext, entry: MeshEntry): void {
 
   mountRenderedFragment(entry, fragment, firstPreservedChild(entry));
   syncCameraCullSignature(ctx, entry);
-}
-
-function yieldToMainThread(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-export async function syncMountedRenderedChunked(
-  ctx: SceneContext,
-  entry: MeshEntry,
-  shouldCancel: () => boolean,
-): Promise<boolean> {
-  const doc = ctx.doc;
-  const useBuckets =
-    (entry.renderOverrides.textureLighting ?? ctx.options.current.textureLighting) === "dynamic" && !entry.stableDom;
-  if (useBuckets) {
-    syncMountedRendered(ctx, entry);
-    return !shouldCancel();
-  }
-
-  clearMountedRendered(entry);
-  let fragment = doc.createDocumentFragment();
-  const before = firstPreservedChild(entry);
-  let count = 0;
-  for (const item of renderedItemsForCamera(ctx, entry)) {
-    if (shouldCancel()) return false;
-    restoreInlineDynamicNormalVars(ctx, entry, item);
-    fragment.appendChild(item.element);
-    count++;
-    if (count % ASYNC_MOUNT_BATCH_SIZE === 0) {
-      mountRenderedFragment(entry, fragment, before);
-      fragment = doc.createDocumentFragment();
-      await yieldToMainThread();
-    }
-  }
-  if (fragment.childNodes.length > 0) mountRenderedFragment(entry, fragment, before);
-  syncCameraCullSignature(ctx, entry);
-  return !shouldCancel();
 }
 
 export function syncMountedRenderedForCameraChange(

@@ -122,7 +122,6 @@ export type {
   RenderedPoly,
   RenderTextureAtlasOptions,
   RenderTextureAtlasResult,
-  RenderTextureAtlasAsyncResult,
   SolidTriangleFrame,
 } from "./render/textureAtlas";
 export {
@@ -144,10 +143,8 @@ export {
   packTextureAtlasPlansWithScale,
   buildAtlasPages,
   renderPolygonsWithTextureAtlas,
-  renderPolygonsWithTextureAtlasAsync,
   updateStableTriangleFrame,
   renderPolygonsWithStableTriangles,
-  updatePolygonsWithStableTriangles,
   updatePolygonsWithStableTopology,
 } from "./render/textureAtlas";
 export type {

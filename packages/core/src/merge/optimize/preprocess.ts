@@ -6,7 +6,6 @@ import { mergePolygons } from "../mergePolygons";
 import { simplifyTriangleMeshPolygons } from "../simplifyTriangleMesh";
 import { edgeKey, snappedPolygonsForMerge } from "./geometry";
 import { mergeIsolatedTrianglePairs } from "./pairMerge";
-import { normalizeGeometryForMerge } from "./planeNormalize";
 import type {
   IndexFilter,
   LossyApproximateOptions,
@@ -25,7 +24,6 @@ const DEFAULT_NORMALIZE_OPTIONS: ResolvedGeometryNormalizeOptions = {
   maxAngleDeg: NORMALIZE_MAX_ANGLE_DEG,
   maxPlaneDisplacement: NORMALIZE_MAX_PLANE_DISPLACEMENT,
   maxBoundaryDisplacement: NORMALIZE_MAX_BOUNDARY_DISPLACEMENT,
-  isolatedPairs: false,
 };
 
 const AUTOMATIC_RECT_COVER_MAX_POLYGONS = 1800;
@@ -265,27 +263,21 @@ export function preprocessModelPolygons(
   const options = normalizeGeometry === true
     ? DEFAULT_NORMALIZE_OPTIONS
     : resolveNormalizeOptions(normalizeGeometry);
-  if (options.isolatedPairs) {
-    const paired = mergeIsolatedTrianglePairs(snappedInteriorPolygonsForMerge(deduped, cache), options, cache);
-    let mergedPaired = mergePolygons(paired);
-    if (
-      cache?.snappedInteriorUsesBaselineFilter &&
-      shouldRecheckSnappedInteriorCull(baseline, mergedPaired)
-    ) {
-      const exactPaired = mergeIsolatedTrianglePairs(
-        snappedInteriorPolygonsForMerge(deduped, cache, true),
-        options,
-        cache,
-      );
-      const exactMergedPaired = mergePolygons(exactPaired);
-      if (exactMergedPaired.length < mergedPaired.length) mergedPaired = exactMergedPaired;
-    }
-    return mergedPaired.length < baseline.length ? mergedPaired : baseline;
+  const paired = mergeIsolatedTrianglePairs(snappedInteriorPolygonsForMerge(deduped, cache), options, cache);
+  let mergedPaired = mergePolygons(paired);
+  if (
+    cache?.snappedInteriorUsesBaselineFilter &&
+    shouldRecheckSnappedInteriorCull(baseline, mergedPaired)
+  ) {
+    const exactPaired = mergeIsolatedTrianglePairs(
+      snappedInteriorPolygonsForMerge(deduped, cache, true),
+      options,
+      cache,
+    );
+    const exactMergedPaired = mergePolygons(exactPaired);
+    if (exactMergedPaired.length < mergedPaired.length) mergedPaired = exactMergedPaired;
   }
-  const normalizedGeometry = normalizeGeometryForMerge(deduped, options, cache);
-  const normalizedInterior = cullInteriorPolygons(normalizedGeometry);
-  const normalized = mergePolygons(normalizedInterior);
-  return normalized.length < baseline.length ? normalized : baseline;
+  return mergedPaired.length < baseline.length ? mergedPaired : baseline;
 }
 
 function snappedInteriorPolygonsForMerge(
@@ -346,6 +338,5 @@ function resolveNormalizeOptions(options: LossyApproximateOptions): ResolvedGeom
     maxAngleDeg: options.maxAngleDeg ?? DEFAULT_NORMALIZE_OPTIONS.maxAngleDeg,
     maxPlaneDisplacement: options.maxPlaneDisplacement ?? DEFAULT_NORMALIZE_OPTIONS.maxPlaneDisplacement,
     maxBoundaryDisplacement: options.maxBoundaryDisplacement ?? DEFAULT_NORMALIZE_OPTIONS.maxBoundaryDisplacement,
-    isolatedPairs: options.isolatedPairs ?? DEFAULT_NORMALIZE_OPTIONS.isolatedPairs,
   };
 }

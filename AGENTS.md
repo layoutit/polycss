@@ -25,11 +25,11 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
 
 ## Rendering model & core invariants
 
-**Before editing render strategies, lighting, meshing, cast/receiver shadows, or animation paths, read [.github/architecture/rendering-and-shadows.md](.github/architecture/rendering-and-shadows.md).**
+**Before editing — or proposing deletions/simplifications to — render strategies, lighting, meshing, cast/receiver shadows, or animation paths, read [.github/architecture/rendering-and-shadows.md](.github/architecture/rendering-and-shadows.md) and the implementation.**
 
 - **One visible `Polygon` → one leaf DOM element.** Tag = render strategy, cheapest → most expensive:
   - `<b>` — Quads (axis-aligned rects; guarded projective quads on non-Safari; `.vox` direct fast path inside `.polycss-voxel-face` wrappers). Zero atlas memory.
-  - `<u>` — Solid triangles (non-WebKit; `corner-shape` bevel or CSS border trick) and exact corner-shape beveled solids. Zero atlas memory.
+  - `<u>` — Solid triangles (`corner-shape: bevel` primary — our best triangle; falls back to CSS border trick on non-WebKit) and exact `corner-shape` beveled solids. Zero atlas memory.
   - `<i>` — Border-shape clipped solids (Chromium + `pointer:fine` + `hover:hover`). Zero atlas memory.
   - `<s>` — Atlas texture slices, direct `textureImageSource` image leaves, and universal fallback (cannot be disabled).
 - **No JS in the render loop.** Never run `requestAnimationFrame` to paint or update per-polygon DOM nodes when a scene/mesh/camera/light CSS variable can carry the change. The only exceptions are imported glTF/GLB skeletal skinning and the closed `domformat` prepared-runtime scheduler.
@@ -86,7 +86,7 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
   - `pnpm bench:gate:lifecycle` — fail-closed Node SSR + Chromium lifecycle gate (`bench/lifecycle-gate.mjs`): verifies pure Node SSR (zero DOM globals), React `<StrictMode>` remounts and textured `<Poly>` blob URLs, `setOptions` / 3× rebake / `undefined` clears, real `.vox` class updates, stable-topology overrides, dynamic shadow emits, Vue async `src` single-mount, and controls interaction.
   - Shared browser and `ffmpeg` discovery lives in `bench/browser-discovery.mjs`. Gate fail-closed invariants are unit-tested in `bench/{visual,perf,lifecycle}-gate.test.mjs` (`pnpm test:scripts`).
 - **CI (`.github/workflows/ci.yml`)** runs `test-and-build` (`check:guards`, unified `test:coverage`, `build:packages`, `typecheck`, `check:packs`, `check:ir`, `test:website`, website/bench/examples typecheck & builds), path-filtered PR `visual-gate` (Chromium + Firefox), `perf-gate` (paired A/B on Chromium), `lifecycle-gate` (Node SSR + Chromium), and `certify-domformat-browser` / `certify-gallery-domformat-corpus` (path-filtered on PRs, unconditional on `push: main`). `.github/workflows/publish-packages.yml` runs `check:guards`, `test`, `build:packages`, `typecheck`, `check:ir`, `check:packs`, and `morph test:package` before publishing.
-- **Pre-push & dead-code hygiene:** Check `.github/workflows/ci.yml` path filters before editing peripheral packages (`packages/domformat` triggers the 45-minute `certify-domformat-browser` job; `packages/morph` is tested against npm-published `@layoutit/polycss-core` by `test:package:registry`). Always grep the entire repo including `.agents/` (e.g., `.agents/skills/chrome-trace/scripts/`) before deleting any export.
+- **Pre-push & dead-code hygiene:** Check `.github/workflows/ci.yml` path filters before editing peripheral packages (`packages/domformat` triggers the 45-minute `certify-domformat-browser` job; `packages/morph` is tested against npm-published `@layoutit/polycss-core` by `test:package:registry`). Always grep the entire repo including `.agents/` (e.g., `.agents/skills/chrome-trace/scripts/`) and `website/` (including untyped runtime hooks such as `previewBakedSolidLighting` and `:scope > u, :scope > s` in `VanillaScene`) before deleting any export or changing leaf tags.
 
 ## Style / process
 

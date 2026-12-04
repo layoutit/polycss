@@ -7,7 +7,6 @@ export interface LossyApproximateOptions {
   maxAngleDeg?: number;
   maxPlaneDisplacement?: number;
   maxBoundaryDisplacement?: number;
-  isolatedPairs?: boolean;
 }
 
 export interface OptimizeMeshPolygonsOptions {
@@ -30,7 +29,6 @@ export interface ResolvedGeometryNormalizeOptions {
   maxAngleDeg: number;
   maxPlaneDisplacement: number;
   maxBoundaryDisplacement: number;
-  isolatedPairs: boolean;
 }
 
 export interface PlaneNormalizeMeta {
@@ -63,19 +61,6 @@ export interface PairCandidateRank {
   degree: number;
   score: number;
   index: number;
-}
-
-export interface PlanePatchCandidate {
-  indices: number[];
-  source: Polygon[];
-  projected: Polygon[];
-  vertexMoves: VertexPositionMove[];
-  score: number;
-}
-
-export interface PlaneGroupReplacements {
-  polygons: Map<number, Polygon>;
-  vertexMoves: VertexPositionMove[];
 }
 
 export interface TrianglePairSourceCache {

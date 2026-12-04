@@ -47,7 +47,6 @@ const DEFAULT_LOSSY_APPROXIMATE_OPTIONS: Required<LossyApproximateOptions> = {
   maxAngleDeg: 15,
   maxPlaneDisplacement: 0.35,
   maxBoundaryDisplacement: 0.04,
-  isolatedPairs: true,
 };
 
 const AGGRESSIVE_LOSSY_APPROXIMATE_VARIANTS: ReadonlyArray<Required<LossyApproximateOptions>> = [

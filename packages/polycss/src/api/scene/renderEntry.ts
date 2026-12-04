@@ -1,13 +1,12 @@
 /**
- * Per-mesh rendering entry points (synchronous and chunked-async) for
- * `createPolyScene`. Operates purely on `SceneContext` + `MeshEntry`.
+ * Per-mesh rendering entry point for `createPolyScene`.
+ * Operates purely on `SceneContext` + `MeshEntry`.
  */
 import type { Vec3 } from "@layoutit/polycss-core";
 import {
   getSolidPaintDefaults,
   renderPolygonsWithStableTriangles,
   renderPolygonsWithTextureAtlas,
-  renderPolygonsWithTextureAtlasAsync,
   type SolidPaintDefaults,
 } from "../../render/textureAtlas";
 import { createPolyVoxelRenderer } from "../../render/voxelRenderer";
@@ -15,7 +14,7 @@ import { cameraCullRotation, recomputeCameraCullGroups } from "./cameraCull";
 import type { MeshEntry } from "./internalTypes";
 import { applySolidPaintVars } from "./lightingVars";
 import { TEXTURES_READY, clearRendered, setRendered } from "./mountLifecycle";
-import { syncMountedRendered, syncMountedRenderedChunked } from "./mountSync";
+import { syncMountedRendered } from "./mountSync";
 import {
   canRenderVoxelDirect,
   collectAtlasUrlsFromRendered,
@@ -56,12 +55,8 @@ export function renderSceneEntry(
     }
   }
 
-  const resolvedRenderOptions = resolveMeshRenderOptions(ctx, entry, lightDirectionOverride);
-  const entryLighting = resolvedRenderOptions.textureLighting;
-  const renderOptions = {
-    ...resolvedRenderOptions,
-    lightOccludedPolyIndices: undefined as ReadonlySet<number> | undefined,
-  };
+  const renderOptions = resolveMeshRenderOptions(ctx, entry, lightDirectionOverride);
+  const entryLighting = renderOptions.textureLighting;
   let stableAtlas: ReturnType<typeof renderPolygonsWithStableTriangles> = null;
   if (entry.stableDom) {
     const solidPaintDefaults = getSolidPaintDefaults(entry.polygons, renderOptions);
@@ -115,50 +110,4 @@ export function renderSceneEntry(
       entry.onFrameReady();
     }
   }
-}
-
-export async function renderSceneEntryChunked(
-  ctx: SceneContext,
-  entry: MeshEntry,
-  shouldCancel: () => boolean,
-): Promise<boolean> {
-  clearRendered(ctx, entry);
-  const resolvedRenderOptions = resolveMeshRenderOptions(ctx, entry);
-  const entryLighting = resolvedRenderOptions.textureLighting;
-  const renderOptions = {
-    ...resolvedRenderOptions,
-    lightOccludedPolyIndices: undefined as ReadonlySet<number> | undefined,
-  };
-  const atlas = entry.stableDom
-    ? renderPolygonsWithStableTriangles(entry.polygons, renderOptions)
-    : null;
-  if (atlas) {
-    const solidPaintDefaults = getSolidPaintDefaults(entry.polygons, renderOptions);
-    applySolidPaintVars(entry.wrapper, solidPaintDefaults);
-    setRendered(entry, atlas.rendered, atlas.dispose, atlas.pagesReady);
-    recomputeCameraCullGroups(entry);
-    syncMountedRendered(ctx, entry);
-    emitShadowLeaves(ctx, entry);
-    return !shouldCancel();
-  }
-
-  const asyncAtlas = await renderPolygonsWithTextureAtlasAsync(
-    entry.polygons,
-    {
-      ...renderOptions,
-      skipDynamicNormalVars: entryLighting === "dynamic",
-    } as typeof renderOptions & { skipDynamicNormalVars: boolean },
-    shouldCancel,
-  );
-  if (shouldCancel()) {
-    asyncAtlas.dispose();
-    return false;
-  }
-  applySolidPaintVars(entry.wrapper, asyncAtlas.solidPaintDefaults);
-  setRendered(entry, asyncAtlas.rendered, asyncAtlas.dispose, asyncAtlas.pagesReady);
-  entry.skipBucketNormalCleanupOnce = entryLighting === "dynamic" && !entry.stableDom;
-  recomputeCameraCullGroups(entry);
-  const mounted = await syncMountedRenderedChunked(ctx, entry, shouldCancel);
-  if (mounted) emitShadowLeaves(ctx, entry);
-  return mounted;
 }

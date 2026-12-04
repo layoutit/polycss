@@ -467,10 +467,4 @@ export interface PolyAnimationTriangleFrameTarget {
 
 export interface InternalPolyMeshHandle
   extends PolyMeshHandle,
-    PolyAnimationTriangleFrameTarget {
-  setPolygonsChunked(polygons: Polygon[], options?: {
-    merge?: boolean;
-    stableDom?: boolean;
-    recomputeAutoCenter?: boolean;
-  }): Promise<void>;
-}
+    PolyAnimationTriangleFrameTarget {}

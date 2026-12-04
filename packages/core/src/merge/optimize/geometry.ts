@@ -208,34 +208,6 @@ export function averagedVertexPositionMoves(moves: VertexPositionMove[]): Map<st
   return averaged;
 }
 
-export function vertexPositionMovesForProjection(source: Polygon[], projected: Polygon[]): VertexPositionMove[] {
-  const moves: VertexPositionMove[] = [];
-  for (let i = 0; i < source.length; i++) {
-    const sourceVertices = source[i].vertices;
-    const projectedVertices = projected[i]?.vertices;
-    if (!projectedVertices || projectedVertices.length !== sourceVertices.length) continue;
-    for (let j = 0; j < sourceVertices.length; j++) {
-      moves.push({
-        key: vertexKey(sourceVertices[j]),
-        target: projectedVertices[j],
-      });
-    }
-    const sourceTriangles = source[i].textureTriangles ?? [];
-    const projectedTriangles = projected[i]?.textureTriangles ?? [];
-    for (let j = 0; j < sourceTriangles.length; j++) {
-      const projectedTriangle = projectedTriangles[j];
-      if (!projectedTriangle) continue;
-      for (let k = 0; k < sourceTriangles[j].vertices.length; k++) {
-        moves.push({
-          key: vertexKey(sourceTriangles[j].vertices[k]),
-          target: projectedTriangle.vertices[k],
-        });
-      }
-    }
-  }
-  return moves;
-}
-
 export function textureTriangleVertexProjectionMoves(polygons: Polygon[], fit: PlaneFit): VertexPositionMove[] {
   const moves: VertexPositionMove[] = [];
   for (const polygon of polygons) {

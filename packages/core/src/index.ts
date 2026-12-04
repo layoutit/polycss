@@ -26,7 +26,6 @@ export type {
   PolyTextureLightingMode,
   MeshResolution,
 } from "./types";
-export { DEFAULT_PROJECTION } from "./types";
 
 // ── Scene context + normalization ────────────────────────────────
 export {
@@ -44,12 +43,8 @@ export type {
 } from "./scene/context";
 
 // ── Polygon geometry helper ──────────────────────────────────────
-export { polygonFaces, computeTexturePaintMetrics } from "./scene/polygonGeometry";
-export type {
-  PolygonFace,
-  TexturePaintMetrics,
-  TexturePaintMetricsOptions,
-} from "./scene/polygonGeometry";
+export { polygonFaces } from "./scene/polygonGeometry";
+export type { PolygonFace } from "./scene/polygonGeometry";
 
 // ── Rotation math ────────────────────────────────────────────────
 export { rotateVec3, inverseRotateVec3, rotateVec3InWrapperCssFrame } from "./math/rotation";
@@ -89,11 +84,7 @@ export { screenToWorldRay, screenToWorldOnSphere } from "./camera/unproject";
 export type { ScreenToWorldOptions } from "./camera/unproject";
 
 // ── Color & lighting ─────────────────────────────────────────────
-export {
-  parseColor,
-  shadeColor,
-  computeShapeLighting,
-} from "./color/lighting";
+export { parseColor } from "./color/lighting";
 export type { ParsedColor } from "./color/lighting";
 
 export {
@@ -148,7 +139,6 @@ export type {
 } from "./merge/seamRepair";
 export { cullInteriorPolygons } from "./cull/cullInteriorPolygons";
 export type { CullInteriorOptions } from "./cull/cullInteriorPolygons";
-export { computeLightVisibility } from "./cull/lightVisibility";
 export {
   CAMERA_BACKFACE_CULL_EPS,
   VOXEL_CAMERA_CULL_AXIS_EPS,
@@ -365,7 +355,6 @@ export {
   DEFAULT_LIGHT_INTENSITY,
   DEFAULT_AMBIENT_COLOR,
   DEFAULT_AMBIENT_INTENSITY,
-  ASYNC_RENDER_BUDGET_MS,
   BASIS_EPS,
   TEXTURE_TRIANGLE_BLEED,
   TEXTURE_EDGE_REPAIR_ALPHA_MIN,

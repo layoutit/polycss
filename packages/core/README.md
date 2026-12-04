@@ -71,8 +71,7 @@ already-loaded input.
   `BASE_TILE`.
 - **Transforms** — `buildPolyMeshTransform`, `buildPolySceneTransform`,
   rotation and quaternion helpers.
-- **Color + lighting** — `parseColor`, `parsePureColor`, `shadeColor`,
-  `computeShapeLighting`.
+- **Color + lighting** — `parseColor`, `parsePureColor`, `shadePolygon`.
 - **Primitives** — `boxPolygons`, `planePolygons`, `spherePolygons`,
   `cylinderPolygons`, `conePolygons`, `torusPolygons`, `ringPolygons`,
   `axesHelperPolygons`, and the Platonic solids.

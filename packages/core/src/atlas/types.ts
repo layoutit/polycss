@@ -324,15 +324,6 @@ export interface SolidTrianglePlanOptions {
   strategies?: PolyRenderStrategiesOption;
   seamBleed?: PolySeamBleed;
   seamEdges?: Set<number>;
-  /**
-   * Indices (into the polygon array being planned) of polygons that the
-   * directional light cannot physically reach because another polygon of
-   * the same mesh is between them and the light source. Per-polygon
-   * directScale is forced to 0 for indices in this set, so they receive
-   * ambient lighting only — matching what a shadow-map-equivalent pass
-   * would produce.
-   */
-  lightOccludedPolyIndices?: ReadonlySet<number>;
 }
 
 /** Internal solid-triangle plan options (extends SolidTrianglePlanOptions). */
@@ -356,11 +347,4 @@ export interface ComputeTextureAtlasPlanOptions {
   textureEdgeRepairEdges?: Set<number>;
   seamBleed?: PolySeamBleed;
   seamEdges?: Set<number>;
-  /** Indices of polygons that the directional light cannot reach because
-   *  another polygon of the same mesh occludes them (precomputed via
-   *  {@link import("../cull/lightVisibility").computeLightVisibility}). When
-   *  `index ∈ lightOccludedPolyIndices`, the polygon's direct lighting term
-   *  is forced to zero and only ambient remains. Matches the vanilla
-   *  renderer's self-shadow path. */
-  lightOccludedPolyIndices?: ReadonlySet<number>;
 }
