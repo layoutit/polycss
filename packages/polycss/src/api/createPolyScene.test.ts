@@ -2765,3 +2765,74 @@ describe("scene.add — meshResolution option", () => {
     expect(host.querySelectorAll("i,b,s,u").length).toBeGreaterThan(0);
   });
 });
+
+describe("mesh.setTransform — shadow clearing and no-op stability", () => {
+  let host: HTMLElement;
+  let scene: PolySceneHandle;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => {
+    scene?.destroy();
+    if (host.parentNode) host.parentNode.removeChild(host);
+  });
+
+  it("re-emits cast shadow when position is cleared to undefined, and skips re-emit when only id changes", () => {
+    scene = makeScene(host, {
+      textureLighting: "baked",
+      directionalLight: { direction: [0, 0, 1], intensity: 0.8 },
+    });
+    const floor: Polygon = {
+      vertices: [
+        [-20, -20, 0],
+        [20, -20, 0],
+        [20, 20, 0],
+        [-20, 20, 0],
+      ],
+      color: "#cccccc",
+    };
+    const casterPoly: Polygon = {
+      // -Z facing quad above the floor casts onto the +Z floor under +Z light.
+      vertices: [
+        [-1, -1, 4],
+        [-1, 1, 4],
+        [1, 1, 4],
+        [1, -1, 4],
+      ],
+      color: "#ff0000",
+    };
+    scene.add(makeParseResult([floor]), { receiveShadow: true, merge: false });
+    const caster = scene.add(makeParseResult([casterPoly]), {
+      id: "box-a",
+      position: [8, 0, 0],
+      castShadow: true,
+      merge: false,
+    });
+
+    const svgBefore = host.querySelector(".polycss-shadow") as SVGSVGElement | null;
+    expect(svgBefore).not.toBeNull();
+    const pathBefore = svgBefore!.querySelector("path") as SVGPathElement | null;
+    expect(pathBefore).not.toBeNull();
+    const dAtOffset = pathBefore!.getAttribute("d");
+    const transformAtOffset = svgBefore!.style.transform;
+    expect(dAtOffset).toBeTruthy();
+
+    // Changing only `id` while passing an equal `position` tuple must NOT re-emit shadow DOM.
+    const spySetAttr = vi.spyOn(pathBefore!, "setAttribute");
+    caster.setTransform({ id: "box-b", position: [8, 0, 0] });
+    expect(spySetAttr).not.toHaveBeenCalled();
+    spySetAttr.mockRestore();
+
+    // Clearing `position` back to `undefined` must move the shadow back to origin.
+    caster.setTransform({ position: undefined });
+    const svgAfter = host.querySelector(".polycss-shadow") as SVGSVGElement | null;
+    const pathAfter = svgAfter?.querySelector("path") as SVGPathElement | null;
+    expect(pathAfter).not.toBeNull();
+    expect(
+      pathAfter!.getAttribute("d") !== dAtOffset || svgAfter!.style.transform !== transformAtOffset,
+    ).toBe(true);
+  });
+});

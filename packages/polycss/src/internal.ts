@@ -42,9 +42,14 @@ export {
 
 export {
   clearOwnedDomNodes,
+  mergeMeshLoadOptions,
+  meshSyncTransformEqual,
+  pickMeshSyncTransform,
   renderStandaloneMeshIntoWrapper,
   restoreVoxelMeshClass,
+  serializeLoadMeshOptions,
 } from "./api/standaloneMesh";
+export type { MeshSyncTransform, MeshSyncTransformSource } from "./api/standaloneMesh";
 
 export { shadowOptionKey } from "./api/scene/equality";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shadowOptsEqual, strategiesEqual, vec3Equal } from "./equality";
+import { scaleEqual, shadowOptsEqual, strategiesEqual, vec3Equal } from "./equality";
 
 describe("strategiesEqual", () => {
   it("two undefined are equal", () => {
@@ -36,6 +36,18 @@ describe("vec3Equal", () => {
   });
   it("any differing component breaks equality", () => {
     expect(vec3Equal([1, 2, 3], [1, 2, 4])).toBe(false);
+  });
+});
+
+describe("scaleEqual", () => {
+  it("handles undefined, numbers, NaN, tuples, and mixed scalar/tuple forms", () => {
+    expect(scaleEqual(undefined, undefined)).toBe(true);
+    expect(scaleEqual(2, 2)).toBe(true);
+    expect(scaleEqual(Number.NaN, Number.NaN)).toBe(true);
+    expect(scaleEqual([1, 2, 3], [1, 2, 3])).toBe(true);
+    expect(scaleEqual(2, undefined)).toBe(false);
+    expect(scaleEqual([1, 2, 3], [1, 2, 4])).toBe(false);
+    expect(scaleEqual(1, [1, 1, 1])).toBe(false);
   });
 });
 

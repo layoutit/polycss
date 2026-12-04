@@ -14,13 +14,14 @@
  * on unmount/src-change — exposed so callers can release early in custom
  * teardown flows.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Polygon,
   ParseResult,
   LoadMeshOptions,
 } from "@layoutit/polycss-core";
 import { loadMesh } from "@layoutit/polycss-core";
+import { serializeLoadMeshOptions } from "@layoutit/polycss/internal";
 
 export type UseMeshOptions = LoadMeshOptions;
 
@@ -55,6 +56,9 @@ export function usePolyMesh(src: string, options?: UseMeshOptions): UseMeshResul
   // Active parse result we own. Mutable ref because we need synchronous
   // access from cleanup paths without waiting for re-render.
   const activeResultRef = useRef<ParseResult | null>(null);
+  const optionsRef = useRef<UseMeshOptions | undefined>(options);
+  optionsRef.current = options;
+  const optionsKey = useMemo(() => serializeLoadMeshOptions(options), [options]);
 
   const dispose = useCallback(() => {
     const r = activeResultRef.current;
@@ -93,7 +97,7 @@ export function usePolyMesh(src: string, options?: UseMeshOptions): UseMeshResul
     // promise resolution (or rejection).
     const prevResult = activeResultRef.current;
 
-    loadMesh(src, options)
+    loadMesh(src, optionsRef.current)
       .then((result) => {
         if (cancelled) {
           // Race: this result is stale — clean it up immediately and keep
@@ -140,7 +144,7 @@ export function usePolyMesh(src: string, options?: UseMeshOptions): UseMeshResul
     return () => {
       cancelled = true;
     };
-  }, [src, dispose]);
+  }, [src, optionsKey, dispose]);
 
   // Final cleanup — revoke all minted blob URLs when the component unmounts.
   useEffect(() => {

@@ -14,6 +14,7 @@ import {
   type SolidPaintDefaults,
 } from "../../render/textureAtlas";
 import { applyMeshLightVarOverride } from "./bakedLighting";
+import { scaleEqual, vec3Equal } from "./equality";
 import {
   canDomCullCamera,
   recomputeCameraCullGroups,
@@ -488,6 +489,9 @@ export function addSceneMeshEntry(
       const prevReceiveShadow = entry.receiveShadow;
       const prevShadowDef = entry.shadowDefinition;
       const prevExclude = entry.excludeFromAutoCenter;
+      const prevPosition = transform.position;
+      const prevRotation = transform.rotation;
+      const prevScale = transform.scale;
       if (hasOwn("castShadow")) entry.castShadow = !!t.castShadow;
       if (hasOwn("receiveShadow")) entry.receiveShadow = !!t.receiveShadow;
       if (hasOwn("shadowDefinition")) entry.shadowDefinition = t.shadowDefinition;
@@ -500,12 +504,15 @@ export function addSceneMeshEntry(
       if (hasOwn("onFrameReady")) entry.onFrameReady = t.onFrameReady;
       let renderOverrideChanged = false;
       for (const key of RENDER_OVERRIDE_KEYS) {
-        if (Object.prototype.hasOwnProperty.call(t, key) && entry.renderOverrides[key] !== t[key]) {
+        if (Object.prototype.hasOwnProperty.call(t, key) && !Object.is(entry.renderOverrides[key], t[key])) {
           (entry.renderOverrides as Record<string, unknown>)[key] = t[key];
           renderOverrideChanged = true;
         }
       }
       transform = { ...transform, ...t };
+      const positionChanged = !vec3Equal(prevPosition, transform.position);
+      const rotationChanged = !vec3Equal(prevRotation, transform.rotation);
+      const scaleChanged = !scaleEqual(prevScale, transform.scale);
       if (!isSceneRootWrapper) {
         const css2 = buildMeshTransform(transform);
         wrapper.style.transform = css2 ?? "";
@@ -518,7 +525,7 @@ export function addSceneMeshEntry(
           renderEntry(entry);
         }
       }
-      if (t.rotation !== undefined) syncMountedRenderedForCameraChange(ctx, entry, true);
+      if (rotationChanged) syncMountedRenderedForCameraChange(ctx, entry, true);
       if (entry.excludeFromAutoCenter !== prevExclude) recomputeAutoCenter();
       if (entry.castShadow !== prevCastShadow) {
         if (entry.voxelSource) renderEntry(entry);
@@ -531,14 +538,14 @@ export function addSceneMeshEntry(
         emitSceneShadows(ctx);
       }
       if (
-        (t.position !== undefined || t.rotation !== undefined || t.scale !== undefined) &&
+        (positionChanged || rotationChanged || scaleChanged) &&
         (entry.castShadow || entry.receiveShadow)
       ) {
         recomputeShadowGround(ctx);
         invalidateShadowLightCache(ctx);
         emitSceneShadows(ctx);
       }
-      if (entry.shadowDefinition !== prevShadowDef && (entry.castShadow || entry.receiveShadow)) {
+      if (!Object.is(entry.shadowDefinition, prevShadowDef) && (entry.castShadow || entry.receiveShadow)) {
         invalidateShadowLightCache(ctx);
         emitSceneShadows(ctx);
       }

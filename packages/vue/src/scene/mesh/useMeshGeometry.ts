@@ -6,6 +6,7 @@
 import { computed, ref, watch } from "vue";
 import type { MeshResolution, ParseResult, Polygon } from "@layoutit/polycss-core";
 import { optimizeMeshPolygons, recenterPolygons } from "@layoutit/polycss-core";
+import { mergeMeshLoadOptions } from "@layoutit/polycss/internal";
 import { usePolyMesh, type UseMeshOptions } from "../useMesh";
 
 export { recenterPolygons };
@@ -26,13 +27,10 @@ export function useMeshGeometry(props: MeshGeometryProps) {
   const srcRef = computed(() => props.src ?? "");
   // Merge parseOptions + mtl + meshResolution into the options passed to
   // usePolyMesh. Top-level meshResolution wins over parseOptions.meshResolution.
-  const meshOptions = computed(() => {
-    const opts: UseMeshOptions = { ...(props.parseOptions ?? {}) };
-    if (props.mtl) opts.mtlUrl = props.mtl;
-    if (props.meshResolution !== undefined) opts.meshResolution = props.meshResolution;
-    return Object.keys(opts).length > 0 ? opts : undefined;
-  });
-  const fetched = usePolyMesh(srcRef, meshOptions.value);
+  const meshOptions = computed(() =>
+    mergeMeshLoadOptions(props.parseOptions, props.mtl, props.meshResolution),
+  );
+  const fetched = usePolyMesh(srcRef, meshOptions);
 
   const propPolygons = computed<Polygon[]>(() =>
     props.src ? fetched.polygons.value : (props.polygons ?? [])
@@ -56,14 +54,15 @@ export function useMeshGeometry(props: MeshGeometryProps) {
   // vanilla's scene.add path which always runs optimizeMeshPolygons. Skip
   // when `merge={false}` (helpers, imperative-edit callers that need
   // stable polygon refs).
-  const sourcePolygons = computed<Polygon[]>(() =>
-    props.merge
+  const sourcePolygons = computed<Polygon[]>(() => {
+    const effectiveMeshResolution = meshOptions.value?.meshResolution;
+    return props.merge
       ? optimizeMeshPolygons(
           rawSourcePolygons.value,
-          props.meshResolution !== undefined ? { meshResolution: props.meshResolution } : undefined,
+          effectiveMeshResolution !== undefined ? { meshResolution: effectiveMeshResolution } : undefined,
         )
-      : rawSourcePolygons.value,
-  );
+      : rawSourcePolygons.value;
+  });
 
   const polygons = computed<Polygon[]>(() =>
     props.autoCenter ? recenterPolygons(sourcePolygons.value) : sourcePolygons.value

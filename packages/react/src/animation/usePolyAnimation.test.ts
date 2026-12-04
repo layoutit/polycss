@@ -217,6 +217,20 @@ describe("usePolyAnimation — RAF loop", () => {
 
     expect(rafSpy).not.toHaveBeenCalled();
   });
+
+  it("does not throw when requestAnimationFrame is unavailable (SSR)", () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    vi.stubGlobal("cancelAnimationFrame", undefined);
+
+    const clips = [makeClip(0, "walk")];
+    const ctrl = makeController(clips);
+    const target = makeTarget();
+
+    expect(() => {
+      const harness = renderHarness({ clips, controller: ctrl, root: target });
+      harness.unmount();
+    }).not.toThrow();
+  });
 });
 
 // ── Mixer drives setPolygons ──────────────────────────────────────────────────

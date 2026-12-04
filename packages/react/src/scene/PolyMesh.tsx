@@ -30,8 +30,11 @@ import type {
 import { buildPolyMeshTransform } from "@layoutit/polycss-core";
 import {
   clearOwnedDomNodes,
+  meshSyncTransformEqual,
+  pickMeshSyncTransform,
   renderStandaloneMeshIntoWrapper,
   restoreVoxelMeshClass,
+  type MeshSyncTransform,
 } from "@layoutit/polycss/internal";
 import type {
   PolyMeshHandle as RuntimeMeshHandle,
@@ -185,29 +188,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   const standaloneOwnedRef = useRef<Set<Node>>(new Set());
   const standaloneReadyRef = useRef<Promise<void>>(RESOLVED_PROMISE);
 
-  const propsRef = useRef({
-    id,
-    position,
-    scale,
-    rotation,
-    autoCenter,
-    excludeFromAutoCenter,
-    renderPolygon,
-    meshResolution,
-    castShadow,
-    receiveShadow,
-    shadowDefinition,
-    textureLighting,
-    textureQuality,
-    textureLeafSizing,
-    textureImageRendering,
-    textureBackend,
-    textureProjection,
-    seamBleed,
-    atomicAtlas,
-    onFrameReady,
-  });
-  propsRef.current = {
+  const latestProps = {
     id,
     position,
     scale,
@@ -229,6 +210,8 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
     atomicAtlas,
     onFrameReady,
   };
+  const propsRef = useRef(latestProps);
+  propsRef.current = latestProps;
   const polygonsRef = useRef(polygons);
   polygonsRef.current = polygons;
 
@@ -321,23 +304,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
   const runtimeSceneSlot = sceneCtx?.runtimeSceneSlot ?? null;
   const appliedTransformRef = useRef<{
     mesh: RuntimeMeshHandle;
-    id: string | undefined;
-    position: PolyMeshProps["position"];
-    scale: PolyMeshProps["scale"];
-    rotation: PolyMeshProps["rotation"];
-    castShadow: boolean;
-    receiveShadow: boolean;
-    shadowDefinition: PolyMeshProps["shadowDefinition"];
-    excludeFromAutoCenter: boolean;
-    textureLighting: PolyMeshProps["textureLighting"];
-    textureQuality: PolyMeshProps["textureQuality"];
-    textureLeafSizing: PolyMeshProps["textureLeafSizing"];
-    textureImageRendering: PolyMeshProps["textureImageRendering"];
-    textureBackend: PolyMeshProps["textureBackend"];
-    textureProjection: PolyMeshProps["textureProjection"];
-    seamBleed: PolyMeshProps["seamBleed"];
-    atomicAtlas: boolean;
-    onFrameReady: PolyMeshProps["onFrameReady"];
+    sync: MeshSyncTransform;
   } | null>(null);
   useIsomorphicLayoutEffect(() => {
     const el = wrapperRef.current;
@@ -361,10 +328,7 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
       teardown();
       if (!scene) return;
       const p = propsRef.current;
-      const castShadowBool = Boolean(p.castShadow);
-      const receiveShadowBool = Boolean(p.receiveShadow);
-      const excludeBool = Boolean(p.excludeFromAutoCenter);
-      const atomicAtlasBool = Boolean(p.atomicAtlas);
+      const sync = pickMeshSyncTransform(p);
       const mesh = scene.add(
         {
           polygons: polygonsRef.current,
@@ -375,50 +339,15 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
         },
         {
           wrapper: el,
-          id: p.id,
-          position: p.position,
-          scale: p.scale,
-          rotation: p.rotation,
           merge: false,
           meshResolution: p.meshResolution,
           autoCenter: false,
-          excludeFromAutoCenter: excludeBool,
-          castShadow: castShadowBool,
-          receiveShadow: receiveShadowBool,
-          shadowDefinition: p.shadowDefinition,
-          textureLighting: p.textureLighting,
-          textureQuality: p.textureQuality,
-          textureLeafSizing: p.textureLeafSizing,
-          textureImageRendering: p.textureImageRendering,
-          textureBackend: p.textureBackend,
-          textureProjection: p.textureProjection,
-          seamBleed: p.seamBleed,
-          atomicAtlas: atomicAtlasBool,
-          onFrameReady: p.onFrameReady,
+          ...sync,
         },
       );
       runtimeMeshRef.current = mesh;
       mountedPolygonsRef.current = polygonsRef.current;
-      appliedTransformRef.current = {
-        mesh,
-        id: p.id,
-        position: p.position,
-        scale: p.scale,
-        rotation: p.rotation,
-        castShadow: castShadowBool,
-        receiveShadow: receiveShadowBool,
-        shadowDefinition: p.shadowDefinition,
-        excludeFromAutoCenter: excludeBool,
-        textureLighting: p.textureLighting,
-        textureQuality: p.textureQuality,
-        textureLeafSizing: p.textureLeafSizing,
-        textureImageRendering: p.textureImageRendering,
-        textureBackend: p.textureBackend,
-        textureProjection: p.textureProjection,
-        seamBleed: p.seamBleed,
-        atomicAtlas: atomicAtlasBool,
-        onFrameReady: p.onFrameReady,
-      };
+      appliedTransformRef.current = { mesh, sync };
     };
 
     if (runtimeSceneSlot.current) {
@@ -469,73 +398,13 @@ export const PolyMesh = forwardRef<PolyMeshHandle, PolyMeshProps>(function PolyM
       appliedTransformRef.current = null;
       return;
     }
-    const castShadowBool = Boolean(castShadow);
-    const receiveShadowBool = Boolean(receiveShadow);
-    const excludeBool = Boolean(excludeFromAutoCenter);
-    const atomicAtlasBool = Boolean(atomicAtlas);
+    const sync = pickMeshSyncTransform(propsRef.current);
     const prev = appliedTransformRef.current;
-    if (
-      prev &&
-      prev.mesh === mesh &&
-      prev.id === id &&
-      Object.is(prev.position, position) &&
-      Object.is(prev.scale, scale) &&
-      Object.is(prev.rotation, rotation) &&
-      prev.castShadow === castShadowBool &&
-      prev.receiveShadow === receiveShadowBool &&
-      prev.shadowDefinition === shadowDefinition &&
-      prev.excludeFromAutoCenter === excludeBool &&
-      prev.textureLighting === textureLighting &&
-      prev.textureQuality === textureQuality &&
-      prev.textureLeafSizing === textureLeafSizing &&
-      prev.textureImageRendering === textureImageRendering &&
-      prev.textureBackend === textureBackend &&
-      prev.textureProjection === textureProjection &&
-      prev.seamBleed === seamBleed &&
-      prev.atomicAtlas === atomicAtlasBool &&
-      Object.is(prev.onFrameReady, onFrameReady)
-    ) {
+    if (prev && prev.mesh === mesh && meshSyncTransformEqual(prev.sync, sync)) {
       return;
     }
-    appliedTransformRef.current = {
-      mesh,
-      id,
-      position,
-      scale,
-      rotation,
-      castShadow: castShadowBool,
-      receiveShadow: receiveShadowBool,
-      shadowDefinition,
-      excludeFromAutoCenter: excludeBool,
-      textureLighting,
-      textureQuality,
-      textureLeafSizing,
-      textureImageRendering,
-      textureBackend,
-      textureProjection,
-      seamBleed,
-      atomicAtlas: atomicAtlasBool,
-      onFrameReady,
-    };
-    mesh.setTransform({
-      id,
-      position,
-      scale,
-      rotation,
-      castShadow: castShadowBool,
-      receiveShadow: receiveShadowBool,
-      shadowDefinition,
-      excludeFromAutoCenter: excludeBool,
-      textureLighting,
-      textureQuality,
-      textureLeafSizing,
-      textureImageRendering,
-      textureBackend,
-      textureProjection,
-      seamBleed,
-      atomicAtlas: atomicAtlasBool,
-      onFrameReady,
-    });
+    appliedTransformRef.current = { mesh, sync };
+    mesh.setTransform(sync);
   }, [
     runtimeSceneSlot,
     id,

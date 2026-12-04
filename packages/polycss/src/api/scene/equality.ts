@@ -26,6 +26,17 @@ export function vec3Equal(a: Vec3 | undefined, b: Vec3 | undefined): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
 
+export function scaleEqual(
+  a: number | Vec3 | undefined,
+  b: number | Vec3 | undefined,
+): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+  }
+  return false;
+}
+
 export function shadowOptionKey(shadow: PolySceneOptions["shadow"] | undefined): string {
   if (!shadow) return "";
   return [
