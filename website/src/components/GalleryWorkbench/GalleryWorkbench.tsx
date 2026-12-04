@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   PolyMeshHandle as ReactPolyMeshHandle,
   Polygon,
@@ -7,8 +7,7 @@ import type {
 import type {
   PolyMeshHandle as VanillaPolyMeshHandle,
 } from "@layoutit/polycss";
-import { exportPolySceneSnapshot, normalizeSolidColorKey as inspectorColorKey, optimizeAnimatedMeshPolygons, parsePureColor } from "@layoutit/polycss";
-import { screenToWorldOnSphere } from "@layoutit/polycss-core";
+import { exportPolySceneSnapshot, normalizeSolidColorKey as inspectorColorKey, optimizeAnimatedMeshPolygons } from "@layoutit/polycss";
 import type { InspectorColorGroup, InspectorMesh } from "../Inspector";
 import { VanillaScene, type VanillaSceneTransientHandle } from "../VanillaScene";
 import { ReactScene } from "../ReactScene";
@@ -25,6 +24,7 @@ import {
 import { ModelsSidebar } from "../ModelsSidebar";
 import { DropOverlay } from "../DropOverlay";
 import { StatsOverlay } from "../StatsOverlay";
+import { openCodePen } from "../helpers/codePen";
 import {
   activeMeshResolution,
   POLYCSS_DEFAULT_PERSPECTIVE,
@@ -43,20 +43,29 @@ import {
   GALLERY_BUCKET_ORDER,
   galleryBucketForPreset,
   galleryBucketRank,
-  stripParenthesizedText,
 } from "./presets";
 import {
   EMPTY_METRICS,
   measureDom,
 } from "./helpers/domMetrics";
 import {
-  applyDebugMatrixPrecision,
-  applyDebugBorderShapePrecision,
-  applyDebugTriangleBrushPrecision,
-  applyDebugSolidColorHex,
-  applyDebugInlineStyleOrder,
-  applyDebugInlineStyleMinify,
-} from "./helpers/debugPrecision";
+  ALL_PRESET_IDS,
+  PRESET_PICKER_ITEMS,
+  applyGalleryDebugDom,
+  compareInspectorColors,
+  parserDefaultsFor,
+  parserStateFor,
+  polygonHasTextureData,
+  polygonHasTexturePaint,
+  presetPickerItem,
+  randomPreset,
+  resolveInitialPreset,
+  responsiveShadowMaxExtend,
+  responsiveShadowPreviewMaxExtend,
+  sceneDefaultsFor,
+  sceneDefaultsForPresetId,
+  withSolidMaterials,
+} from "./helpers/galleryDefaults";
 import { defaultZoomForModel } from "./helpers/smartDefaults";
 import { directionalFromOptions, ambientFromOptions } from "./helpers/lighting";
 import {
@@ -65,7 +74,6 @@ import {
   firstSelectableAnimationValue,
   hasAnimationValue,
 } from "./helpers/animationClips";
-import { responsiveZoomScaleForViewport } from "./helpers/responsivePresentation";
 import {
   useDroppedFiles,
   usePresetLoader,
@@ -76,630 +84,13 @@ import {
   setRoutePresetId,
   setRouteSceneOptions,
   clearRouteSceneOptions,
-  routeInitialPresetId,
   routeInitialSceneOptions,
   routeHasSceneOptions,
 } from "./hooks";
+import { useLightRotationDrag, useResponsiveViewportZoomScale } from "./hooks/useLightRotationDrag";
 import { useFpvHost } from "../fpv";
-import type { ObjParseOptions, GltfParseOptions, VoxParseOptions, StlParseOptions } from "@layoutit/polycss";
 
 type MobileGalleryPanel = "models" | "controls" | null;
-
-function presetPickerItem(preset: PresetModel, local = false) {
-  const label = local ? `Dropped: ${stripParenthesizedText(preset.label)}` : stripParenthesizedText(preset.label);
-  const category = galleryBucketForPreset(preset);
-  return {
-    id: preset.id,
-    label,
-    category,
-    searchText: [
-      label,
-      preset.label,
-      category,
-      preset.category,
-      preset.kind,
-      preset.attribution?.creator,
-      preset.attribution?.license,
-    ].filter(Boolean).join(" ").toLowerCase(),
-  };
-}
-
-const PRESET_PICKER_ITEMS = PRESETS.map((preset) => presetPickerItem(preset));
-const ALL_PRESET_IDS = PRESETS.map((p) => p.id);
-
-const DEFAULT_SCENE: SceneOptionsState = {
-  renderer: "vanilla",
-  animationPaused: false,
-  animationTimeScale: 1,
-  autoCenter: true,
-  interactive: true,
-  animate: false,
-  showAxes: false,
-  selection: false,
-  hoverEffects: false,
-  showLight: false,
-  zoom: PRESETS[0].zoom ?? 0.35,
-  rotX: PRESETS[0].rotX ?? 65,
-  rotY: PRESETS[0].rotY ?? 45,
-  perspective: undefined,
-  lightAzimuth: 40,
-  lightElevation: 45,
-  lightIntensity: 4.5,
-  lightColor: "#ffffff",
-  ambientIntensity: 0.55,
-  ambientColor: "#ffffff",
-  textureLighting: "baked",
-  textureQuality: "auto",
-  solidMaterials: false,
-  matrixPrecision: "exact",
-  borderShapePrecision: "exact",
-  meshResolution: "lossy",
-  interiorFill: false,
-  outlinePolygons: false,
-  dragMode: "orbit",
-  target: [0, 0, 0],
-  disableStrategies: [],
-  castShadow: false,
-  selfShadow: false,
-  shadowMaxExtend: 2000,
-  shadowParametric: true,
-  shadowDefinition: 35,
-  shadowStyle: "vector",
-  shadowFollowAnimation: true,
-  shadowOpacity: 0.25,
-  showGround: false,
-  groundColor: "#7d848e",
-  fpvLook: true,
-  fpvMove: true,
-  fpvJump: true,
-  fpvCrouch: true,
-  fpvMoveSpeed: 30,
-  fpvJumpVelocity: 25,
-  fpvGravity: 60,
-  fpvEyeHeight: 6,
-  fpvCrouchHeight: 3,
-  fpvLookSensitivity: 0.15,
-  fpvInvertY: false,
-  fpvRenderDistance: 40,
-  snapToGrid: true,
-  gridResolution: 5,
-  gridTone: "gray",
-};
-
-const DEFAULT_PARSER: ParserOptionsState = {
-  targetSize: 60,
-  defaultColor: "#8b95a1",
-};
-
-const LIGHT_HELPER_TILE = 50;
-const LIGHT_HELPER_SELECTOR = ".dn-light-helper";
-const RESPONSIVE_SHADOW_EXTEND_BASE = 3200;
-const RESPONSIVE_SHADOW_EXTEND_MIN = 2000;
-const RESPONSIVE_SHADOW_PREVIEW_EXTEND_BASE = 1800;
-const RESPONSIVE_SHADOW_PREVIEW_EXTEND_MIN = 800;
-
-function responsiveCappedShadowMaxExtend(
-  value: number,
-  viewportScale: number,
-  base: number,
-  min: number,
-): number {
-  if (viewportScale >= 0.995) return value;
-  const cap = Math.max(
-    min,
-    Math.round(base * viewportScale),
-  );
-  return Math.min(value, cap);
-}
-
-function responsiveShadowMaxExtend(value: number, viewportScale: number): number {
-  return responsiveCappedShadowMaxExtend(
-    value,
-    viewportScale,
-    RESPONSIVE_SHADOW_EXTEND_BASE,
-    RESPONSIVE_SHADOW_EXTEND_MIN,
-  );
-}
-
-function responsiveShadowPreviewMaxExtend(value: number, viewportScale: number): number {
-  return responsiveCappedShadowMaxExtend(
-    value,
-    viewportScale,
-    RESPONSIVE_SHADOW_PREVIEW_EXTEND_BASE,
-    RESPONSIVE_SHADOW_PREVIEW_EXTEND_MIN,
-  );
-}
-
-function initialResponsiveZoomScale(): number {
-  if (typeof window === "undefined") return 1;
-  return responsiveZoomScaleForViewport(window.innerWidth, window.innerHeight);
-}
-
-function useResponsiveViewportZoomScale(
-  viewportRef: RefObject<HTMLDivElement | null>,
-): number {
-  const [scale, setScale] = useState(initialResponsiveZoomScale);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    const updateScale = (width: number, height: number): void => {
-      const next = responsiveZoomScaleForViewport(width, height);
-      setScale((current) => Math.abs(current - next) < 0.005 ? current : next);
-    };
-    const readScale = (): void => {
-      const rect = viewport.getBoundingClientRect();
-      updateScale(rect.width, rect.height);
-    };
-
-    readScale();
-    window.addEventListener("resize", readScale);
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver((entries) => {
-        const rect = entries[0]?.contentRect;
-        if (rect) updateScale(rect.width, rect.height);
-        else readScale();
-      });
-      observer.observe(viewport);
-    }
-
-    return () => {
-      window.removeEventListener("resize", readScale);
-      observer?.disconnect();
-    };
-  }, [viewportRef]);
-
-  return scale;
-}
-
-interface ScreenPoint {
-  x: number;
-  y: number;
-}
-
-function wrapDegrees(value: number): number {
-  return ((value % 360) + 360) % 360;
-}
-
-function clampLightElevation(value: number): number {
-  return Math.max(0, Math.min(90, value));
-}
-
-function lightDirectionFromAngles(azimuth: number, elevation: number): ReactVec3 {
-  const az = (azimuth * Math.PI) / 180;
-  const el = (elevation * Math.PI) / 180;
-  const cosEl = Math.cos(el);
-  return [
-    cosEl * Math.sin(az),
-    cosEl * Math.cos(az),
-    Math.sin(el),
-  ];
-}
-
-function projectLightDirectionToScreen(
-  direction: ReactVec3,
-  sceneOptions: SceneOptionsState,
-  radiusCss: number,
-): ReactVec3 {
-  const [dx, dy, dz] = direction;
-  const x = dx * radiusCss;
-  const y = dy * radiusCss;
-  const z = dz * radiusCss;
-  const rotY = (sceneOptions.rotY * Math.PI) / 180;
-  const rotX = (sceneOptions.rotX * Math.PI) / 180;
-  const cosY = Math.cos(rotY);
-  const sinY = Math.sin(rotY);
-  const cosX = Math.cos(rotX);
-  const sinX = Math.sin(rotX);
-  const x1 = x * cosY - y * sinY;
-  const y1 = x * sinY + y * cosY;
-  const y2 = y1 * cosX - z * sinX;
-  const z2 = y1 * sinX + z * cosX;
-  return [x1 * sceneOptions.zoom, y2 * sceneOptions.zoom, z2 * sceneOptions.zoom];
-}
-
-function lightAnglesFromScreenOffset(
-  offset: ScreenPoint,
-  sceneOptions: SceneOptionsState,
-  radiusCss: number,
-): { lightAzimuth: number; lightElevation: number } {
-  const zoomedRadius = Math.max(1, radiusCss * Math.max(0.001, sceneOptions.zoom));
-  let qx = offset.x / zoomedRadius;
-  let qy = offset.y / zoomedRadius;
-  const len = Math.hypot(qx, qy);
-  if (len > 1) {
-    qx /= len;
-    qy /= len;
-  }
-
-  const currentDirection = lightDirectionFromAngles(
-    sceneOptions.lightAzimuth,
-    sceneOptions.lightElevation,
-  );
-  const currentProjected = projectLightDirectionToScreen(currentDirection, sceneOptions, 1);
-  const qzSign = currentProjected[2] >= 0 ? 1 : -1;
-  const qz = qzSign * Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy));
-
-  const rotY = (sceneOptions.rotY * Math.PI) / 180;
-  const rotX = (sceneOptions.rotX * Math.PI) / 180;
-  const cosY = Math.cos(rotY);
-  const sinY = Math.sin(rotY);
-  const cosX = Math.cos(rotX);
-  const sinX = Math.sin(rotX);
-
-  const x1 = qx;
-  const y1 = qy * cosX + qz * sinX;
-  const z = -qy * sinX + qz * cosX;
-  const dx = x1 * cosY + y1 * sinY;
-  const dy = -x1 * sinY + y1 * cosY;
-  const dz = Math.max(-1, Math.min(1, z));
-  return {
-    lightAzimuth: wrapDegrees((Math.atan2(dx, dy) * 180) / Math.PI),
-    lightElevation: clampLightElevation((Math.asin(dz) * 180) / Math.PI),
-  };
-}
-
-function elementScreenCenter(element: HTMLElement): ScreenPoint {
-  const leaves = Array.from(element.querySelectorAll<HTMLElement>("b,i,s,u"));
-  const rects = (leaves.length > 0 ? leaves : [element])
-    .map((el) => el.getBoundingClientRect())
-    .filter((rect) => rect.width > 0 || rect.height > 0);
-  if (rects.length === 0) {
-    const rect = element.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  }
-  const minX = Math.min(...rects.map((rect) => rect.left));
-  const maxX = Math.max(...rects.map((rect) => rect.right));
-  const minY = Math.min(...rects.map((rect) => rect.top));
-  const maxY = Math.max(...rects.map((rect) => rect.bottom));
-  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-}
-
-function applyGalleryDebugDom(root: HTMLElement, options: SceneOptionsState): void {
-  applyDebugMatrixPrecision(root, options.matrixPrecision);
-  applyDebugBorderShapePrecision(root, options.borderShapePrecision);
-  applyDebugTriangleBrushPrecision(root);
-  applyDebugSolidColorHex(root);
-  applyDebugInlineStyleOrder(root);
-  applyDebugInlineStyleMinify(root);
-}
-
-function useLightRotationDrag(
-  viewportRef: RefObject<HTMLDivElement | null>,
-  sceneOptions: SceneOptionsState,
-  helperScale: number,
-  helperTarget: [number, number, number],
-  gizmoDragging: boolean,
-  onCommitScene: (partial: Partial<SceneOptionsState>) => void,
-  canPreviewSceneOptions: (options: SceneOptionsState) => boolean,
-  onPreviewSceneOptions: (options: SceneOptionsState) => void,
-): void {
-  const sceneOptionsRef = useRef(sceneOptions);
-  const helperScaleRef = useRef(helperScale);
-  const helperTargetRef = useRef(helperTarget);
-  const gizmoDraggingRef = useRef(gizmoDragging);
-  const onCommitSceneRef = useRef(onCommitScene);
-  const canPreviewSceneOptionsRef = useRef(canPreviewSceneOptions);
-  const onPreviewSceneOptionsRef = useRef(onPreviewSceneOptions);
-  sceneOptionsRef.current = sceneOptions;
-  helperScaleRef.current = helperScale;
-  helperTargetRef.current = helperTarget;
-  gizmoDraggingRef.current = gizmoDragging;
-  onCommitSceneRef.current = onCommitScene;
-  canPreviewSceneOptionsRef.current = canPreviewSceneOptions;
-  onPreviewSceneOptionsRef.current = onPreviewSceneOptions;
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    let activePointerId: number | null = null;
-    let sphereRadius = 1;             // world units
-    let previewRaf = 0;
-    let dragOptions: SceneOptionsState | null = null;
-    let pendingPreviewOptions: SceneOptionsState | null = null;
-    let pendingCommit: Pick<SceneOptionsState, "lightAzimuth" | "lightElevation"> | null = null;
-
-    const flushPreview = (): void => {
-      previewRaf = 0;
-      const options = pendingPreviewOptions;
-      pendingPreviewOptions = null;
-      if (options) onPreviewSceneOptionsRef.current(options);
-    };
-
-    const schedulePreview = (options: SceneOptionsState): void => {
-      pendingPreviewOptions = options;
-      if (!previewRaf) previewRaf = requestAnimationFrame(flushPreview);
-    };
-
-    const cancelPreview = (): void => {
-      if (previewRaf) cancelAnimationFrame(previewRaf);
-      previewRaf = 0;
-      pendingPreviewOptions = null;
-    };
-
-    const helperDragEnabled = (): boolean => {
-      const options = sceneOptionsRef.current;
-      return options.interactive && options.showLight && !gizmoDraggingRef.current;
-    };
-
-    /**
-     * Pixel-perfect drag via inverse projection from screen → 3D world point
-     * on the helper sphere (radius = helperScale × 0.7 around helperTarget).
-     * Mirrors the bench's three-parity drag handler exactly. The post-parity
-     * vanilla camera treats `zoom` as px-per-world-unit, so the legacy
-     * unitless `sceneOptions.zoom` is scaled by `LIGHT_HELPER_TILE` here to
-     * match what the renderer is actually using.
-     */
-    const computeAnglesFromCursor = (
-      options: SceneOptionsState,
-      clientX: number,
-      clientY: number,
-    ): { lightAzimuth: number; lightElevation: number } | null => {
-      const rect = viewport.getBoundingClientRect();
-      // Scene autoCenter adds the bbox center (= helperTarget) to the
-      // configured `target` before computing the scene-root translate, so the
-      // effective look-at point seen by the renderer is target + helperTarget.
-      // screenToWorldOnSphere needs that same effective target to inverse-
-      // project the cursor consistently with what's actually on screen.
-      const ht = helperTargetRef.current;
-      const t = options.target as ReactVec3;
-      const camArg = {
-        rotX: options.rotX,
-        rotY: options.rotY,
-        // sceneOptions.zoom is the post-parity px-per-world-unit value the
-        // post-parity camera receives directly (after VanillaScene's
-        // LEGACY_ZOOM_COMPAT multiplier, which translates the workbench
-        // slider's unitless value into px/u). We use the same multiplied
-        // value here so the inverse-projection matches the actual rendered
-        // scale.
-        zoom: options.zoom * LIGHT_HELPER_TILE,
-        target: [t[0] + ht[0], t[1] + ht[1], t[2] + ht[2]] as ReactVec3,
-      };
-      const hit = screenToWorldOnSphere({
-        camera: camArg as unknown as Parameters<typeof screenToWorldOnSphere>[0]["camera"],
-        tileSize: LIGHT_HELPER_TILE,
-        viewportCenterX: rect.left + rect.width / 2,
-        viewportCenterY: rect.top + rect.height / 2,
-        mouseX: clientX,
-        mouseY: clientY,
-        sphereCenter: helperTargetRef.current,
-        sphereRadius,
-      });
-      if (!hit) return null;
-      const target = helperTargetRef.current;
-      const ox = hit[0] - target[0];
-      const oy = hit[1] - target[1];
-      const oz = hit[2] - target[2];
-      const len = Math.hypot(ox, oy, oz) || 1;
-      const nx = ox / len, ny = oy / len, nz = oz / len;
-      // direction-from-angles convention (lightDirectionFromAngles above):
-      //   dir = [cos(el)*sin(az), cos(el)*cos(az), sin(el)]
-      // So azimuth from XY-plane bearing, elevation from Z.
-      return {
-        lightAzimuth: wrapDegrees((Math.atan2(nx, ny) * 180) / Math.PI),
-        lightElevation: clampLightElevation((Math.asin(Math.max(-1, Math.min(1, nz))) * 180) / Math.PI),
-      };
-    };
-
-    const stopDrag = (event: PointerEvent): void => {
-      if (activePointerId !== event.pointerId) return;
-      const commit = pendingCommit;
-      if (pendingPreviewOptions) {
-        if (previewRaf) cancelAnimationFrame(previewRaf);
-        flushPreview();
-      }
-      if (commit) onCommitSceneRef.current(commit);
-      activePointerId = null;
-      dragOptions = null;
-      pendingCommit = null;
-      cancelPreview();
-      viewport.classList.remove("is-light-rotating");
-      try { viewport.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
-    };
-
-    const onPointerDown = (event: PointerEvent): void => {
-      if (activePointerId !== null) return;
-      if (event.isPrimary === false) return;
-      if (event.button !== 0) return;
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[data-poly-transform-controls]")) return;
-      const helper = target?.closest<HTMLElement>(LIGHT_HELPER_SELECTOR) ?? null;
-      if (!helper || !helperDragEnabled()) return;
-      event.preventDefault();
-      event.stopPropagation();
-      activePointerId = event.pointerId;
-      dragOptions = sceneOptionsRef.current;
-      pendingCommit = null;
-      // World-unit sphere radius — matches the helper's
-      // `helperScale × 0.7` distance used by ReactScene/VanillaScene when
-      // they place the helper octahedron.
-      sphereRadius = Math.max(0.001, helperScaleRef.current * 0.7);
-      viewport.classList.add("is-light-rotating");
-      try { viewport.setPointerCapture(event.pointerId); } catch { /* ignore */ }
-    };
-
-    const onPointerMove = (event: PointerEvent): void => {
-      if (activePointerId !== event.pointerId) return;
-      if (!helperDragEnabled()) {
-        stopDrag(event);
-        return;
-      }
-      event.preventDefault();
-      const baseOptions = dragOptions ?? sceneOptionsRef.current;
-      const nextAngles = computeAnglesFromCursor(baseOptions, event.clientX, event.clientY);
-      if (!nextAngles) return;
-      if (!canPreviewSceneOptionsRef.current(baseOptions)) {
-        onCommitSceneRef.current(nextAngles);
-        dragOptions = { ...baseOptions, ...nextAngles };
-        pendingCommit = null;
-        return;
-      }
-      const nextOptions = { ...baseOptions, ...nextAngles };
-      dragOptions = nextOptions;
-      pendingCommit = nextAngles;
-      schedulePreview(nextOptions);
-    };
-
-    viewport.addEventListener("pointerdown", onPointerDown, { capture: true });
-    viewport.addEventListener("pointermove", onPointerMove);
-    viewport.addEventListener("pointerup", stopDrag);
-    viewport.addEventListener("pointercancel", stopDrag);
-    return () => {
-      viewport.removeEventListener("pointerdown", onPointerDown, { capture: true });
-      viewport.removeEventListener("pointermove", onPointerMove);
-      viewport.removeEventListener("pointerup", stopDrag);
-      viewport.removeEventListener("pointercancel", stopDrag);
-      viewport.classList.remove("is-light-rotating");
-      cancelPreview();
-    };
-  }, [viewportRef]);
-}
-
-function parserDefaultsFor(model: PresetModel): Partial<ParserOptionsState> {
-  const options = model.options as (ObjParseOptions & GltfParseOptions & VoxParseOptions & StlParseOptions) | undefined;
-  return {
-    ...(typeof options?.targetSize === "number" ? { targetSize: options.targetSize } : {}),
-    ...(typeof options?.defaultColor === "string" ? { defaultColor: options.defaultColor } : {}),
-  };
-}
-
-function randomPreset(): PresetModel {
-  return PRESETS[Math.floor(Math.random() * PRESETS.length)] ?? PRESETS[0];
-}
-
-function sceneDefaultsFor(model: PresetModel): SceneOptionsState {
-  return {
-    ...DEFAULT_SCENE,
-    zoom: model.zoom ?? DEFAULT_SCENE.zoom,
-    rotX: model.rotX ?? DEFAULT_SCENE.rotX,
-    rotY: model.rotY ?? DEFAULT_SCENE.rotY,
-  };
-}
-
-function sceneDefaultsForPresetId(id: string): SceneOptionsState {
-  return sceneDefaultsFor(PRESETS.find((preset) => preset.id === id) ?? PRESETS[0]);
-}
-
-function parserStateFor(model: PresetModel): ParserOptionsState {
-  return {
-    ...DEFAULT_PARSER,
-    ...parserDefaultsFor(model),
-  };
-}
-
-function withSolidMaterials(polygons: Polygon[], fallbackColor: string): Polygon[] {
-  return polygons.map((polygon) => {
-    if (!polygonHasTextureData(polygon)) {
-      return polygon;
-    }
-    return {
-      ...polygon,
-      texture: undefined,
-      material: undefined,
-      uvs: undefined,
-      textureTriangles: undefined,
-      color: polygon.color ?? fallbackColor,
-    };
-  });
-}
-
-function polygonHasTextureData(polygon: Polygon): boolean {
-  return Boolean(
-    polygonHasTexturePaint(polygon) ||
-    polygon.uvs?.length
-  );
-}
-
-function polygonHasTexturePaint(polygon: Polygon): boolean {
-  return Boolean(polygon.texture || polygon.material?.texture || polygon.textureTriangles?.length);
-}
-
-interface InspectorColorSortKey {
-  bucket: number;
-  hue: number;
-  saturation: number;
-  value: number;
-  label: string;
-}
-
-function inspectorColorSortKey(color: string): InspectorColorSortKey {
-  const parsed = parsePureColor(color);
-  if (!parsed) return { bucket: 2, hue: 0, saturation: 0, value: 0, label: color };
-  const [r, g, b] = parsed.rgb.map((channel) => Math.max(0, Math.min(255, channel)) / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const delta = max - min;
-  const saturation = max === 0 ? 0 : delta / max;
-  let hue = 0;
-  if (delta !== 0) {
-    if (max === r) hue = 60 * (((g - b) / delta) % 6);
-    else if (max === g) hue = 60 * ((b - r) / delta + 2);
-    else hue = 60 * ((r - g) / delta + 4);
-  }
-  if (hue < 0) hue += 360;
-  const neutral = saturation < 0.08;
-  return {
-    bucket: neutral ? 0 : 1,
-    hue: neutral ? 0 : hue,
-    saturation: neutral ? 0 : saturation,
-    value: max,
-    label: color,
-  };
-}
-
-function compareInspectorColors(a: string, b: string): number {
-  const ak = inspectorColorSortKey(a);
-  const bk = inspectorColorSortKey(b);
-  return (
-    ak.bucket - bk.bucket ||
-    ak.hue - bk.hue ||
-    bk.saturation - ak.saturation ||
-    ak.value - bk.value ||
-    ak.label.localeCompare(bk.label)
-  );
-}
-
-function resolveInitialPreset(): PresetModel {
-  const id = routeInitialPresetId(ALL_PRESET_IDS);
-  return (id ? PRESETS.find((p) => p.id === id) : null) ?? randomPreset();
-}
-
-function codePenPayload(snapshotHtml: string, title: string): string {
-  const parsed = new DOMParser().parseFromString(snapshotHtml, "text/html");
-  const css = Array.from(parsed.querySelectorAll("style"))
-    .map((style) => style.textContent ?? "")
-    .filter(Boolean)
-    .join("\n\n");
-  const html = parsed.body.innerHTML.trim() || snapshotHtml;
-  return JSON.stringify({
-    title,
-    html,
-    css,
-    editors: "100",
-    layout: "left",
-  });
-}
-
-function openCodePen(html: string, title: string, target: string): void {
-  const form = document.createElement("form");
-  const input = document.createElement("input");
-  form.action = "https://codepen.io/pen/define";
-  form.method = "POST";
-  form.target = target;
-  form.setAttribute("rel", "noopener noreferrer");
-  form.style.display = "none";
-  input.type = "hidden";
-  input.name = "data";
-  input.value = codePenPayload(html, title);
-  form.appendChild(input);
-  document.body.appendChild(form);
-  form.submit();
-  form.remove();
-}
 
 export default function GalleryWorkbench() {
   const [initialPreset] = useState<PresetModel>(resolveInitialPreset);
