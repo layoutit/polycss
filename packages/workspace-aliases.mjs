@@ -24,6 +24,7 @@ export const WORKSPACE_SOURCE_ENTRIES = Object.freeze({
   "@layoutit/polycss-core/three": "core/src/three/index.ts",
   "@layoutit/polycss-core": "core/src/index.ts",
   "@layoutit/polycss/runtime": "polycss/src/runtime.ts",
+  "@layoutit/polycss/internal": "polycss/src/internal.ts",
   "@layoutit/polycss/elements": "polycss/src/elements/index.ts",
   "@layoutit/polycss/three": "polycss/src/three.ts",
   "@layoutit/polycss": "polycss/src/index.ts",

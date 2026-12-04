@@ -240,13 +240,6 @@ export interface TextureAtlasPage {
   url: string | null;
 }
 
-export interface RectBrush {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
 export interface LocalBasis {
   xAxis: Vec3;
   yAxis: Vec3;

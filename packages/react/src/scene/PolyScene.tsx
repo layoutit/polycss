@@ -14,8 +14,8 @@ import type {
   PolyTextureProjection,
 } from "@layoutit/polycss-core";
 import { DEFAULT_SEAM_BLEED } from "@layoutit/polycss-core";
+import { adaptFallbackCamera } from "@layoutit/polycss/internal";
 import {
-  adaptFallbackCamera,
   createPolyScene,
   injectPolyBaseStyles,
   type PolyMeshHandle as RuntimeMeshHandle,

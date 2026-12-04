@@ -1,6 +1,6 @@
 /**
  * `<PolyTransformControls>` (Vue) — thin Vue wrapper over
- * `@layoutit/polycss/runtime`'s shared gizmo drag, geometry, and fallback
+ * `@layoutit/polycss/internal`'s shared gizmo drag, geometry, and fallback
  * hit-test engine.
  */
 import {
@@ -11,11 +11,13 @@ import {
   onMounted,
   ref,
   computed,
+  watch,
   type ComputedRef,
   type PropType,
   type Ref,
 } from "vue";
 import type { Vec3 } from "@layoutit/polycss-core";
+import type { GizmoMode } from "@layoutit/polycss/runtime";
 import {
   RING_MASK_INNER_RATIO,
   RING_MASK_OUTER_RATIO,
@@ -27,11 +29,10 @@ import {
   startDeclarativeRingDrag,
   type DeclarativeGizmoDragState,
   type GizmoArrowSpec,
-  type GizmoMode,
   type GizmoPlaneSpec,
   type GizmoRingSpec,
   type TransformGizmoCache,
-} from "@layoutit/polycss/runtime";
+} from "@layoutit/polycss/internal";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshHandle, PolyPointerEvent } from "../scene/events";
 import { PolyCameraContextKey } from "../camera";
@@ -169,14 +170,25 @@ export const PolyTransformControls = defineComponent({
       }
     });
 
+    let activeDragCancel: (() => void) | null = null;
+
+    watch([target, () => props.enabled], ([nextTarget, nextEnabled]) => {
+      if (!nextTarget || !nextEnabled) {
+        activeDragCancel?.();
+        activeDragCancel = null;
+      }
+    });
+
     onBeforeUnmount(() => {
       unsubscribeCamera?.();
       detachFallback?.();
+      activeDragCancel?.();
+      activeDragCancel = null;
     });
 
     function startFromMeshEvent(
       e: PolyPointerEvent<PointerEvent>,
-      run: (wrapper: HTMLElement) => void,
+      run: (wrapper: HTMLElement) => (() => void) | null,
     ): void {
       if (!props.enabled || !target.value) return;
       e.stopPropagation();
@@ -184,46 +196,47 @@ export const PolyTransformControls = defineComponent({
         "[data-poly-transform-controls]",
       ) as HTMLElement | null;
       if (!wrapper) return;
-      run(wrapper);
+      activeDragCancel?.();
+      activeDragCancel = run(wrapper);
     }
 
     function makeArrowPointerDown(spec: GizmoArrowSpec) {
       return (e: PolyPointerEvent<PointerEvent>) =>
-        startFromMeshEvent(e, (wrapper) => {
+        startFromMeshEvent(e, (wrapper) =>
           startDeclarativeArrowDrag(
             spec,
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
             getDragState,
-          );
-        });
+          ),
+        );
     }
 
     function makePlanePointerDown(spec: GizmoPlaneSpec) {
       return (e: PolyPointerEvent<PointerEvent>) =>
-        startFromMeshEvent(e, (wrapper) => {
+        startFromMeshEvent(e, (wrapper) =>
           startDeclarativePlaneDrag(
             spec,
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
             getDragState,
-          );
-        });
+          ),
+        );
     }
 
     function makeRingPointerDown(spec: GizmoRingSpec) {
       return (e: PolyPointerEvent<PointerEvent>) =>
-        startFromMeshEvent(e, (wrapper) => {
+        startFromMeshEvent(e, (wrapper) =>
           startDeclarativeRingDrag(
             spec,
             wrapper,
             e.nativeEvent.clientX,
             e.nativeEvent.clientY,
             getDragState,
-          );
-        });
+          ),
+        );
     }
 
     function makeHoverHandlers(key: string) {

@@ -10,6 +10,7 @@ export default createLibraryConfig({
     "vue",
     "@layoutit/polycss",
     "@layoutit/polycss/runtime",
+    "@layoutit/polycss/internal",
     "@layoutit/polycss-core",
     "@layoutit/polycss-core/three",
   ],

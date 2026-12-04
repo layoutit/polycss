@@ -81,29 +81,6 @@ export function intersect2DLines(
   return [a0[0] + t * rx, a0[1] + t * ry];
 }
 
-export function intersect2DLinesRaw(
-  a0x: number,
-  a0y: number,
-  a1x: number,
-  a1y: number,
-  b0x: number,
-  b0y: number,
-  b1x: number,
-  b1y: number,
-): Vec2 | null {
-  const rx = a1x - a0x;
-  const ry = a1y - a0y;
-  const sx = b1x - b0x;
-  const sy = b1y - b0y;
-  const det = rx * sy - ry * sx;
-  if (Math.abs(det) <= BASIS_EPS) return null;
-
-  const qpx = b0x - a0x;
-  const qpy = b0y - a0y;
-  const t = (qpx * sy - qpy * sx) / det;
-  return [a0x + t * rx, a0y + t * ry];
-}
-
 export function expandClipPoints(points: number[], amount: number): number[] {
   if (points.length < 6 || amount <= 0) return points;
   let cx = 0;

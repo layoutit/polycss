@@ -32,6 +32,7 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
   }
 
   private _controls: PolyControlsHandle | null = null;
+  private _pendingReadyCleanup: (() => void) | null = null;
 
   protected abstract _createControls(
     scene: PolySceneHandle,
@@ -88,17 +89,26 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
     return null;
   }
 
+  private _clearPendingReady(): void {
+    this._pendingReadyCleanup?.();
+    this._pendingReadyCleanup = null;
+  }
+
   private _attach(): void {
     if (this._controls) return;
+    this._clearPendingReady();
     const sceneEl = this._findScene();
     const handle = sceneEl?.getScene();
     if (!handle) {
       if (sceneEl) {
         const onReady = (): void => {
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+          this._clearPendingReady();
+          if (!this.isConnected) return;
           this._attach();
         };
         sceneEl.addEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = () =>
+          sceneEl.removeEventListener("polycss:scene-ready", onReady);
       }
       return;
     }
@@ -110,6 +120,7 @@ export abstract class PolyPointerControlsElement extends ELEMENT_BASE {
   }
 
   disconnectedCallback(): void {
+    this._clearPendingReady();
     if (this._controls) {
       this._controls.destroy();
       this._controls = null;

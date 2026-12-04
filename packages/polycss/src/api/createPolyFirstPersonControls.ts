@@ -248,50 +248,59 @@ export function createPolyFirstPersonControls(
   // ── RAF tick ──────────────────────────────────────────────────────────────
   let rafId: number | null = null;
   let lastTime = 0;
+  let loopGen = 0;
   const ANIM_DT_CLAMP = 0.05; // 50 ms
-
-  const tick = (now: number): void => {
-    if (rafId === null || stopped) return;
-    const dt = Math.min(ANIM_DT_CLAMP, lastTime ? (now - lastTime) / 1000 : 0.0167);
-    lastTime = now;
-
-    if (opts.enabled) {
-      const cameraState = scene.camera.state;
-      const res = stepFirstPersonPhysics(
-        { origin: cameraOrigin, verticalVel, jumpOffset },
-        keysHeld,
-        cameraState.rotY ?? 0,
-        dt,
-        opts,
-      );
-      cameraOrigin[0] = res.origin[0];
-      cameraOrigin[1] = res.origin[1];
-      cameraOrigin[2] = res.origin[2];
-      verticalVel = res.verticalVel;
-      jumpOffset = res.jumpOffset;
-
-      if (res.dirty) {
-        // Re-derive target from the new origin so PolyCSS's perspective viewer
-        // tracks the camera. Without this, walking forward would move
-        // `cameraOrigin` but target would stay put, and the visible center
-        // would drift behind us.
-        const target = deriveTarget();
-        scene.camera.update({ target });
-        scene.applyCamera();
-        emitChange(snapshot);
-      }
-    }
-
-    rafId = win.requestAnimationFrame(tick);
-  };
 
   function startLoop(): void {
     if (rafId !== null || stopped) return;
     lastTime = 0;
+    const gen = ++loopGen;
+    const tick = (now: number): void => {
+      if (gen !== loopGen || rafId === null || stopped) {
+        if (gen === loopGen) rafId = null;
+        return;
+      }
+      const dt = Math.min(ANIM_DT_CLAMP, lastTime ? (now - lastTime) / 1000 : 0.0167);
+      lastTime = now;
+
+      if (opts.enabled) {
+        const cameraState = scene.camera.state;
+        const res = stepFirstPersonPhysics(
+          { origin: cameraOrigin, verticalVel, jumpOffset },
+          keysHeld,
+          cameraState.rotY ?? 0,
+          dt,
+          opts,
+        );
+        cameraOrigin[0] = res.origin[0];
+        cameraOrigin[1] = res.origin[1];
+        cameraOrigin[2] = res.origin[2];
+        verticalVel = res.verticalVel;
+        jumpOffset = res.jumpOffset;
+
+        if (res.dirty) {
+          // Re-derive target from the new origin so PolyCSS's perspective viewer
+          // tracks the camera. Without this, walking forward would move
+          // `cameraOrigin` but target would stay put, and the visible center
+          // would drift behind us.
+          const target = deriveTarget();
+          scene.camera.update({ target });
+          scene.applyCamera();
+          emitChange(snapshot);
+        }
+      }
+
+      if (gen !== loopGen || rafId === null || stopped) {
+        if (gen === loopGen) rafId = null;
+        return;
+      }
+      rafId = win.requestAnimationFrame(tick);
+    };
     rafId = win.requestAnimationFrame(tick);
   }
 
   function stopLoop(): void {
+    loopGen++;
     if (rafId === null) return;
     win.cancelAnimationFrame(rafId);
     rafId = null;
@@ -352,6 +361,7 @@ export function createPolyFirstPersonControls(
     }
     keysHeld.clear();
     if (pointerLocked) {
+      pointerLocked = false;
       try { doc.exitPointerLock(); } catch { /* ignore */ }
     }
     clearFpvHostPerspective();

@@ -11,9 +11,9 @@ Monorepo layout (pnpm workspaces):
 | Package | npm name | Role |
 |---|---|---|
 | `packages/core` | `@layoutit/polycss-core` | Pure math: Vec3, Polygon, scene, camera, mesh ops, atlas planning. Zero browser globals (`lib: ES2020` only). |
-| `packages/polycss` | `@layoutit/polycss` | Single DOM/CSS renderer (`createPolyScene`, atlas, voxels, shadows, styles, controls) + custom elements (`<poly-scene>`, etc.) + side-effect-free `@layoutit/polycss/runtime` subpath. Depends on `core` only. |
-| `packages/react` | `@layoutit/polycss-react` | Thin Adopt-DOM React components + hooks over `@layoutit/polycss/runtime`. Depends on `core` and `@layoutit/polycss/runtime`. |
-| `packages/vue` | `@layoutit/polycss-vue` | Vue 3 mirror of React over `@layoutit/polycss/runtime`. Depends on `core` and `@layoutit/polycss/runtime`. |
+| `packages/polycss` | `@layoutit/polycss` | Single DOM/CSS renderer (`createPolyScene`, atlas, voxels, shadows, styles, controls) + custom elements (`<poly-scene>`, etc.) + side-effect-free `@layoutit/polycss/runtime` public subpath and `@layoutit/polycss/internal` adapter-plumbing subpath. Depends on `core` only. |
+| `packages/react` | `@layoutit/polycss-react` | Thin Adopt-DOM React components + hooks over `@layoutit/polycss/runtime` and `@layoutit/polycss/internal`. Depends on `core` and `@layoutit/polycss`. |
+| `packages/vue` | `@layoutit/polycss-vue` | Vue 3 mirror of React over `@layoutit/polycss/runtime` and `@layoutit/polycss/internal`. Depends on `core` and `@layoutit/polycss`. |
 | `packages/fonts` | `@layoutit/polycss-fonts` | Fonts + text → extruded 3D `Polygon[]`. Framework-agnostic. Depends on `core` + `earcut`. |
 | `packages/morph` | `@layoutit/polycss-morph` | Framework-agnostic prepared-model contracts, Node preparation (`./prepare`), browser loading, retained DOM mounting, sparse deformation, skinning, and playback. No React/Vue mirrors. |
 | `packages/domformat` | `@layoutit/polycss-domformat` | Private strict-TypeScript `domformat@0` writer, reader, validator, CLI, and browser mount. Producer-neutral wire contract. Not published. |

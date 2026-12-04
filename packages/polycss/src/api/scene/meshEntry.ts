@@ -500,7 +500,9 @@ export function addSceneMeshEntry(
       const shouldCancel = () => entry.disposed || version !== polygonUpdateVersion;
       const completed = await renderSceneEntryChunked(ctx, entry, shouldCancel);
       if (!completed) {
-        clearRendered(ctx, entry);
+        // Only wipe DOM if the mesh was disposed; if superseded by a newer
+        // setPolygons/setPolygonsChunked call, that call already owns the DOM.
+        if (entry.disposed) clearRendered(ctx, entry);
         return;
       }
       if (shouldRecomputeAutoCenter) recomputeAutoCenter();
@@ -576,6 +578,8 @@ export function addSceneMeshEntry(
       try { parseResult.dispose(); } catch { /* ignore */ }
       meshes.delete(entry);
       meshByElement.delete(wrapper);
+      clearReceiverShadowCache(ctx, entry);
+      clearCasterItemsCache(ctx, entry);
       recomputeAutoCenter();
       const prevGround = ctx.shadowSvgState.currentGroundCssZ;
       recomputeShadowGround(ctx);

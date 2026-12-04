@@ -44,14 +44,23 @@ export const PACKAGE_RULES = {
   polycss: { allow: ["@layoutit/polycss-core"] },
   react: {
     allow: ["@layoutit/polycss-core", "@layoutit/polycss", "react", "react-dom"],
-    allowedSubpaths: { "@layoutit/polycss": ["@layoutit/polycss/runtime"] },
+    allowedSubpaths: {
+      "@layoutit/polycss": ["@layoutit/polycss/runtime", "@layoutit/polycss/internal"],
+    },
   },
   vue: {
     allow: ["@layoutit/polycss-core", "@layoutit/polycss", "vue"],
-    allowedSubpaths: { "@layoutit/polycss": ["@layoutit/polycss/runtime"] },
+    allowedSubpaths: {
+      "@layoutit/polycss": ["@layoutit/polycss/runtime", "@layoutit/polycss/internal"],
+    },
   },
   fonts: { allow: ["@layoutit/polycss-core", "earcut"] },
-  morph: { allow: ["@layoutit/polycss", "@layoutit/polycss-core"] },
+  morph: {
+    allow: ["@layoutit/polycss", "@layoutit/polycss-core"],
+    allowedSubpaths: {
+      "@layoutit/polycss": ["@layoutit/polycss", "@layoutit/polycss/runtime"],
+    },
+  },
   domformat: { allow: [] },
   // The skill installer copies markdown with node builtins only; it must never
   // pull a renderer in, or `npx polycss-skills` would install a whole engine.
@@ -654,6 +663,10 @@ function checkDeepImportsOutsidePackages(root, violations) {
         if (deepBare || deepRelative) {
           violations.push(
             `${rel}: deep import into a package's src: "${spec}"`,
+          );
+        } else if (spec === "@layoutit/polycss/internal") {
+          violations.push(
+            `${rel}: disallowed internal subpath "${spec}" (reserved for @layoutit/polycss-react and @layoutit/polycss-vue)`,
           );
         }
       }

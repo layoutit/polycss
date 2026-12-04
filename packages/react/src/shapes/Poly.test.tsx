@@ -45,9 +45,12 @@ const OFFAXIS_TRIANGLE_VERTS: [number, number, number][] = [
   [0, 1, 1],
 ];
 
+const mountedRoots: Array<ReturnType<typeof createRoot>> = [];
+
 function renderPoly(props: Partial<PolyProps> & { vertices: [number, number, number][] }): HTMLElement {
   const container = document.createElement("div");
   const root = createRoot(container);
+  mountedRoots.push(root);
   act(() =>
     root.render(
       React.createElement(Poly, {
@@ -59,6 +62,13 @@ function renderPoly(props: Partial<PolyProps> & { vertices: [number, number, num
   );
   return container;
 }
+
+afterEach(() => {
+  while (mountedRoots.length > 0) {
+    const root = mountedRoots.pop()!;
+    act(() => root.unmount());
+  }
+});
 
 function getPoly(container: HTMLElement): HTMLElement {
   const poly = container.querySelector("i,b,s,u") as HTMLElement | null;
@@ -513,5 +523,33 @@ describe("Poly — DOM passthrough", () => {
       className: "my-custom-class",
     });
     expect(getPoly(container).classList.contains("my-custom-class")).toBe(true);
+  });
+
+  it("unmounts cleanly in StrictMode without leaking solid fallback atlas leaves", () => {
+    vi.stubGlobal("CSS", {
+      supports: vi.fn(() => false),
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    try {
+      act(() =>
+        root.render(
+          React.createElement(
+            React.StrictMode,
+            null,
+            React.createElement(Poly, {
+              context: DEFAULT_CONTEXT,
+              color: "#cccccc",
+              vertices: IRREGULAR_SOLID_VERTS,
+            } as PolyProps),
+          ),
+        ),
+      );
+      expect(getPoly(container).tagName.toLowerCase()).toBe("s");
+      act(() => root.unmount());
+      expect(container.querySelector("i,b,s,u")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

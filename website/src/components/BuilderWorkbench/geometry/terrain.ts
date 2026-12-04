@@ -21,16 +21,10 @@
  *   floor — the warp emerges from sharing vertex heights.
  */
 
-import type { Polygon } from "@layoutit/polycss-react";
-
 /** Sparse heightmap: vertex (i, j) → elevation in world units. */
 export type TerrainVertices = Map<string, number>;
 
 export const vertexKey = (i: number, j: number): string => `${i},${j}`;
-export function parseVertexKey(key: string): [number, number] {
-  const [i, j] = key.split(",").map(Number);
-  return [i, j];
-}
 
 /** Project a world XY to the nearest VERTEX index. Used for tools —
  *  clicks snap to the closest grid intersection. */
@@ -43,68 +37,11 @@ export function worldToCell(worldX: number, worldY: number, cellSize: number): [
   return [Math.floor(worldX / cellSize), Math.floor(worldY / cellSize)];
 }
 
-/** Build the polygons for every cell that has at least one elevated
- *  corner. Each such cell renders as a single tilted quad spanning
- *  (i, j) → (i+1, j+1) with the actual corner heights. */
-export interface TerrainRenderOptions {
-  vertices: TerrainVertices;
-  cellSize: number;
-  color?: string;
-}
-
-export function buildTerrainPolygons(opts: TerrainRenderOptions): Polygon[] {
-  const color = opts.color ?? "#12343c";
-  const polys: Polygon[] = [];
-
-  // Walk the set of CELLS that have at least one non-zero corner. A
-  // vertex is shared by up to 4 cells (its NW, NE, SE, SW), so for
-  // each non-zero vertex we mark all 4 touching cells dirty.
-  const dirtyCells = new Set<string>();
-  for (const key of opts.vertices.keys()) {
-    const [i, j] = parseVertexKey(key);
-    dirtyCells.add(vertexKey(i - 1, j - 1));
-    dirtyCells.add(vertexKey(i,     j - 1));
-    dirtyCells.add(vertexKey(i - 1, j));
-    dirtyCells.add(vertexKey(i,     j));
-  }
-
-  const getZ = (i: number, j: number): number => opts.vertices.get(vertexKey(i, j)) ?? 0;
-
-  for (const cellKey of dirtyCells) {
-    const [ci, cj] = parseVertexKey(cellKey);
-    const x0 = ci * opts.cellSize;
-    const x1 = (ci + 1) * opts.cellSize;
-    const y0 = cj * opts.cellSize;
-    const y1 = (cj + 1) * opts.cellSize;
-    const z00 = getZ(ci,     cj);
-    const z10 = getZ(ci + 1, cj);
-    const z11 = getZ(ci + 1, cj + 1);
-    const z01 = getZ(ci,     cj + 1);
-    const p00: [number, number, number] = [x0, y0, z00];
-    const p10: [number, number, number] = [x1, y0, z10];
-    const p11: [number, number, number] = [x1, y1, z11];
-    const p01: [number, number, number] = [x0, y1, z01];
-    // Split each cell into 2 triangles along the (p00 → p11) diagonal.
-    // A non-planar quad would be auto-snapped by PolyCSS (see AGENTS.md
-    // "Coplanarity is a hard requirement at render time…") which opens
-    // visible seams with neighbouring cells; triangles are inherently
-    // planar so the warped surface stays gap-free. CCW from +Z on both
-    // tris so the surface normal points up.
-    polys.push({ vertices: [p00, p10, p11], color });
-    polys.push({ vertices: [p00, p11, p01], color });
-  }
-
-  return polys;
-}
-
 /** Sample the heightmap at a continuous world (x, y) and return both
  *  the surface elevation z AND the slope gradients dz/dx, dz/dy at
  *  that point. The interpolation matches the rendered triangulation
- *  (cells are split along the (p00 → p11) diagonal, see
- *  `buildTerrainPolygons`) so a placement queried via this function
- *  lands exactly on the visible surface. Both gradients are constant
- *  within each triangle, so a placement on a slope reads the same
- *  tilt anywhere inside that triangle. */
+ *  (cells split along the (p00 → p11) diagonal) so a placement queried
+ *  via this function lands on the visible surface. */
 export interface TerrainSample {
   z: number;
   slopeX: number;

@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { DEFAULT_CAMERA_STATE, type Vec3 } from "@layoutit/polycss-core";
+import type { GizmoMode } from "@layoutit/polycss/runtime";
 import {
   RING_MASK_INNER_RATIO,
   RING_MASK_OUTER_RATIO,
@@ -23,11 +24,10 @@ import {
   startDeclarativeRingDrag,
   type DeclarativeGizmoDragState,
   type GizmoArrowSpec,
-  type GizmoMode,
   type GizmoPlaneSpec,
   type GizmoRingSpec,
   type TransformGizmoCache,
-} from "@layoutit/polycss/runtime";
+} from "@layoutit/polycss/internal";
 import { PolyMesh } from "../scene/PolyMesh";
 import type { PolyMeshHandle, PolyPointerEvent } from "../scene/events";
 import { PolyCameraContext } from "../camera/context";
@@ -125,6 +125,7 @@ export function PolyTransformControls({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const gizmoCacheRef = useRef<TransformGizmoCache>(new Map());
+  const activeDragCancelRef = useRef<(() => void) | null>(null);
 
   const dragStateRef = useRef<DeclarativeGizmoDragState<PolyMeshHandle>>({
     target: null,
@@ -140,12 +141,25 @@ export function PolyTransformControls({
 
   useEffect(() => {
     const cameraEl = cameraElRef?.current;
-    if (!cameraEl) return;
-    return attachDeclarativeGizmoFallback(cameraEl, () => dragStateRef.current);
+    const detachFallback = cameraEl
+      ? attachDeclarativeGizmoFallback(cameraEl, () => dragStateRef.current)
+      : undefined;
+    return () => {
+      detachFallback?.();
+      activeDragCancelRef.current?.();
+      activeDragCancelRef.current = null;
+    };
   }, [cameraElRef]);
 
   const target = resolveObject(object);
   const polygons = target ? target.getPolygons() : [];
+
+  useEffect(() => {
+    if (!target || !enabled) {
+      activeDragCancelRef.current?.();
+      activeDragCancelRef.current = null;
+    }
+  }, [target, enabled]);
 
   const entries = useMemo(
     () =>
@@ -202,7 +216,7 @@ export function PolyTransformControls({
 
   const startFromMeshEvent = (
     e: PolyPointerEvent<PointerEvent>,
-    run: (wrapper: HTMLElement) => void,
+    run: (wrapper: HTMLElement) => (() => void) | null,
   ): void => {
     if (!dragStateRef.current.enabled) return;
     e.stopPropagation();
@@ -210,43 +224,44 @@ export function PolyTransformControls({
       "[data-poly-transform-controls]",
     ) as HTMLElement | null;
     if (!wrapper) return;
-    run(wrapper);
+    activeDragCancelRef.current?.();
+    activeDragCancelRef.current = run(wrapper);
   };
 
   const getDragState = () => dragStateRef.current;
 
   const handleArrowDown = (spec: GizmoArrowSpec) => (e: PolyPointerEvent<PointerEvent>) =>
-    startFromMeshEvent(e, (wrapper) => {
+    startFromMeshEvent(e, (wrapper) =>
       startDeclarativeArrowDrag(
         spec,
         wrapper,
         e.nativeEvent.clientX,
         e.nativeEvent.clientY,
         getDragState,
-      );
-    });
+      ),
+    );
 
   const handlePlaneDown = (spec: GizmoPlaneSpec) => (e: PolyPointerEvent<PointerEvent>) =>
-    startFromMeshEvent(e, (wrapper) => {
+    startFromMeshEvent(e, (wrapper) =>
       startDeclarativePlaneDrag(
         spec,
         wrapper,
         e.nativeEvent.clientX,
         e.nativeEvent.clientY,
         getDragState,
-      );
-    });
+      ),
+    );
 
   const handleRingDown = (spec: GizmoRingSpec) => (e: PolyPointerEvent<PointerEvent>) =>
-    startFromMeshEvent(e, (wrapper) => {
+    startFromMeshEvent(e, (wrapper) =>
       startDeclarativeRingDrag(
         spec,
         wrapper,
         e.nativeEvent.clientX,
         e.nativeEvent.clientY,
         getDragState,
-      );
-    });
+      ),
+    );
 
   const hoverHandlers = (key: string) => ({
     onPointerOver: () => setHoveredKey(key),

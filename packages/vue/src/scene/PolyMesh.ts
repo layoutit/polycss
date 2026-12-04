@@ -25,13 +25,15 @@ import type {
   Vec3,
 } from "@layoutit/polycss-core";
 import { buildPolyMeshTransform } from "@layoutit/polycss-core";
+import type {
+  PolyMeshHandle as RuntimeMeshHandle,
+  TextureQuality,
+} from "@layoutit/polycss/runtime";
 import {
   clearOwnedDomNodes,
   renderStandaloneMeshIntoWrapper,
   restoreVoxelMeshClass,
-  type PolyMeshHandle as RuntimeMeshHandle,
-  type TextureQuality,
-} from "@layoutit/polycss/runtime";
+} from "@layoutit/polycss/internal";
 import type { UseMeshOptions } from "./useMesh";
 import { useSceneContextValue } from "./sceneContext";
 import { PolyCameraContextKey } from "../camera";

@@ -5,9 +5,11 @@ import {
   bindCameraStoreSync,
   createLiveRuntimeCamera,
   writeCameraSnapshotAttrs,
-  type PolyOrthographicCameraHandle,
-  type PolyPerspectiveCameraHandle,
-  type PolySceneHandle,
+} from "@layoutit/polycss/internal";
+import type {
+  PolyOrthographicCameraHandle,
+  PolyPerspectiveCameraHandle,
+  PolySceneHandle,
 } from "@layoutit/polycss/runtime";
 import { createSceneStore, type SceneStore } from "../store/sceneStore";
 

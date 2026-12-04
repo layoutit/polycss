@@ -62,6 +62,7 @@ export class PolyFirstPersonControlsElement extends ELEMENT_BASE {
   }
 
   private _controls: PolyFirstPersonControlsHandle | null = null;
+  private _pendingReadyCleanup: (() => void) | null = null;
 
   private _readOptions(): PolyFirstPersonControlsOptions {
     const opts: PolyFirstPersonControlsOptions = {};
@@ -110,17 +111,26 @@ export class PolyFirstPersonControlsElement extends ELEMENT_BASE {
     return null;
   }
 
+  private _clearPendingReady(): void {
+    this._pendingReadyCleanup?.();
+    this._pendingReadyCleanup = null;
+  }
+
   private _attach(): void {
     if (this._controls) return;
+    this._clearPendingReady();
     const sceneEl = this._findScene();
     const handle = sceneEl?.getScene();
     if (!handle) {
       if (sceneEl) {
         const onReady = (): void => {
-          sceneEl.removeEventListener("polycss:scene-ready", onReady);
+          this._clearPendingReady();
+          if (!this.isConnected) return;
           this._attach();
         };
         sceneEl.addEventListener("polycss:scene-ready", onReady);
+        this._pendingReadyCleanup = () =>
+          sceneEl.removeEventListener("polycss:scene-ready", onReady);
       }
       return;
     }
@@ -132,6 +142,7 @@ export class PolyFirstPersonControlsElement extends ELEMENT_BASE {
   }
 
   disconnectedCallback(): void {
+    this._clearPendingReady();
     if (this._controls) {
       this._controls.destroy();
       this._controls = null;

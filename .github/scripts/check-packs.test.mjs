@@ -4,6 +4,7 @@ import {
   collectBarrelValueExports,
   collectDeclaredEntryPaths,
   extractNamedImportsFromDist,
+  validateInternalSubpathContract,
   validateTarballInventory,
 } from "./check-packs.mjs";
 
@@ -100,4 +101,28 @@ test("extractNamedImportsFromDist and collectBarrelValueExports catch new core i
     imported.filter((name) => !exported.has(name)),
     ["transformPointMat4"],
   );
+});
+
+test("validateInternalSubpathContract rejects .d.ts leaks and non-exact lockstep dependencies", () => {
+  const ok = validateInternalSubpathContract(
+    "@layoutit/polycss-react",
+    { dependencies: { "@layoutit/polycss": "0.3.0" } },
+    [
+      { name: "chunk-abc.js", content: 'import { foo } from "@layoutit/polycss/internal";' },
+      { name: "index.d.ts", content: 'export { pointInMeshElement } from "@layoutit/polycss/runtime";' },
+    ],
+  );
+  assert.deepEqual(ok, []);
+
+  const bad = validateInternalSubpathContract(
+    "@layoutit/polycss-react",
+    { dependencies: { "@layoutit/polycss": "^0.3.0" } },
+    [
+      { name: "chunk-abc.js", content: 'import { foo } from "@layoutit/polycss/internal";' },
+      { name: "index.d.ts", content: 'import { GizmoMode } from "@layoutit/polycss/internal";' },
+    ],
+  );
+  assert.equal(bad.length, 2);
+  assert.ok(bad.some((e) => e.includes('public declaration dist/index.d.ts leaks "@layoutit/polycss/internal"')));
+  assert.ok(bad.some((e) => e.includes('instead of an exact lockstep version')));
 });

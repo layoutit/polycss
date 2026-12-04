@@ -495,4 +495,28 @@ describe("createTransformControls", () => {
       expect(rebakeSpy).not.toHaveBeenCalled();
     });
   });
+
+  it("destroy() mid-drag cancels window pointer listeners and stops mutating target", () => {
+    withFakeLayout(2, () => {
+      const onObjectChange = vi.fn();
+      const onDraggingChanged = vi.fn();
+      const mesh = scene.add(parseResult(), { id: "target", position: [0, 0, 0] });
+      tc = createTransformControls(scene, { onObjectChange, onDraggingChanged });
+      tc.attach(mesh);
+
+      triggerPointerDownOnGizmoEl(host, ".polycss-transform-arrow--x", 0, 0);
+      expect(onDraggingChanged).toHaveBeenCalledWith(true);
+
+      tc.destroy();
+      tc = null;
+
+      expect(onDraggingChanged).toHaveBeenLastCalledWith(false);
+      onObjectChange.mockClear();
+
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: 50, clientY: 0, pointerId: 1 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { clientX: 50, clientY: 0, pointerId: 1 }));
+      expect(onObjectChange).not.toHaveBeenCalled();
+      expect(mesh.transform.position).toEqual([0, 0, 0]);
+    });
+  });
 });

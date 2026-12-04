@@ -624,11 +624,17 @@ test("plain ranges, dist-tags and workspace ranges keep the declared key", () =>
   }
 });
 
-test("react and vue may only import @layoutit/polycss/runtime from @layoutit/polycss", () => {
+test("react and vue may only import @layoutit/polycss/runtime and /internal from @layoutit/polycss", () => {
   const okRoot = makeRepo(
     withManifests({
-      "packages/react/src/ok.ts": 'import { createPolyScene } from "@layoutit/polycss/runtime";\ncreatePolyScene;\n',
-      "packages/vue/src/ok.ts": 'import { createPolyScene } from "@layoutit/polycss/runtime";\ncreatePolyScene;\n',
+      "packages/react/src/ok.ts":
+        'import { createPolyScene } from "@layoutit/polycss/runtime";\n' +
+        'import { createSelectionController } from "@layoutit/polycss/internal";\n' +
+        "createPolyScene; createSelectionController;\n",
+      "packages/vue/src/ok.ts":
+        'import { createPolyScene } from "@layoutit/polycss/runtime";\n' +
+        'import { createSelectionController } from "@layoutit/polycss/internal";\n' +
+        "createPolyScene; createSelectionController;\n",
     }),
   );
   assert.deepEqual(runChecks(okRoot), []);
@@ -639,12 +645,16 @@ test("react and vue may only import @layoutit/polycss/runtime from @layoutit/pol
       "packages/react/src/badRoot.ts": 'import { createPolyScene } from "@layoutit/polycss";\ncreatePolyScene;\n',
       "packages/react/src/badEl.ts": 'import "@layoutit/polycss/elements";\n',
       "packages/vue/src/badThree.ts": 'import { mountPolyThreeScene } from "@layoutit/polycss/three";\nmountPolyThreeScene;\n',
+      "packages/morph/src/badInternal.ts": 'import { createSelectionController } from "@layoutit/polycss/internal";\ncreateSelectionController;\n',
+      "website/src/badInternal.ts": 'import { createSelectionController } from "@layoutit/polycss/internal";\ncreateSelectionController;\n',
     }),
   );
   const violations = runChecks(badRoot).sort();
-  assert.equal(violations.length, 3);
-  assert.match(violations[0], /badEl\.ts: disallowed subpath "@layoutit\/polycss\/elements"/);
-  assert.match(violations[1], /badRoot\.ts: disallowed subpath "@layoutit\/polycss"/);
-  assert.match(violations[2], /badThree\.ts: disallowed subpath "@layoutit\/polycss\/three"/);
+  assert.equal(violations.length, 5);
+  assert.match(violations[0], /badInternal\.ts: disallowed subpath "@layoutit\/polycss\/internal"/);
+  assert.match(violations[1], /badEl\.ts: disallowed subpath "@layoutit\/polycss\/elements"/);
+  assert.match(violations[2], /badRoot\.ts: disallowed subpath "@layoutit\/polycss"/);
+  assert.match(violations[3], /badThree\.ts: disallowed subpath "@layoutit\/polycss\/three"/);
+  assert.match(violations[4], /website\/src\/badInternal\.ts: disallowed internal subpath "@layoutit\/polycss\/internal"/);
   cleanup(badRoot);
 });

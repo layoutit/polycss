@@ -28,19 +28,21 @@ import type {
 } from "@layoutit/polycss-core";
 import { worldDirectionalLightToCss } from "@layoutit/polycss-core";
 import {
-  buildDirectMaterialLeafDescriptor,
-  buildFallbackLeafDescriptor,
-  buildPolyWrapperTransform,
   computeTextureAtlasPlanPublic,
-  isAxisAlignedRectUVs,
-  readElementDataAttrs,
-  readElementStyleRecord,
   renderPolygonsWithTextureAtlas,
-  syncLeafBorderShapeStyle,
   type RenderTextureAtlasResult,
   type TextureAtlasPlan,
   type TextureQuality,
 } from "@layoutit/polycss/runtime";
+import {
+  buildDirectMaterialLeafDescriptor,
+  buildFallbackLeafDescriptor,
+  buildPolyWrapperTransform,
+  isAxisAlignedRectUVs,
+  readElementDataAttrs,
+  readElementStyleRecord,
+  syncLeafBorderShapeStyle,
+} from "@layoutit/polycss/internal";
 
 export interface PolyContext {
   tileSize?: number;
@@ -170,11 +172,14 @@ export const Poly = defineComponent({
       (next, prev) => {
         if (prev && prev !== next) prev.dispose();
         currentResult = next;
-        const leaf = next?.rendered[0]?.element;
-        if (leaf && leaf.tagName.toLowerCase() === "s") {
-          next?.pagesReady?.then(() => {
-            if (currentResult === next) atlasTick.value += 1;
-          });
+        const entry = next?.rendered[0];
+        if (entry?.kind === "atlas") {
+          next?.pagesReady?.then(
+            () => {
+              if (currentResult === next) atlasTick.value += 1;
+            },
+            () => {},
+          );
         }
       },
       { immediate: true },

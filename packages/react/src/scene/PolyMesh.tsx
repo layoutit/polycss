@@ -32,9 +32,11 @@ import {
   clearOwnedDomNodes,
   renderStandaloneMeshIntoWrapper,
   restoreVoxelMeshClass,
-  type PolyMeshHandle as RuntimeMeshHandle,
-  type PolySceneHandle,
-  type TextureQuality,
+} from "@layoutit/polycss/internal";
+import type {
+  PolyMeshHandle as RuntimeMeshHandle,
+  PolySceneHandle,
+  TextureQuality,
 } from "@layoutit/polycss/runtime";
 import type { TransformProps } from "../shapes/types";
 import type { UseMeshOptions } from "./useMesh";

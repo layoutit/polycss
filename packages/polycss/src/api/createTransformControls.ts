@@ -205,7 +205,18 @@ export function createTransformControls(
     }));
   }
 
+  let activeDragCancel: (() => void) | null = null;
+
+  function cancelActiveDrag(): void {
+    const cancel = activeDragCancel;
+    activeDragCancel = null;
+    cancel?.();
+    dragStartPosition = null;
+    dragStartRotation = null;
+  }
+
   function teardownGizmos(): void {
+    cancelActiveDrag();
     for (const { handle } of gizmos.values()) handle.remove();
     gizmos.clear();
     hoveredKey = null;
@@ -299,10 +310,11 @@ export function createTransformControls(
         if (!gm || !pointInMeshElement(gm.handle.element, event.clientX, event.clientY)) continue;
         event.preventDefault();
         event.stopPropagation();
+        cancelActiveDrag();
         draggingKey = spec.key;
         rebuildGizmoColors();
         dragStartPosition = (target.transform.position ?? [0, 0, 0]).slice() as Vec3;
-        const started = startPlaneDrag({
+        const cancel = startPlaneDrag({
           axisA: spec.axisA,
           axisB: spec.axisB,
           probeDistanceCss: gizmoLengthForMesh(target.polygons) * size,
@@ -323,6 +335,7 @@ export function createTransformControls(
           onMouseUp: opts.onMouseUp,
           onDraggingChanged: (d) => {
             if (!d) {
+              activeDragCancel = null;
               draggingKey = null;
               dragStartPosition = null;
               rebuildGizmoColors();
@@ -330,10 +343,12 @@ export function createTransformControls(
             opts.onDraggingChanged?.(d);
           },
         });
-        if (!started) {
+        if (!cancel) {
           draggingKey = null;
           dragStartPosition = null;
           rebuildGizmoColors();
+        } else {
+          activeDragCancel = cancel;
         }
         return;
       }
@@ -344,10 +359,11 @@ export function createTransformControls(
         if (!gm || !pointInMeshElement(gm.handle.element, event.clientX, event.clientY)) continue;
         event.preventDefault();
         event.stopPropagation();
+        cancelActiveDrag();
         draggingKey = spec.key;
         rebuildGizmoColors();
         dragStartPosition = (target.transform.position ?? [0, 0, 0]).slice() as Vec3;
-        const started = startAxisDrag({
+        const cancel = startAxisDrag({
           cssAxis: spec.cssAxis,
           sign: spec.sign,
           shaftLengthCss: gizmoLengthForMesh(target.polygons) * size,
@@ -367,6 +383,7 @@ export function createTransformControls(
           onMouseUp: opts.onMouseUp,
           onDraggingChanged: (d) => {
             if (!d) {
+              activeDragCancel = null;
               draggingKey = null;
               dragStartPosition = null;
               rebuildGizmoColors();
@@ -374,10 +391,12 @@ export function createTransformControls(
             opts.onDraggingChanged?.(d);
           },
         });
-        if (!started) {
+        if (!cancel) {
           draggingKey = null;
           dragStartPosition = null;
           rebuildGizmoColors();
+        } else {
+          activeDragCancel = cancel;
         }
         return;
       }
@@ -390,6 +409,7 @@ export function createTransformControls(
       if (!gm || !pointInMeshElement(gm.handle.element, event.clientX, event.clientY)) continue;
       event.preventDefault();
       event.stopPropagation();
+      cancelActiveDrag();
       draggingKey = spec.key;
       rebuildGizmoColors();
       dragStartRotation = (target.transform.rotation ?? [0, 0, 0]).slice() as Vec3;
@@ -398,7 +418,7 @@ export function createTransformControls(
       const axisVec: Vec3 = [0, 0, 0];
       axisVec[worldAxis] = 1;
       const qStart = quatFromEulerXYZ(dragStartRotation);
-      startRingDrag({
+      activeDragCancel = startRingDrag({
         wrapper: gm.handle.element,
         startClientX: event.clientX,
         startClientY: event.clientY,
@@ -430,6 +450,7 @@ export function createTransformControls(
         onMouseUp: opts.onMouseUp,
         onDraggingChanged: (d) => {
           if (!d) {
+            activeDragCancel = null;
             draggingKey = null;
             dragStartRotation = null;
             dragStartPosition = null;
@@ -486,6 +507,7 @@ export function createTransformControls(
   function destroy(): void {
     scene.host.removeEventListener("pointerdown", onPointerDown, { capture: true });
     scene.host.removeEventListener("pointermove", onPointerMove);
+    target = null;
     teardownGizmos();
   }
 

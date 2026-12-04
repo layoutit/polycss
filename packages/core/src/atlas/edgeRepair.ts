@@ -40,12 +40,6 @@ export function buildTextureEdgeRepairSets(polygons: Polygon[]): Array<Set<numbe
   return repairEdges.map((edges) => edges.size > 0 ? edges : undefined);
 }
 
-export function resolveSeamBleed(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, value)
-    : fallback;
-}
-
 export function safePlanSeamBleedAmount(
   screenPts: number[],
   edgeIndex: number,

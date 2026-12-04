@@ -230,6 +230,32 @@ describe("createPolyOrbitControls", () => {
       expect(rafQueue.length).toBe(0);
       expect(host.style.cursor).toBe("");
     });
+
+    it("pause() inside a change listener during animate does not reschedule rAF", () => {
+      controls = createPolyOrbitControls(scene, { animate: { speed: 1 } });
+      controls.addEventListener("change", () => {
+        controls?.pause();
+      });
+      tickFrame(16.67);
+      expect(rafQueue.length).toBe(0);
+      controls.resume();
+      expect(rafQueue.length).toBe(1);
+    });
+
+    it("re-entrant pause()+resume() inside a change listener keeps exactly one rAF loop", () => {
+      controls = createPolyOrbitControls(scene, { animate: { speed: 1 } });
+      let bounced = false;
+      controls.addEventListener("change", () => {
+        if (bounced) return;
+        bounced = true;
+        controls?.pause();
+        controls?.resume();
+      });
+      tickFrame(16.67);
+      expect(rafQueue.length).toBe(1);
+      tickFrame(16.67);
+      expect(rafQueue.length).toBe(1);
+    });
   });
 
   // ── Event subscription ───────────────────────────────────────────────────

@@ -155,7 +155,7 @@ export function rebakeRenderEntryInPlace(
     renderOptions as Parameters<typeof renderPolygonsWithTextureAtlas>[1],
   );
   const apply = (): void => {
-    if (entry.disposed) {
+    if (entry.disposed || !ctx.meshes.has(entry)) {
       newAtlas.dispose();
       finish();
       return;
@@ -213,7 +213,7 @@ export function rebakeRenderEntryInPlace(
       .then(decodeAtlasUrls)
       .then(apply, () => {
         newAtlas.dispose();
-        if (!entry.disposed) renderEntry(entry, lightDirectionOverride);
+        if (!entry.disposed && ctx.meshes.has(entry)) renderEntry(entry, lightDirectionOverride);
         finish();
       });
   } else {

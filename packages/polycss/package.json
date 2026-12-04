@@ -31,6 +31,10 @@
       "types": "./dist/runtime.d.ts",
       "import": "./dist/runtime.js"
     },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
+    },
     "./elements": {
       "types": "./dist/elements.d.ts",
       "import": "./dist/elements.js"
@@ -43,6 +47,7 @@
   "typesVersions": {
     "*": {
       "runtime": ["dist/runtime.d.ts"],
+      "internal": ["dist/internal.d.ts"],
       "three": ["dist/three.d.ts"],
       "elements": ["dist/elements.d.ts"]
     }

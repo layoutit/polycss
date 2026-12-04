@@ -618,9 +618,19 @@ export async function buildAtlasPages(
   isCancelled: () => boolean,
 ): Promise<TextureAtlasPage[]> {
   const built: TextureAtlasPage[] = [];
-  for (const page of pages) {
-    if (isCancelled()) break;
-    built.push(await buildAtlasPage(page, textureLighting, doc, atlasScale));
+  try {
+    for (const page of pages) {
+      if (isCancelled()) break;
+      built.push(await buildAtlasPage(page, textureLighting, doc, atlasScale));
+    }
+    return built;
+  } catch (err) {
+    for (const page of built) {
+      const url = page.url;
+      if (url && url.startsWith("blob:") && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      }
+    }
+    throw err;
   }
-  return built;
 }
