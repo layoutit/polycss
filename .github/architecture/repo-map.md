@@ -11,7 +11,7 @@ Tracked production code scanned across `packages/*/src`, `bench/`, and `website/
 | `packages/domformat` (`@layoutit/polycss-domformat`) | private | `., ./browser` | — | 36 | 13,165 | 0 |
 | `packages/fonts` (`@layoutit/polycss-fonts`) | npm | `.` | `@layoutit/polycss-core` | 7 | 1,656 | 4 |
 | `packages/morph` (`@layoutit/polycss-morph`) | npm | `., ./prepare` | `@layoutit/polycss`, `@layoutit/polycss-core` | 54 | 7,826 | 14 |
-| `packages/polycss` (`@layoutit/polycss`) | npm | `., ./runtime, ./internal, ./elements, ./three` | `@layoutit/polycss-core` | 95 | 17,300 | 41 |
+| `packages/polycss` (`@layoutit/polycss`) | npm | `., ./runtime, ./internal, ./elements, ./three` | `@layoutit/polycss-core` | 95 | 17,300 | 42 |
 | `packages/react` (`@layoutit/polycss-react`) | npm | `., ./three` | `@layoutit/polycss`, `@layoutit/polycss-core` | 44 | 4,651 | 31 |
 | `packages/skills` (`@layoutit/polycss-skills`) | npm | `.` | — | 1 | 415 | 1 |
 | `packages/vue` (`@layoutit/polycss-vue`) | npm | `., ./three` | `@layoutit/polycss`, `@layoutit/polycss-core` | 42 | 4,437 | 29 |
@@ -37,7 +37,7 @@ Single source of truth: [`packages/workspace-aliases.mjs`](../../packages/worksp
 | `@layoutit/polycss-morph/prepare` | `packages/morph/src/prepare.ts` |
 | `@layoutit/polycss-morph` | `packages/morph/src/index.ts` |
 
-**Consumers (12):** `bench/build.mjs`, `packages/fonts/vitest.config.ts`, `packages/morph/vitest.config.ts`, `packages/polycss/vitest.config.ts`, `packages/react/vitest.config.ts`, `packages/vitest.base.mjs`, `packages/vue/vitest.config.ts`, `website/astro.config.mjs`, `website/scripts/generate-builder-shape-thumbnails.mjs`, `website/scripts/generate-gallery-domformat.mjs`, `website/scripts/prove-gallery-domformat.mjs`, `website/tsconfig.json`
+**Consumers (13):** `bench/build.mjs`, `packages/fonts/vitest.config.ts`, `packages/morph/vitest.config.ts`, `packages/polycss/vitest.config.ts`, `packages/react/vitest.config.ts`, `packages/vitest.base.mjs`, `packages/vue/vitest.config.ts`, `website/astro.config.mjs`, `website/scripts/generate-builder-shape-thumbnails.mjs`, `website/scripts/generate-gallery-domformat.mjs`, `website/scripts/prove-gallery-domformat.mjs`, `website/scripts/run-unit-tests.mjs`, `website/tsconfig.json`
 
 ## 3. Top Import Hubs (`fanIn`) & Largest Source Files
 

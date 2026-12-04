@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/generate-llms-txt.mjs",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/generate-llms-txt.mjs",
     "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro sync && tsc --noEmit",
     "generate:domformat": "node scripts/generate-gallery-domformat.mjs",
     "prove:domformat": "node scripts/prove-gallery-domformat.mjs",
