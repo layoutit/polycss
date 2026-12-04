@@ -94,6 +94,7 @@ export class PolyDirectionalLightHelperElement extends ELEMENT_BASE {
   }
 
   private _mount(): void {
+    if (this._handle) return;
     const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
     const scene = getSceneHandle(sceneEl);

@@ -10,9 +10,8 @@
  */
 import type { ParseResult, Polygon, Vec2, Vec3 } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
-import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
-import { getSceneHandle, waitForSceneReady } from "./sceneReady";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -47,26 +46,22 @@ function parseScale(value: string | null): number | Vec3 | undefined {
   return parseVec3(value);
 }
 
-function findScene(el: HTMLElement): PolySceneElement | null {
-  const found = el.closest("poly-scene") as unknown as
-    | (PolySceneElement & { getScene?: () => unknown })
-    | null;
-  return found ?? null;
-}
-
 export class PolyPolygonElement extends ELEMENT_BASE {
   static get observedAttributes(): string[] {
     return [...OBSERVED_ATTRS];
   }
 
   private _handle: PolyMeshHandle | null = null;
+  private _connected = false;
   private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   connectedCallback(): void {
+    this._connected = true;
     this._mount();
   }
 
   disconnectedCallback(): void {
+    this._connected = false;
     this._tearDown();
   }
 
@@ -76,11 +71,12 @@ export class PolyPolygonElement extends ELEMENT_BASE {
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
+    if (!this._connected) return;
     // Geometry / appearance changes require re-mount; transform changes can
     // ride on setTransform if the only thing that changed was a transform
     // attribute. Cheapest correct path: tear down + remount on any change.
     this._tearDown();
-    if (this.isConnected) this._mount();
+    this._mount();
   }
 
   private _clearPendingSceneReady(): void {
@@ -97,14 +93,15 @@ export class PolyPolygonElement extends ELEMENT_BASE {
   }
 
   private _mount(): void {
-    const sceneEl = findScene(this);
+    if (!this._connected || this._handle) return;
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
     const scene = getSceneHandle(sceneEl);
     if (!scene) {
       this._clearPendingSceneReady();
       this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
         this._pendingSceneReadyCleanup = null;
-        if (this.isConnected) this._mount();
+        if (this._connected) this._mount();
       });
       return;
     }

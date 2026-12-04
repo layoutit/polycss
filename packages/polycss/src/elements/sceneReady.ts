@@ -1,4 +1,10 @@
+import { DEFAULT_CAMERA_STATE, type CameraState } from "@layoutit/polycss-core";
 import type { PolySceneHandle } from "../api/createPolyScene";
+import type {
+  PolyOrthographicCameraHandle,
+  PolyPerspectiveCameraHandle,
+} from "../api/createPolyCamera";
+import { parseNumber, parseVec3 } from "./parseAttr";
 
 /**
  * Find the nearest ancestor `<poly-scene>` element without relying on
@@ -40,4 +46,44 @@ export function waitForSceneReady(
   return () => {
     sceneEl.removeEventListener("polycss:scene-ready", handler);
   };
+}
+
+/**
+ * Build a single-field `Partial<CameraState>` patch for a changed camera
+ * attribute so updating e.g. `zoom` preserves live interactive orbit/pan state
+ * on all other fields, and removing an attribute resets that field to default.
+ */
+export function parseSingleCameraAttrPatch(
+  name: string,
+  newValue: string | null,
+): Partial<CameraState> | null {
+  switch (name) {
+    case "rot-x":
+      return { rotX: parseNumber(newValue) ?? DEFAULT_CAMERA_STATE.rotX };
+    case "rot-y":
+      return { rotY: parseNumber(newValue) ?? DEFAULT_CAMERA_STATE.rotY };
+    case "zoom":
+      return { zoom: parseNumber(newValue) ?? DEFAULT_CAMERA_STATE.zoom };
+    case "distance":
+      return { distance: parseNumber(newValue) ?? DEFAULT_CAMERA_STATE.distance };
+    case "target":
+      return { target: parseVec3(newValue) ?? [...DEFAULT_CAMERA_STATE.target] };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Push `applyCamera()` to every descendant `<poly-scene>` owned by `camera`
+ * (skipping scenes bound to a closer nested camera element).
+ */
+export function notifyOwnedScenes(
+  cameraEl: Element,
+  camera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle,
+): void {
+  const scenes = cameraEl.querySelectorAll("poly-scene");
+  for (let i = 0; i < scenes.length; i += 1) {
+    const sc = getSceneHandle(scenes[i]!);
+    if (sc && sc.camera === camera) sc.applyCamera();
+  }
 }

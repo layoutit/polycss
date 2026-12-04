@@ -23,7 +23,7 @@
 import { BASE_TILE, buildPolyIframeTransform } from "@layoutit/polycss-core";
 import type { Vec3 } from "@layoutit/polycss-core";
 import { parseVec3 } from "./parseAttr";
-import { findSceneElement, waitForSceneReady } from "./sceneReady";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -89,7 +89,9 @@ export class PolyIframeElement extends ELEMENT_BASE {
     if (oldValue === newValue) return;
     if (!this._wrapper || !this._iframe) return;
     if (name === "src") {
-      this._iframe.src = this.getAttribute("src") ?? "";
+      const nextSrc = this.getAttribute("src");
+      if (nextSrc === null) this._iframe.removeAttribute("src");
+      else this._iframe.src = nextSrc;
       return;
     }
     if (name === "allow" || name === "loading" || name === "referrerpolicy" || name === "sandbox" || name === "title") {
@@ -111,9 +113,7 @@ export class PolyIframeElement extends ELEMENT_BASE {
     if (this._wrapper) return;
     const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
-    // createPolyScene mounts `.polycss-scene` two levels deep inside
-    // `<poly-scene>` (`<poly-scene> > .polycss-camera > .polycss-scene`).
-    const sceneRoot = sceneEl.querySelector(".polycss-scene") as HTMLElement | null;
+    const sceneRoot = getSceneHandle(sceneEl)?.sceneElement ?? null;
     if (!sceneRoot) {
       this._clearPendingSceneReady();
       this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {

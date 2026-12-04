@@ -37,6 +37,7 @@ import type {
   PolyPerspectiveCameraHandle,
 } from "../api/createPolyCamera";
 import { parseNumber, parseVec3 } from "./parseAttr";
+import { parseSingleCameraAttrPatch } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -68,7 +69,8 @@ const OBSERVED_ATTRS = [
 
 function parsePerspective(value: string | null): number | false | undefined {
   if (value === "false") return false;
-  return parseNumber(value);
+  const n = parseNumber(value);
+  return n !== undefined && n > 0 ? n : undefined;
 }
 
 function parseTextureLighting(value: string | null): PolyTextureLightingMode | undefined {
@@ -116,6 +118,7 @@ export class PolySceneElement extends ELEMENT_BASE {
 
   private _scene: PolySceneHandle | null = null;
   private _implicitCamera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle | null = null;
+  private _pendingCameraReadyCleanup: (() => void) | null = null;
 
   /**
    * Returns the underlying PolySceneHandle. Children call this during their own
@@ -203,9 +206,29 @@ export class PolySceneElement extends ELEMENT_BASE {
     return ambient;
   }
 
-  connectedCallback(): void {
+  private _clearPendingCameraReady(): void {
+    this._pendingCameraReadyCleanup?.();
+    this._pendingCameraReadyCleanup = null;
+  }
+
+  private _mountScene(): void {
     if (this._scene) return;
+    this._clearPendingCameraReady();
+    const ancestorCameraEl =
+      this.parentElement?.closest("poly-perspective-camera, poly-orthographic-camera, poly-camera") ?? null;
     const ancestorCamera = this._findAncestorCamera();
+    if (ancestorCameraEl && !ancestorCamera) {
+      // Ancestor camera tag hasn't upgraded/connected yet — wait for it once
+      // so scene+camera registration order never builds a throwaway implicit scene.
+      const onCameraReady = (): void => {
+        this._clearPendingCameraReady();
+        if (this.isConnected) this._mountScene();
+      };
+      ancestorCameraEl.addEventListener("polycss:camera-ready", onCameraReady);
+      this._pendingCameraReadyCleanup = () =>
+        ancestorCameraEl.removeEventListener("polycss:camera-ready", onCameraReady);
+      return;
+    }
     let camera: PolyPerspectiveCameraHandle | PolyOrthographicCameraHandle;
     if (ancestorCamera) {
       camera = ancestorCamera;
@@ -225,7 +248,13 @@ export class PolySceneElement extends ELEMENT_BASE {
     );
   }
 
+  connectedCallback(): void {
+    if (this._scene) return;
+    this._mountScene();
+  }
+
   disconnectedCallback(): void {
+    this._clearPendingCameraReady();
     if (this._scene) {
       this._scene.destroy();
       this._scene = null;
@@ -241,29 +270,14 @@ export class PolySceneElement extends ELEMENT_BASE {
     if (oldValue === newValue) return;
     if (!this._scene) return;
 
-    const cameraAttrs = ["perspective", "rot-x", "rot-y", "zoom", "distance", "target"];
-    if (cameraAttrs.includes(name)) {
+    if (name === "perspective") {
+      if (this._implicitCamera) this._scene.applyCamera();
+      return;
+    }
+    const cameraPatch = parseSingleCameraAttrPatch(name, newValue);
+    if (cameraPatch) {
       if (!this._implicitCamera) return;
-      if (name !== "perspective") {
-        const rotX = parseNumber(this.getAttribute("rot-x"));
-        const rotY = parseNumber(this.getAttribute("rot-y"));
-        const zoom = parseNumber(this.getAttribute("zoom"));
-        const distance = parseNumber(this.getAttribute("distance"));
-        const target = parseVec3(this.getAttribute("target"));
-        const patch: {
-          rotX?: number;
-          rotY?: number;
-          zoom?: number;
-          distance?: number;
-          target?: Vec3;
-        } = {};
-        if (rotX !== undefined) patch.rotX = rotX;
-        if (rotY !== undefined) patch.rotY = rotY;
-        if (zoom !== undefined) patch.zoom = zoom;
-        if (distance !== undefined) patch.distance = distance;
-        if (target !== undefined) patch.target = target;
-        if (Object.keys(patch).length > 0) this._implicitCamera.update(patch);
-      }
+      this._implicitCamera.update(cameraPatch);
       this._scene.applyCamera();
       return;
     }

@@ -1,10 +1,10 @@
 /**
  * <poly-perspective-camera> — standalone perspective camera element.
  *
- * Wraps `createPolyPerspectiveCamera`. Unlike <poly-scene> which owns the
- * scene DOM, this element provides a camera context that child controls can
- * read. It creates a `<div class="polycss-camera">` wrapper with the
- * CSS `perspective` property set.
+ * Pure camera context provider wrapping `createLiveRuntimeCamera`. Descendant
+ * `<poly-scene>` elements pick up this camera handle via `getCamera()` and own
+ * the single `.polycss-camera` viewport element — avoiding child reparenting
+ * cascades and duplicate perspective wrappers.
  *
  * Attributes (all optional):
  *   perspective   — number, CSS perspective in pixels (default 32000)
@@ -16,8 +16,8 @@
  */
 import type { PolyPerspectiveCameraHandle } from "../api/createPolyCamera";
 import { createLiveRuntimeCamera } from "../api/cameraSnapshotAttrs";
-import { mountCameraWrapper, teardownCameraWrapper } from "./cameraWrapper";
 import { parseNumber, parseVec3 } from "./parseAttr";
+import { notifyOwnedScenes, parseSingleCameraAttrPatch } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -40,7 +40,6 @@ export class PolyPerspectiveCameraElement extends ELEMENT_BASE {
   }
 
   private _camera: PolyPerspectiveCameraHandle | null = null;
-  private _wrapper: HTMLElement | null = null;
 
   /** Returns the camera handle, or null if not yet connected. */
   getCamera(): PolyPerspectiveCameraHandle | null {
@@ -60,7 +59,7 @@ export class PolyPerspectiveCameraElement extends ELEMENT_BASE {
 
   private _readPerspectiveStyle(): string {
     const px = parseNumber(this.getAttribute("perspective"));
-    return px !== undefined ? `${px}px` : "32000px";
+    return px !== undefined && px > 0 ? `${px}px` : "32000px";
   }
 
   private _mount(): void {
@@ -78,12 +77,10 @@ export class PolyPerspectiveCameraElement extends ELEMENT_BASE {
       getProjection: () => "perspective",
       getPerspectiveStyle: () => this._readPerspectiveStyle(),
     }) as PolyPerspectiveCameraHandle;
-    this._wrapper = mountCameraWrapper(this, this._camera.perspectiveStyle);
+    this.dispatchEvent(new CustomEvent("polycss:camera-ready", { bubbles: false }));
   }
 
   private _teardown(): void {
-    teardownCameraWrapper(this, this._wrapper);
-    this._wrapper = null;
     this._camera = null;
   }
 
@@ -101,32 +98,16 @@ export class PolyPerspectiveCameraElement extends ELEMENT_BASE {
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
-    if (!this._camera || !this._wrapper) return;
-    const opts = this._readOptions();
+    if (!this._camera) return;
     if (name === "perspective") {
-      // Update the wrapper's CSS perspective in place and push through to any
-      // descendant <poly-scene> whose live camera getter now reflects the new px.
-      this._wrapper.style.perspective = this._camera.perspectiveStyle;
-      const sceneEl = this.querySelector("poly-scene");
-      const sc = (sceneEl as unknown as { getScene?: () => { applyCamera: () => void } | null } | null)?.getScene?.();
-      sc?.applyCamera();
+      // Live perspective getter on this._camera now reflects the updated px;
+      // push through to every owned descendant <poly-scene>.
+      notifyOwnedScenes(this, this._camera);
       return;
     }
-    // Mutate the existing handle in place — the scene captured this object
-    // on connect and looks it up by identity on every `applyCamera()`,
-    // so swapping the reference here would orphan the scene's pointer.
-    this._camera.update({
-      rotX: opts.rotX,
-      rotY: opts.rotY,
-      zoom: opts.zoom,
-      target: opts.target,
-      distance: opts.distance,
-    });
-    // Push the updated transform into the scene root. <poly-scene> is a
-    // DESCENDANT of <poly-perspective-camera>, not an ancestor — the
-    // scene wraps itself inside the camera's .polycss-camera div on mount.
-    const sceneEl = this.querySelector("poly-scene");
-    const sc = (sceneEl as unknown as { getScene?: () => { applyCamera: () => void } | null } | null)?.getScene?.();
-    sc?.applyCamera();
+    const patch = parseSingleCameraAttrPatch(name, newValue);
+    if (!patch) return;
+    this._camera.update(patch);
+    notifyOwnedScenes(this, this._camera);
   }
 }

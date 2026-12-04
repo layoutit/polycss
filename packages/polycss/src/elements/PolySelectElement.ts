@@ -15,6 +15,7 @@
  */
 import { createSelect, type PolySelectionHandle } from "../api/createSelect";
 import type { PolyMeshHandle } from "../api/createPolyScene";
+import { parseBoolAttr } from "./parseAttr";
 import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
@@ -34,11 +35,12 @@ export class PolySelectElement extends ELEMENT_BASE {
 
   private _selection: PolySelectionHandle | null = null;
   private _pendingReadyCleanup: (() => void) | null = null;
+  private _connected = false;
 
   private _readOptions() {
     return {
-      multiple: this.hasAttribute("multiple"),
-      clearOnMiss: !this.hasAttribute("clear-on-miss") || this.getAttribute("clear-on-miss") !== "false",
+      multiple: parseBoolAttr(this.getAttribute("multiple")) ?? false,
+      clearOnMiss: parseBoolAttr(this.getAttribute("clear-on-miss")) ?? true,
       onChange: (meshes: PolyMeshHandle[]) => {
         this.dispatchEvent(
           new CustomEvent("polycss:select", {
@@ -64,7 +66,7 @@ export class PolySelectElement extends ELEMENT_BASE {
       if (sceneEl) {
         this._pendingReadyCleanup = waitForSceneReady(sceneEl, () => {
           this._pendingReadyCleanup = null;
-          if (this.isConnected) this._attach();
+          if (this._connected) this._attach();
         });
       }
       return;
@@ -73,10 +75,12 @@ export class PolySelectElement extends ELEMENT_BASE {
   }
 
   connectedCallback(): void {
+    this._connected = true;
     this._attach();
   }
 
   disconnectedCallback(): void {
+    this._connected = false;
     this._clearPendingReady();
     if (this._selection) {
       this._selection.destroy();
@@ -90,11 +94,12 @@ export class PolySelectElement extends ELEMENT_BASE {
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
+    if (!this._connected) return;
     // Re-create to pick up the new options (createSelect doesn't have an update() method)
     if (this._selection) {
       this._selection.destroy();
       this._selection = null;
     }
-    if (this.isConnected) this._attach();
+    this._attach();
   }
 }

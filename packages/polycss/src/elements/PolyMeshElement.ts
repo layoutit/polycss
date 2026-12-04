@@ -13,9 +13,8 @@
 import type { MeshResolution, ObjParseOptions, ParseResult, Vec3 } from "@layoutit/polycss-core";
 import { loadMesh, recenterPolygons as recenter } from "@layoutit/polycss-core";
 import type { PolyMeshHandle } from "../api/createPolyScene";
-import type { PolySceneElement } from "./PolySceneElement";
 import { parseVec3 } from "./parseAttr";
-import { getSceneHandle, waitForSceneReady } from "./sceneReady";
+import { findSceneElement, getSceneHandle, waitForSceneReady } from "./sceneReady";
 
 const ELEMENT_BASE: typeof HTMLElement =
   typeof HTMLElement !== "undefined"
@@ -71,22 +70,15 @@ function parseObjOptions(el: HTMLElement): ObjParseOptions | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function findScene(el: HTMLElement): PolySceneElement | null {
-  // closest() doesn't recurse into shadow roots; fine for v1.
-  const found = el.closest("poly-scene") as unknown as
-    | (PolySceneElement & { getScene?: () => unknown })
-    | null;
-  return found ?? null;
-}
-
 export class PolyMeshElement extends ELEMENT_BASE {
   static get observedAttributes(): string[] {
     return [...OBSERVED_ATTRS];
   }
 
   private _handle: PolyMeshHandle | null = null;
-  private _parseResult: ParseResult | null = null;
   private _loadToken = 0;
+  private _connected = false;
+  private _loading = false;
   private _pendingSceneReadyCleanup: (() => void) | null = null;
 
   /** Returns the current mesh handle, or null if not yet loaded. */
@@ -95,10 +87,12 @@ export class PolyMeshElement extends ELEMENT_BASE {
   }
 
   connectedCallback(): void {
-    this._maybeLoad();
+    this._connected = true;
+    void this._maybeLoad();
   }
 
   disconnectedCallback(): void {
+    this._connected = false;
     this._tearDown();
   }
 
@@ -108,6 +102,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
     newValue: string | null,
   ): void {
     if (oldValue === newValue) return;
+    if (!this._connected) return;
     if (
       name === "src" ||
       name === "mtl" ||
@@ -120,7 +115,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       name === "exclude-objects"
     ) {
       this._tearDown();
-      if (this.isConnected) void this._maybeLoad();
+      void this._maybeLoad();
       return;
     }
     // Transform attributes only — update without re-parsing.
@@ -143,29 +138,30 @@ export class PolyMeshElement extends ELEMENT_BASE {
   private _tearDown(): void {
     this._clearPendingSceneReady();
     this._loadToken += 1;
+    this._loading = false;
     if (this._handle) {
       try { this._handle.dispose(); } catch { /* ignore */ }
       this._handle = null;
     }
-    this._parseResult = null;
   }
 
   private async _maybeLoad(): Promise<void> {
-    if (!this.isConnected) return;
+    if (!this._connected || this._handle || this._loading) return;
     const src = this.getAttribute("src");
     if (!src) return;
-    const sceneEl = findScene(this);
+    const sceneEl = findSceneElement(this);
     if (!sceneEl) return;
     if (!getSceneHandle(sceneEl)) {
       this._clearPendingSceneReady();
       this._pendingSceneReadyCleanup = waitForSceneReady(sceneEl, () => {
         this._pendingSceneReadyCleanup = null;
-        if (this.isConnected) void this._maybeLoad();
+        if (this._connected) void this._maybeLoad();
       });
       return;
     }
 
     const token = ++this._loadToken;
+    this._loading = true;
 
     const mtl = this.getAttribute("mtl") || undefined;
     const meshResolutionAttr = this.getAttribute("mesh-resolution");
@@ -184,6 +180,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       parsed = await loadMesh(src, loadOpts);
     } catch (err) {
       if (token !== this._loadToken) return;
+      this._loading = false;
       this.dispatchEvent(
         new CustomEvent("polycss:error", { detail: err, bubbles: true }),
       );
@@ -195,6 +192,7 @@ export class PolyMeshElement extends ELEMENT_BASE {
       try { parsed.dispose(); } catch { /* ignore */ }
       return;
     }
+    this._loading = false;
 
     const scene = getSceneHandle(sceneEl);
     if (!scene) {
@@ -207,7 +205,6 @@ export class PolyMeshElement extends ELEMENT_BASE {
       parsed = { ...parsed, polygons: recenter(parsed.polygons) };
     }
 
-    this._parseResult = parsed;
     this._handle = scene.add(parsed, {
       position: parseVec3(this.getAttribute("position")),
       scale: parseScale(this.getAttribute("scale")),

@@ -48,14 +48,19 @@ describe("<poly-perspective-camera>", () => {
     expect(handleAfter).toBe(handleBefore);
   });
 
-  it("updates the wrapper's CSS perspective when `perspective` changes", () => {
+  it("updates the descendant scene's single .polycss-camera CSS perspective when `perspective` changes", () => {
     const el = document.createElement("poly-perspective-camera") as PolyPerspectiveCameraElement;
     el.setAttribute("perspective", "32000");
+    const sceneEl = document.createElement("poly-scene");
+    el.appendChild(sceneEl);
     host.appendChild(el);
-    const wrapper = el.querySelector(".polycss-camera") as HTMLElement;
+    const wrappers = el.querySelectorAll(".polycss-camera");
+    expect(wrappers.length).toBe(1);
+    const wrapper = wrappers[0] as HTMLElement;
     expect(wrapper.style.perspective).toBe("32000px");
     el.setAttribute("perspective", "2000");
     expect(wrapper.style.perspective).toBe("2000px");
+    expect(el.getCamera()!.perspectiveStyle).toBe("2000px");
   });
 
   it("forwards rot-x updates to the live camera handle", () => {

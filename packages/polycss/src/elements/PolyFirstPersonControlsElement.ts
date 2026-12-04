@@ -24,6 +24,7 @@
  *     max-pitch="175"
  *   ></poly-first-person-controls>
  */
+import { FIRST_PERSON_DEFAULTS } from "@layoutit/polycss-core";
 import {
   createPolyFirstPersonControls,
   type PolyFirstPersonControlsHandle,
@@ -65,41 +66,23 @@ export class PolyFirstPersonControlsElement extends ELEMENT_BASE {
   private _pendingReadyCleanup: (() => void) | null = null;
 
   private _readOptions(): PolyFirstPersonControlsOptions {
-    const opts: PolyFirstPersonControlsOptions = {};
-    const enabled = parseBoolAttr(this.getAttribute("enabled"));
-    if (enabled !== undefined) opts.enabled = enabled;
-    const lookEnabled = parseBoolAttr(this.getAttribute("look-enabled"));
-    if (lookEnabled !== undefined) opts.lookEnabled = lookEnabled;
-    const moveEnabled = parseBoolAttr(this.getAttribute("move-enabled"));
-    if (moveEnabled !== undefined) opts.moveEnabled = moveEnabled;
-    const jumpEnabled = parseBoolAttr(this.getAttribute("jump-enabled"));
-    if (jumpEnabled !== undefined) opts.jumpEnabled = jumpEnabled;
-    const crouchEnabled = parseBoolAttr(this.getAttribute("crouch-enabled"));
-    if (crouchEnabled !== undefined) opts.crouchEnabled = crouchEnabled;
-    const lookSensitivity = parseNumber(this.getAttribute("look-sensitivity"));
-    if (lookSensitivity !== undefined) opts.lookSensitivity = lookSensitivity;
-    // invert-y is a boolean presence attribute
-    if (this.hasAttribute("invert-y")) {
-      const invertY = parseBoolAttr(this.getAttribute("invert-y"));
-      if (invertY !== undefined) opts.invertY = invertY;
-    }
-    const moveSpeed = parseNumber(this.getAttribute("move-speed"));
-    if (moveSpeed !== undefined) opts.moveSpeed = moveSpeed;
-    const jumpVelocity = parseNumber(this.getAttribute("jump-velocity"));
-    if (jumpVelocity !== undefined) opts.jumpVelocity = jumpVelocity;
-    const gravity = parseNumber(this.getAttribute("gravity"));
-    if (gravity !== undefined) opts.gravity = gravity;
-    const eyeHeight = parseNumber(this.getAttribute("eye-height"));
-    if (eyeHeight !== undefined) opts.eyeHeight = eyeHeight;
-    const crouchHeight = parseNumber(this.getAttribute("crouch-height"));
-    if (crouchHeight !== undefined) opts.crouchHeight = crouchHeight;
-    const groundZ = parseNumber(this.getAttribute("ground-z"));
-    if (groundZ !== undefined) opts.groundZ = groundZ;
-    const minPitch = parseNumber(this.getAttribute("min-pitch"));
-    if (minPitch !== undefined) opts.minPitch = minPitch;
-    const maxPitch = parseNumber(this.getAttribute("max-pitch"));
-    if (maxPitch !== undefined) opts.maxPitch = maxPitch;
-    return opts;
+    return {
+      enabled: parseBoolAttr(this.getAttribute("enabled")) ?? FIRST_PERSON_DEFAULTS.enabled,
+      lookEnabled: parseBoolAttr(this.getAttribute("look-enabled")) ?? FIRST_PERSON_DEFAULTS.lookEnabled,
+      moveEnabled: parseBoolAttr(this.getAttribute("move-enabled")) ?? FIRST_PERSON_DEFAULTS.moveEnabled,
+      jumpEnabled: parseBoolAttr(this.getAttribute("jump-enabled")) ?? FIRST_PERSON_DEFAULTS.jumpEnabled,
+      crouchEnabled: parseBoolAttr(this.getAttribute("crouch-enabled")) ?? FIRST_PERSON_DEFAULTS.crouchEnabled,
+      lookSensitivity: parseNumber(this.getAttribute("look-sensitivity")) ?? FIRST_PERSON_DEFAULTS.lookSensitivity,
+      invertY: parseBoolAttr(this.getAttribute("invert-y")) ?? FIRST_PERSON_DEFAULTS.invertY,
+      moveSpeed: parseNumber(this.getAttribute("move-speed")) ?? FIRST_PERSON_DEFAULTS.moveSpeed,
+      jumpVelocity: parseNumber(this.getAttribute("jump-velocity")) ?? FIRST_PERSON_DEFAULTS.jumpVelocity,
+      gravity: parseNumber(this.getAttribute("gravity")) ?? FIRST_PERSON_DEFAULTS.gravity,
+      eyeHeight: parseNumber(this.getAttribute("eye-height")) ?? FIRST_PERSON_DEFAULTS.eyeHeight,
+      crouchHeight: parseNumber(this.getAttribute("crouch-height")) ?? FIRST_PERSON_DEFAULTS.crouchHeight,
+      groundZ: parseNumber(this.getAttribute("ground-z")) ?? FIRST_PERSON_DEFAULTS.groundZ,
+      minPitch: parseNumber(this.getAttribute("min-pitch")) ?? FIRST_PERSON_DEFAULTS.minPitch,
+      maxPitch: parseNumber(this.getAttribute("max-pitch")) ?? FIRST_PERSON_DEFAULTS.maxPitch,
+    };
   }
 
   private _clearPendingReady(): void {
