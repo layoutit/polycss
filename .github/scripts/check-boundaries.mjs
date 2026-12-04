@@ -639,7 +639,7 @@ function checkPackageDir(root, pkg, dir, rules, violations) {
 }
 
 function checkDeepImportsOutsidePackages(root, violations) {
-  const scanRoots = ["website/src", "website/scripts", "bench", "examples"]
+  const scanRoots = ["website/src", "website/scripts", "website/tests", "bench", "examples"]
     .map((dir) => resolve(root, dir))
     .filter((dir) => {
       try {

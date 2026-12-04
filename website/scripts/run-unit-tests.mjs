@@ -15,10 +15,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const websiteRoot = resolve(__dirname, "..");
 const testsDir = join(websiteRoot, "tests");
 
-const entryPoints = readdirSync(testsDir)
-  .filter((name) => name.endsWith(".test.ts"))
-  .sort()
-  .map((name) => join(testsDir, name));
+function collectTestFiles(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) collectTestFiles(full, out);
+    else if (entry.name.endsWith(".test.ts")) out.push(full);
+  }
+  return out;
+}
+
+const entryPoints = collectTestFiles(testsDir).sort();
 
 if (entryPoints.length === 0) {
   console.error("[website:test:unit] No *.test.ts files found under website/tests/");
@@ -37,7 +43,7 @@ try {
     outExtension: { ".js": ".mjs" },
     alias: createWorkspaceSourceAliases(),
     external: ["node:*"],
-    logLevel: "silent",
+    logLevel: "warning",
   });
   const built = readdirSync(outDir)
     .filter((name) => name.endsWith(".mjs"))
