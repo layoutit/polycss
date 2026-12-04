@@ -294,7 +294,16 @@ describe("validatePolyMorphModel", () => {
   });
 
   it("keeps internal leaf tags out of the public contracts", () => {
-    const publicFiles = ["types.ts", "validation.ts", "index.ts"].map((name) =>
+    const publicFiles = [
+      "types.ts",
+      "validation.ts",
+      "index.ts",
+      "validation/primitives.ts",
+      "validation/metadata.ts",
+      "validation/deformation.ts",
+      "validation/motion.ts",
+      "validation/render.ts",
+    ].map((name) =>
       readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8").toLowerCase());
     for (const source of publicFiles) {
       expect(source).not.toMatch(/<(?:b|i|s|u)>/);

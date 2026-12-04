@@ -35,15 +35,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
-        with:
-          registry-url: "https://registry.npmjs.org"
 
       - name: Run repo guards
         run: pnpm check:guards
@@ -71,7 +69,11 @@ jobs:
         run: pnpm --filter @layoutit/polycss-morph test:package
 
       - name: Publish to npm
-        run: pnpm --filter "./packages/*" --filter "!@layoutit/polycss-domformat" -r publish --access public --no-git-checks
+        run: |
+          NPMRC="$(mktemp)"
+          trap 'rm -f "$NPMRC"' EXIT
+          printf 'registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > "$NPMRC"
+          NPM_CONFIG_USERCONFIG="$NPMRC" pnpm --filter "./packages/*" --filter "!@layoutit/polycss-domformat" -r publish --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
