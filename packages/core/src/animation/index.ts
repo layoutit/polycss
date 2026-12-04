@@ -429,7 +429,13 @@ export function createPolyAnimationMixer(
       weight: internal.weight / totalWeight,
     }));
 
-    const refPolygons = frames[0].polygons;
+    let dominantFrame = frames[0];
+    for (let i = 1; i < frames.length; i++) {
+      if (frames[i].weight > dominantFrame.weight) {
+        dominantFrame = frames[i];
+      }
+    }
+    const refPolygons = dominantFrame.polygons;
     if (refPolygons.length === 0) return;
 
     // Build blended polygon array. For each polygon, blend each vertex

@@ -72,6 +72,11 @@ export function usePolyMesh(src: Ref<string>, options?: UseMeshOptions): UseMesh
         return;
       }
 
+      if (typeof window === "undefined") {
+        // Pure Node SSR: keep loading state without firing network requests.
+        return;
+      }
+
       let cancelled = false;
 
       loading.value = true;

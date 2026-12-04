@@ -699,3 +699,34 @@ describe("paused", () => {
     expect(action.time).toBeCloseTo(0.8);
   });
 });
+
+describe("multi-action blending metadata", () => {
+  it("takes non-positional polygon fields from the highest-weight clip", () => {
+    const clips: ParseAnimationClip[] = [
+      makeClip(0, "low", 1),
+      makeClip(1, "high", 1),
+    ];
+    const ctrl: ParseAnimationController = {
+      clips,
+      sample(clip) {
+        const isHigh = clip === "high" || clip === 1;
+        return [{
+          vertices: isHigh
+            ? [[10, 0, 0], [11, 0, 0], [10, 1, 0]]
+            : [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+          color: isHigh ? "#00ff00" : "#ff0000",
+        }];
+      },
+    };
+    const target = makeTarget();
+    const mixer = createPolyAnimationMixer(target, ctrl);
+    const low = mixer.clipAction("low");
+    const high = mixer.clipAction("high");
+    low.setEffectiveWeight(0.2).play();
+    high.setEffectiveWeight(0.8).play();
+    mixer.update(0.1);
+    const last = target.calls[target.calls.length - 1];
+    expect(last[0].color).toBe("#00ff00");
+    expect(last[0].vertices[0][0]).toBeCloseTo(8, 5);
+  });
+});

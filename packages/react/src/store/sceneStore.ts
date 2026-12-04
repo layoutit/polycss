@@ -91,5 +91,5 @@ export function useStoreSelector<T>(
 
   const getSnapshot = useCallback(() => selectorRef.current(store.getState()), [store]);
 
-  return useSyncExternalStore(store.subscribe, getSnapshot);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }

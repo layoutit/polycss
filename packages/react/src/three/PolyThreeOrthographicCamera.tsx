@@ -104,7 +104,7 @@ function PolyThreeOrthographicCameraInner({
       <div
         ref={cameraElRef}
         className={`polycss-camera${className ? ` ${className}` : ""}`}
-        style={{ ...style, perspective: "none" }}
+        style={{ ...style, perspective: "1000000px" }}
         data-polycss-camera-projection="orthographic"
         data-polycss-camera-perspective="none"
         data-polycss-camera-applied-perspective="1000000px"

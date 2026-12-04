@@ -26,6 +26,21 @@ export function vec3Equal(a: Vec3 | undefined, b: Vec3 | undefined): boolean {
   return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 }
 
+export function shadowOptionKey(shadow: PolySceneOptions["shadow"] | undefined): string {
+  if (!shadow) return "";
+  return [
+    shadow.color ?? "#000000",
+    shadow.opacity ?? 0.25,
+    shadow.lift ?? POLY_DEFAULT_SHADOW_LIFT,
+    shadow.maxExtend ?? 2000,
+    shadow.parametric ?? false,
+    shadow.definition ?? 16,
+    shadow.dragDefinition ?? -1,
+    shadow.style ?? "vector",
+    shadow.followAnimation ?? false,
+  ].join("|");
+}
+
 export function shadowOptsEqual(
   a: PolySceneOptions["shadow"] | undefined,
   b: PolySceneOptions["shadow"] | undefined,

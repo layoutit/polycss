@@ -288,6 +288,7 @@ export const PolyMesh = defineComponent({
         textureImageRendering: props.textureImageRendering,
         textureBackend: props.textureBackend,
         textureProjection: props.textureProjection,
+        seamBleed: props.seamBleed,
       });
       standaloneDispose = mounted.dispose;
       standaloneReady = mounted.ready;

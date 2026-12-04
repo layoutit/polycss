@@ -23,7 +23,11 @@ import {
 } from "./scene/bakedLighting";
 import { shadowOptsEqual, strategiesEqual, vec3Equal } from "./scene/equality";
 import type { MeshEntry } from "./scene/internalTypes";
-import { applyDynamicLightVars } from "./scene/lightingVars";
+import {
+  BAKED_SOLID_PREVIEW_ACTIVE_VAR,
+  applyDynamicLightVars,
+  clearLightingVars,
+} from "./scene/lightingVars";
 import { addSceneMeshEntry } from "./scene/meshEntry";
 import { syncMountedRenderedForCameraChange } from "./scene/mountSync";
 import { effectiveTextureLighting } from "./scene/rebake";
@@ -238,6 +242,22 @@ export function createPolyScene(
       textureBackendChanged ||
       textureProjectionChanged ||
       pointLightsChanged;
+    const textureLightingChanged = hasOwn("textureLighting") &&
+      prevTextureLighting !== currentOptions.textureLighting;
+    if (fullRenderTriggered || textureLightingChanged) {
+      sceneEl.style.removeProperty(BAKED_SOLID_PREVIEW_ACTIVE_VAR);
+      for (const entry of meshes) {
+        if (entry.solidLightingPreviewActive) {
+          entry.solidLightingPreviewActive = false;
+          if ((currentOptions.textureLighting ?? "baked") !== "dynamic") {
+            clearLightingVars(entry.wrapper);
+          }
+        }
+      }
+      if ((currentOptions.textureLighting ?? "baked") !== "dynamic") {
+        clearLightingVars(sceneEl);
+      }
+    }
     if (fullRenderTriggered) {
       for (const entry of meshes) renderEntry(entry);
     }
@@ -245,8 +265,6 @@ export function createPolyScene(
       recomputeAutoCenter();
     }
 
-    const textureLightingChanged = hasOwn("textureLighting") &&
-      prevTextureLighting !== currentOptions.textureLighting;
     const nextDirLight = currentOptions.directionalLight;
     const directionalChanged = hasOwn("directionalLight") && (
       Boolean(prevDirLight) !== Boolean(nextDirLight) ||
@@ -278,10 +296,18 @@ export function createPolyScene(
       (directionalChanged || ambientChanged) &&
       !fullRenderTriggered
     ) {
+      sceneEl.style.removeProperty(BAKED_SOLID_PREVIEW_ACTIVE_VAR);
       for (const entry of meshes) {
+        if (entry.solidLightingPreviewActive) {
+          entry.solidLightingPreviewActive = false;
+          clearLightingVars(entry.wrapper);
+        }
         if (effectiveTextureLighting(ctx, entry) !== "dynamic") {
           entry.handle.rebakeAtlas();
         }
+      }
+      if ((currentOptions.textureLighting ?? "baked") !== "dynamic") {
+        clearLightingVars(sceneEl);
       }
     }
     if (textureLightingChanged) {

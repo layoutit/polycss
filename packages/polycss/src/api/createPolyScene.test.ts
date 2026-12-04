@@ -1468,6 +1468,32 @@ describe("createPolyScene", () => {
       expect(triangleLeaf.style.backgroundColor).toBe(initialTriangleBackgroundColor);
     });
 
+    it("clears baked solid preview state when setOptions switches lighting mode or triggers auto rebake", () => {
+      scene = makeScene(host, { textureLighting: "baked", bakedLightPolicy: "auto" });
+      scene.add(makeParseResult([triangle("#336699")]), { merge: false });
+      const sceneEl = host.querySelector(".polycss-scene") as HTMLElement;
+
+      expect(scene.previewBakedSolidLighting({
+        directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 1 },
+        ambientLight: { color: "#ffffff", intensity: 0.4 },
+      })).toBe(true);
+      expect(sceneEl.style.getPropertyValue("--polycss-light-preview-active")).toBe("1");
+
+      scene.setOptions({
+        directionalLight: { direction: [0, 0, 1], color: "#ffffff", intensity: 1 },
+      });
+      expect(sceneEl.style.getPropertyValue("--polycss-light-preview-active")).toBe("");
+
+      expect(scene.previewBakedSolidLighting({
+        directionalLight: { direction: [1, 0, 1], color: "#ffffff", intensity: 1 },
+        ambientLight: { color: "#ffffff", intensity: 0.4 },
+      })).toBe(true);
+      expect(sceneEl.style.getPropertyValue("--polycss-light-preview-active")).toBe("1");
+
+      scene.setOptions({ textureLighting: "dynamic" });
+      expect(sceneEl.style.getPropertyValue("--polycss-light-preview-active")).toBe("");
+    });
+
     it("rebakes atlas leaves in place when committing baked lighting (no flash)", () => {
       scene = makeScene(host, { textureLighting: "baked" });
       scene.add(makeParseResult([texturedTriangle()]), { merge: false });

@@ -46,6 +46,8 @@ export {
   restoreVoxelMeshClass,
 } from "./api/standaloneMesh";
 
+export { shadowOptionKey } from "./api/scene/equality";
+
 export {
   buildDirectMaterialLeafDescriptor,
   buildFallbackLeafDescriptor,

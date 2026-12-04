@@ -22,7 +22,10 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function renderShape(shapeVNode: ReturnType<typeof h>): HTMLElement {
+function renderShape(
+  shapeVNode: ReturnType<typeof h>,
+  sceneProps: Record<string, unknown> = {},
+): HTMLElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const app = createApp({
@@ -30,7 +33,7 @@ function renderShape(shapeVNode: ReturnType<typeof h>): HTMLElement {
       return () =>
         h(PolyCamera, {}, {
           default: () =>
-            h(PolyScene, {}, {
+            h(PolyScene, sceneProps, {
               default: () => shapeVNode,
             }),
         });
@@ -60,6 +63,31 @@ describe("PolyBox (Vue)", () => {
     // Voxel camera-facing culling mounts 3 faces for a full box and 2 when top is omitted.
     expect(full.querySelectorAll("i,b,s,u")).toHaveLength(3);
     expect(withoutTop.querySelectorAll("i,b,s,u")).toHaveLength(2);
+  });
+
+  it("forwards PolyMesh attrs, class, click handlers, and default slot children", () => {
+    const onClick = vi.fn();
+    const container = renderShape(
+      h(
+        PolyBox,
+        {
+          size: 100,
+          color: "#ff6644",
+          castShadow: true,
+          class: "custom-vue-box",
+          onClick,
+        },
+        { default: () => h("span", { class: "slot-child" }, "label") },
+      ),
+      { directionalLight: { direction: [0.4, -0.7, 0.59], intensity: 1 } },
+    );
+    const meshEl = container.querySelector(".polycss-mesh") as HTMLElement | null;
+    expect(meshEl?.classList.contains("custom-vue-box")).toBe(true);
+    expect(container.querySelector(".slot-child")?.textContent).toBe("label");
+    expect(container.querySelector("svg.polycss-shadow")).not.toBeNull();
+    const leaf = container.querySelector("i,b,s,u") as HTMLElement | null;
+    leaf?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
 

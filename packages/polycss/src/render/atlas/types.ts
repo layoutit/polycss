@@ -28,14 +28,14 @@ export interface RenderTextureAtlasOptions {
   textureImageRendering?: PolyTextureImageRendering;
   textureBackend?: PolyTextureBackend;
   textureProjection?: PolyTextureProjection;
+  /** Raw public seam-bleed option; core resolves it via `resolveSeamBleedPx`
+   *  (absolute px) and `seamBleedPrimitiveRatio` (primitive-bleed scale). */
+  seamBleed?: import("@layoutit/polycss-core").PolySeamBleed;
   solidPaintDefaults?: import("@layoutit/polycss-core").SolidPaintDefaults;
   strategies?: import("@layoutit/polycss-core").PolyRenderStrategiesOption;
 }
 
 export interface InternalRenderTextureAtlasOptions extends RenderTextureAtlasOptions {
-  /** Raw public seam-bleed option; core resolves it via `resolveSeamBleedPx`
-   *  (absolute px) and `seamBleedPrimitiveRatio` (primitive-bleed scale). */
-  seamBleed?: import("@layoutit/polycss-core").PolySeamBleed;
   seamEdges?: Set<number>;
   computeSolidPaintDefaults?: boolean;
   skipDynamicNormalVars?: boolean;

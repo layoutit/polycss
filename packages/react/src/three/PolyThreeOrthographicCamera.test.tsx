@@ -41,6 +41,7 @@ describe("PolyThreeOrthographicCamera", () => {
     expect(camEl?.getAttribute("data-polycss-camera-projection")).toBe("orthographic");
     expect(camEl?.getAttribute("data-polycss-camera-perspective")).toBe("none");
     expect(camEl?.getAttribute("data-polycss-camera-applied-perspective")).toBe("1000000px");
+    expect(camEl?.style.perspective).toBe("1000000px");
     expect(container.querySelector(".polycss-scene")).toBeTruthy();
     expect(container.querySelector(".polycss-mesh")).toBeTruthy();
     act(() => root.unmount());
