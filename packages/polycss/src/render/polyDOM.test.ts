@@ -1174,12 +1174,12 @@ describe("renderPolygonsWithTextureAtlas", () => {
     result.dispose();
   });
 
-  it("falls back to atlas for projective direct image leaves on Safari", () => {
+  it("uses projective direct image leaves on Safari", () => {
     const canvases: Array<{ width: number; height: number; getContext: () => null }> = [];
     const doc = {
       defaultView: {
         navigator: {
-          userAgent: "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+          userAgent: "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
         },
         CSS: { supports: () => false },
       },
@@ -1205,10 +1205,11 @@ describe("renderPolygonsWithTextureAtlas", () => {
     const result = renderPolygonsWithTextureAtlas([polygon], { doc });
     const element = result.rendered[0].element;
 
-    expect(result.rendered[0].kind).toBe("atlas");
+    expect(result.rendered[0].kind).toBe("image");
     expect(element.tagName.toLowerCase()).toBe("s");
-    expect(element.getAttribute("data-polycss-texture-backend")).toBe("atlas");
-    expect(canvases).toHaveLength(1);
+    expect(element.getAttribute("data-polycss-texture-backend")).toBe("image");
+    expect(element.getAttribute("data-polycss-texture-projection")).toBe("projective");
+    expect(canvases).toHaveLength(0);
     result.dispose();
   });
 
@@ -1984,12 +1985,12 @@ describe("renderPolygonsWithTextureAtlas — strategies.disable", () => {
     result.dispose();
   });
 
-  it("falls back to atlas for projective solid quads on Safari", () => {
+  it("uses projective solid quads on Safari", () => {
     const canvases: Array<{ width: number; height: number; getContext: () => null }> = [];
     const doc = {
       defaultView: {
         navigator: {
-          userAgent: "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+          userAgent: "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
         },
         CSS: { supports: () => false },
       },
@@ -2008,9 +2009,9 @@ describe("renderPolygonsWithTextureAtlas — strategies.disable", () => {
       { doc },
     );
     const element = result.rendered[0].element;
-    expect(element.tagName.toLowerCase()).toBe("s");
-    expect(result.rendered[0].kind).toBe("atlas");
-    expect(canvases).toHaveLength(1);
+    expect(element.tagName.toLowerCase()).toBe("b");
+    expect(result.rendered[0].kind).toBe("solid");
+    expect(canvases).toHaveLength(0);
     result.dispose();
   });
 

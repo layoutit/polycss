@@ -88,10 +88,6 @@ ${directLeafSelectorList(features.leafTags)} {
   mask-position: var(--polycss-atlas-position);
   mask-repeat: no-repeat;
   mask-size: var(--polycss-atlas-image-size);
-  -webkit-mask-image: var(--polycss-atlas-url);
-  -webkit-mask-position: var(--polycss-atlas-position);
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: var(--polycss-atlas-image-size);
 }
 `);
   }

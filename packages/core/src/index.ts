@@ -484,7 +484,6 @@ export {
   isFullRectSolid,
   isSolidTrianglePlan,
   isProjectiveQuadPlan,
-  safariCssProjectiveUnsupported,
   incrementCount,
   dominantCountKey,
   filterAtlasPlans,

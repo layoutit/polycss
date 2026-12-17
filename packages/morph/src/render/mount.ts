@@ -5,7 +5,6 @@ import {
   formatMatrix3dValues,
   injectPolyBaseStyles,
   isSolidTriangleSupported,
-  safariCssProjectiveUnsupported,
 } from "@layoutit/polycss";
 import {
   validatePolyMorphModel,
@@ -262,10 +261,6 @@ function applySolidTriangleFallbackPaint(
   element.style.setProperty("mask-position", position);
   element.style.setProperty("mask-repeat", "no-repeat");
   element.style.setProperty("mask-size", size);
-  element.style.setProperty("-webkit-mask-image", image);
-  element.style.setProperty("-webkit-mask-position", position);
-  element.style.setProperty("-webkit-mask-repeat", "no-repeat");
-  element.style.setProperty("-webkit-mask-size", size);
 }
 
 function createLeaf(
@@ -326,8 +321,6 @@ export function mountPolyMorphModel(
   }
   const model = validatePolyMorphModel(modelInput);
   const doc = host.ownerDocument;
-  const userAgent = doc.defaultView?.navigator?.userAgent ?? "";
-  const supportsProjectiveQuads = !safariCssProjectiveUnsupported(userAgent);
   const useSolidTriangleFallback = model.render.leaves.some(
     (leaf) => leaf.strategy === "solid-triangle",
   ) && !isSolidTriangleSupported(doc);
@@ -378,17 +371,7 @@ export function mountPolyMorphModel(
     for (const leaf of model.render.leaves) {
       const useFallback = useSolidTriangleFallback
         && leaf.strategy === "solid-triangle";
-      const resolved = resolvedLeafTransform(leaf, leaf.matrix, useFallback);
-      if (
-        !supportsProjectiveQuads
-        && resolved.projective
-      ) {
-        fail(
-          "unsupported-projective-quad",
-          `${leaf.id}.matrix`,
-          "this browser does not support projective leaf matrices",
-        );
-      }
+      resolvedLeafTransform(leaf, leaf.matrix, useFallback);
       if (leaf.atlas) {
         resolveVerifiedImageUrl(leaf.atlas.resourcePath, leaf.id);
       }
@@ -538,13 +521,6 @@ export function mountPolyMorphModel(
       let transform: string | undefined;
       if (leaf.matrix) {
         const resolved = resolvedLeafTransform(handle.plan, leaf.matrix, useFallback);
-        if (!supportsProjectiveQuads && resolved.projective) {
-          fail(
-            "unsupported-projective-quad",
-            `${leaf.leafId}.matrix`,
-            "this browser does not support projective leaf matrices",
-          );
-        }
         transform = matrixText(resolved.matrix, resolved.projective);
       }
       let atlasPosition: string | undefined;

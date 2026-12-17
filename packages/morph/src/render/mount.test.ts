@@ -208,100 +208,25 @@ describe("mountPolyMorphModel", () => {
     ["Safari", SAFARI_UA],
     ["iOS Chrome", IOS_CHROME_UA],
     ["WKWebView", WKWEBVIEW_UA],
-  ])("fails before mounting projective solid quads on %s", (_name, userAgent) => {
+  ])("mounts and updates projective solid quads on %s", (_name, userAgent) => {
     const restoreUserAgent = overrideUserAgent(userAgent);
     try {
       const fixture = createSolidQuadFixture();
       fixture.render.leaves[0]!.matrix = projectiveMatrix();
 
-      expect(() => mountPolyMorphModel(host, fixture))
-        .toThrowError(PolyMorphRenderError);
-      expect(host.childElementCount).toBe(0);
-    } finally {
-      restoreUserAgent();
-    }
-  });
-
-  it("rejects projective solid quad updates on Safari before writes", () => {
-    const restoreUserAgent = overrideUserAgent(SAFARI_UA);
-    try {
-      const mounted = mountPolyMorphModel(host, createSolidQuadFixture());
+      const mounted = mountPolyMorphModel(host, fixture);
       const element = mounted.leafHandles.get("gem-panel-leaf")!.element;
-      const transform = element.style.transform;
-      const applyCount = mounted.stats.applyCount;
+      expect(element.localName).toBe("b");
+      expect(parsedMatrix(element)[7]).toBeCloseTo(projectiveMatrix()[7], 10);
 
-      expect(() => mounted.apply({
-        leaves: [{ leafId: "gem-panel-leaf", matrix: projectiveMatrix() }],
-      })).toThrowError(PolyMorphRenderError);
-      expect(element.style.transform).toBe(transform);
-      expect(mounted.stats.applyCount).toBe(applyCount);
+      const updated = projectiveMatrix();
+      updated[3] = 0.002;
+      expect(mounted.apply({
+        leaves: [{ leafId: "gem-panel-leaf", matrix: updated }],
+      }).leafTransformWrites).toBe(1);
+      expect(parsedMatrix(element)[3]).toBeCloseTo(0.002, 10);
     } finally {
       restoreUserAgent();
-    }
-  });
-
-  it("rejects projective leaves on Safari regardless of topology arity", () => {
-    const restoreUserAgent = overrideUserAgent(SAFARI_UA);
-    try {
-      const initial = createTwoLeafFixture();
-      initial.render.leaves[1]!.matrix = projectiveMatrix();
-      expect(() => mountPolyMorphModel(host, initial))
-        .toThrowError(PolyMorphRenderError);
-      expect(host.childElementCount).toBe(0);
-
-      const mounted = mountPolyMorphModel(host, createTwoLeafFixture());
-      const element = mounted.leafHandles.get("accent-panel-leaf")!.element;
-      const transform = element.style.transform;
-      const applyCount = mounted.stats.applyCount;
-      expect(() => mounted.apply({
-        leaves: [{ leafId: "accent-panel-leaf", matrix: projectiveMatrix() }],
-      })).toThrowError(PolyMorphRenderError);
-      expect(element.style.transform).toBe(transform);
-      expect(mounted.stats.applyCount).toBe(applyCount);
-    } finally {
-      restoreUserAgent();
-    }
-  });
-
-  it("checks the resolved fallback matrix before mounting on Safari", () => {
-    const view = document.defaultView as Window & {
-      CSS?: { supports(property: string, value: string): boolean };
-    };
-    const priorCss = view.CSS;
-    Object.defineProperty(view, "CSS", {
-      configurable: true,
-      value: { supports: () => false },
-    });
-    const restoreUserAgent = overrideUserAgent(SAFARI_UA);
-    try {
-      const fixture = createSolidQuadFixture();
-      const leaf = fixture.render.leaves[0]!;
-      leaf.strategy = "solid-triangle";
-      leaf.fallback = {
-        width: 64,
-        height: 64,
-        matrixFromLeaf: projectiveMatrix(),
-        atlas: {
-          resourcePath: "assets/projective-fallback.png",
-          x: 0,
-          y: 0,
-          width: 64,
-          height: 64,
-          pageWidth: 64,
-          pageHeight: 64,
-        },
-      };
-
-      expect(() => mountPolyMorphModel(host, fixture))
-        .toThrowError(PolyMorphRenderError);
-      expect(host.childElementCount).toBe(0);
-      expect(document.defaultView!.URL.createObjectURL).not.toHaveBeenCalled();
-    } finally {
-      restoreUserAgent();
-      Object.defineProperty(view, "CSS", {
-        configurable: true,
-        value: priorCss,
-      });
     }
   });
 
@@ -366,11 +291,6 @@ describe("mountPolyMorphModel", () => {
         && element.style.backgroundColor === "currentcolor")).toBe(true);
       expect(leaves.map((element) =>
         element.style.getPropertyValue("mask-image"))).toEqual([
-        'url("blob:test-1")',
-        'url("blob:test-2")',
-      ]);
-      expect(leaves.map((element) =>
-        element.style.getPropertyValue("-webkit-mask-image"))).toEqual([
         'url("blob:test-1")',
         'url("blob:test-2")',
       ]);

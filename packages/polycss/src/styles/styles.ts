@@ -236,13 +236,7 @@ const CORE_BASE_STYLES = `
 .polycss-mesh.polycss-transform-ring u {
   --ring-inner-r: calc(var(--ring-inner-ratio, 0.92) * 50%);
   --ring-outer-r: calc(var(--ring-outer-ratio, 1) * 50%);
-  -webkit-mask: radial-gradient(circle at 50% 50%,
-    transparent 0%,
-    transparent var(--ring-inner-r),
-    black var(--ring-inner-r),
-    black var(--ring-outer-r),
-    transparent var(--ring-outer-r));
-          mask: radial-gradient(circle at 50% 50%,
+  mask: radial-gradient(circle at 50% 50%,
     transparent 0%,
     transparent var(--ring-inner-r),
     black var(--ring-inner-r),
@@ -404,10 +398,6 @@ const CORE_BASE_STYLES = `
   mask-position: var(--polycss-atlas-position);
   mask-repeat: no-repeat;
   mask-size: var(--polycss-atlas-image-size);
-  -webkit-mask-image: var(--polycss-atlas-url);
-  -webkit-mask-position: var(--polycss-atlas-position);
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: var(--polycss-atlas-image-size);
 }
 
 .polycss-scene[data-polycss-lighting="dynamic"] b,

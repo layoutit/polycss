@@ -103,7 +103,23 @@ describe("solid triangle primitive — corner-bevel vs border", () => {
     result!.dispose();
   });
 
-  it("Safari UA → renderPolygonsWithStableTriangles returns null (solid triangles unsupported)", () => {
+  it("Safari UA with corner-shape → uses the 128px corner-bevel-large primitive inline", () => {
+    const doc = makeDoc({
+      cornerShape: true,
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    });
+    const result = renderPolygonsWithStableTriangles([TRIANGLE], { doc });
+    expect(result).not.toBeNull();
+    const element = result!.rendered[0].element;
+    expect(element.tagName.toLowerCase()).toBe("u");
+    expect(element.className).toBe("");
+    expect(element.style.width).toBe("128px");
+    expect(element.style.height).toBe("128px");
+    expect(element.style.borderWidth).toBe("");
+    result!.dispose();
+  });
+
+  it("Safari UA without corner-shape → renderPolygonsWithStableTriangles returns null", () => {
     const doc = makeDoc({ solidTriangleSupported: false });
     const result = renderPolygonsWithStableTriangles([TRIANGLE], { doc });
     expect(result).toBeNull();

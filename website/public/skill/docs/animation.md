@@ -118,10 +118,10 @@ parametric `definition` — see [shadows.md](shadows.md).
 
 ## Browser note
 
-On WebKit/Safari, stable CSS triangles fall through to atlas `<s>` leaves.
-Same-topology updates keep the existing elements and bitmap URLs mounted and
-cache transform frames once warmed. This optimized path is the default; there is
-no "baseline vs optimized" toggle.
+On older WebKit/Safari builds without CSS `corner-shape`, stable CSS triangles
+fall through to atlas `<s>` leaves. Same-topology updates keep the existing
+elements and bitmap URLs mounted and cache transform frames once warmed. This
+optimized path is the default; there is no "baseline vs optimized" toggle.
 
 Color is **pinned** to the baked value while transforms animate. Recomputing
 Lambert from every deformed low-poly face normal causes visible color pumping,

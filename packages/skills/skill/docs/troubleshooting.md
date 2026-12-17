@@ -61,11 +61,13 @@ is simply wrong or absent. Work the symptom table before adding instrumentation.
 Some strategies are engine-gated, so the leaf mix legitimately differs across
 browsers:
 
-- Projective quads and border triangles fall through to `<s>` on
-  WebKit/Safari — transformed projective rectangles and CSS border triangles
-  composite incorrectly there.
+- Safari with `corner-shape` renders solid triangles as `<u>` (`128px` beveled
+  primitive for crisp upscaling) and projective quads as `<b>`; older
+  pre-`corner-shape` WebKit/Safari still falls through to `<s>` for border
+  triangles.
 - `<i>` (`border-shape`) requires Chromium with a fine pointer and hover.
-- Firefox uses a larger border-triangle primitive to avoid compositor banding.
+- Firefox uses a `96px` border-triangle primitive to avoid compositor banding
+  until `corner-shape` ships by default.
 
 A leaf-count difference between Chrome and Safari is expected. A *visual*
 difference is not.

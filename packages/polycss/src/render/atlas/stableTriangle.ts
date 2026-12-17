@@ -38,6 +38,7 @@ import { resolveSolidTrianglePrimitive } from "./strategy";
 // See renderPolygons.ts: `options.seamBleed` is the raw public option and
 // core resolves it (`resolveSeamBleedPx` / `seamBleedPrimitiveRatio`).
 const SOLID_TRIANGLE_BORDER_WIDTH = "0 48px 96px 48px";
+const SOLID_TRIANGLE_CORNER_LARGE_SIZE = "128px";
 
 type RenderTextureAtlasOptionsWithSeams = RenderTextureAtlasOptions & {
   seamBleed?: import("@layoutit/polycss-core").PolySeamBleed;
@@ -105,9 +106,10 @@ export function applySolidTrianglePrimitive(
 ): void {
   const triangleEl = el as SolidTriangleElement;
   if (triangleEl.__polycssSolidTrianglePrimitive === primitive) return;
-  if (primitive === "corner-bevel") {
-    el.style.width = "";
-    el.style.height = "";
+  if (primitive === "corner-bevel" || primitive === "corner-bevel-large") {
+    const size = primitive === "corner-bevel-large" ? SOLID_TRIANGLE_CORNER_LARGE_SIZE : "";
+    el.style.width = size;
+    el.style.height = size;
     el.style.backgroundColor = "";
     el.style.borderWidth = "";
     el.style.borderTopLeftRadius = "";
@@ -145,9 +147,12 @@ export function applySolidTriangleElement(
   el: HTMLElement,
   entry: SolidTrianglePlan,
 ): void {
-  el.setAttribute("style", entry.styleText);
-  applySolidTrianglePrimitive(el, entry.primitive);
   const triangleEl = el as SolidTriangleElement;
+  el.setAttribute("style", entry.styleText);
+  // setAttribute("style", ...) wipes inline primitive sizing (width/height/borderWidth),
+  // so invalidate the cached primitive before re-applying.
+  triangleEl.__polycssSolidTrianglePrimitive = undefined;
+  applySolidTrianglePrimitive(el, entry.primitive);
   triangleEl.__polycssSolidTriangleBasis = entry.basis;
   triangleEl.__polycssSolidTriangleHidden = false;
   if (entry.colorComputed) {

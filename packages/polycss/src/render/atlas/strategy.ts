@@ -4,7 +4,6 @@ import {
   isSolidTrianglePlan,
   isProjectiveQuadPlan,
   fullRectBounds,
-  safariCssProjectiveUnsupported,
   incrementCount,
   dominantCountKey,
   filterAtlasPlans as filterAtlasPlansCore,
@@ -18,6 +17,7 @@ import type {
   PolyTextureImageRendering,
   PolyTextureProjection,
   SolidPaintDefaults,
+  SolidTrianglePrimitive,
   RGB,
 } from "@layoutit/polycss-core";
 import {
@@ -39,10 +39,18 @@ export {
   isFullRectSolid,
   isSolidTrianglePlan,
   isProjectiveQuadPlan,
-  safariCssProjectiveUnsupported,
   incrementCount,
   dominantCountKey,
 };
+
+function isWebKitFamily(userAgent: string): boolean {
+  const isChromiumFamily = /\b(?:Chrome|HeadlessChrome|Chromium|Edg|OPR)\//.test(userAgent);
+  const isSafariFamily = /\bVersion\/[\d.]+.*\bSafari\//.test(userAgent);
+  const isApplePlatform = /\b(?:Macintosh|iPad|iPhone|iPod)\b/.test(userAgent);
+  const isAppleWebKitFamily = isApplePlatform
+    && /\bAppleWebKit\/[\d.]+/.test(userAgent);
+  return (isSafariFamily || isAppleWebKitFamily) && !isChromiumFamily;
+}
 
 export function borderShapeSupported(doc: Document): boolean {
   const css = doc.defaultView?.CSS ?? (typeof CSS !== "undefined" ? CSS : undefined);
@@ -65,7 +73,9 @@ export function solidTriangleSupported(doc: Document): boolean {
   const userAgent = win?.navigator?.userAgent ?? "";
   if (!userAgent) return true;
 
-  return !safariCssProjectiveUnsupported(userAgent);
+  // Pre-corner-shape WebKit/Safari skips CSS border triangles because
+  // transformed border-width triangles composite inconsistently on older builds.
+  return !isWebKitFamily(userAgent);
 }
 
 export function cornerShapeSupported(doc: Document): boolean {
@@ -88,22 +98,29 @@ function firefoxNeedsLargeBorderTriangle(doc: Document): boolean {
   return /\bFirefox\//.test(userAgent);
 }
 
+function webkitNeedsLargeCornerTriangle(doc: Document): boolean {
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
+  const userAgent = win?.navigator?.userAgent ?? "";
+  return !!userAgent && isWebKitFamily(userAgent);
+}
+
 export function resolveSolidTrianglePrimitive(
   doc: Document,
   strategies?: PolyRenderStrategiesOption,
-): "border" | "border-large" | "corner-bevel" | null {
+): SolidTrianglePrimitive | null {
   if (strategies?.disable?.includes("u")) return null;
-  if (cornerTriangleSupported(doc)) return "corner-bevel";
+  if (cornerTriangleSupported(doc)) {
+    // WebKit rasterizes corner-shape: bevel at the element's CSS layout size
+    // before GPU-scaling via matrix3d; a 128px primitive keeps upscaled bevel
+    // edges crisp without shifting Chromium's 32px subpixel output.
+    return webkitNeedsLargeCornerTriangle(doc) ? "corner-bevel-large" : "corner-bevel";
+  }
   if (!solidTriangleSupported(doc)) return null;
   return firefoxNeedsLargeBorderTriangle(doc) ? "border-large" : "border";
 }
 
-export function projectiveQuadSupported(doc: Document): boolean {
-  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
-  const userAgent = win?.navigator?.userAgent ?? "";
-  if (!userAgent) return true;
-
-  return !safariCssProjectiveUnsupported(userAgent);
+export function projectiveQuadSupported(_doc: Document): boolean {
+  return true;
 }
 
 export function getSolidPaintDefaultsForPlans(
@@ -184,9 +201,7 @@ export function isSolidTriangleSupported(doc?: Document | null): boolean {
     ) return true;
     const userAgent = (typeof navigator !== "undefined" ? navigator : globalThis.navigator)?.userAgent ?? "";
     if (!userAgent) return true;
-    const isChromiumFamily = /\b(?:Chrome|HeadlessChrome|Chromium|Edg|OPR)\//.test(userAgent);
-    const isSafariFamily = /\bVersion\/[\d.]+.*\bSafari\//.test(userAgent);
-    return !isSafariFamily || isChromiumFamily;
+    return !isWebKitFamily(userAgent);
   }
   return solidTriangleSupported(d);
 }

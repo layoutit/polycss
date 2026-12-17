@@ -168,9 +168,9 @@ describe("PolyScene (Vue) — polygon rendering", () => {
     expect(style).not.toContain("border-shape");
   });
 
-  it("falls back to atlas for projective solid quads on Safari", () => {
+  it("renders projective solid quads as b on Safari", () => {
     const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
-      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
     );
     vi.stubGlobal("CSS", { supports: () => false });
 
@@ -178,8 +178,8 @@ describe("PolyScene (Vue) — polygon rendering", () => {
       const { container } = renderScene({
         polygons: [NON_RECT_QUAD],
       });
-      expect(container.querySelector("b")).toBeNull();
-      expect(container.querySelector("s")).toBeTruthy();
+      expect(container.querySelector("b")).toBeTruthy();
+      expect(container.querySelector("s")).toBeNull();
     } finally {
       userAgent.mockRestore();
       vi.unstubAllGlobals();

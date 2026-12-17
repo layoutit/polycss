@@ -249,13 +249,7 @@ ${selectorList(tags, ".polycss-mesh.polycss-transform-gizmo ")} {
 ${selectorList(tags, ".polycss-mesh.polycss-transform-ring ")} {
   --ring-inner-r: calc(var(--ring-inner-ratio, 0.92) * 50%);
   --ring-outer-r: calc(var(--ring-outer-ratio, 1) * 50%);
-  -webkit-mask: radial-gradient(circle at 50% 50%,
-    transparent 0%,
-    transparent var(--ring-inner-r),
-    black var(--ring-inner-r),
-    black var(--ring-outer-r),
-    transparent var(--ring-outer-r));
-          mask: radial-gradient(circle at 50% 50%,
+  mask: radial-gradient(circle at 50% 50%,
     transparent 0%,
     transparent var(--ring-inner-r),
     black var(--ring-inner-r),

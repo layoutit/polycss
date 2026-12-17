@@ -137,9 +137,11 @@ describe("plan predicate functions", () => {
 });
 
 describe("projectiveQuadSupported", () => {
-  it("returns false for an iOS AppleWebKit browser shell", () => {
-    const userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1";
-    expect(projectiveQuadSupported(makeDoc({ userAgent }))).toBe(false);
+  it("returns true for Safari and iOS AppleWebKit user agents", () => {
+    const safariUa = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
+    const iosUa = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1";
+    expect(projectiveQuadSupported(makeDoc({ userAgent: safariUa }))).toBe(true);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: iosUa }))).toBe(true);
   });
 
   it("returns true for desktop Chromium", () => {

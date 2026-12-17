@@ -520,7 +520,6 @@ export function createTextureImageElement(
       `;background-repeat:no-repeat` +
       `;background-blend-mode:normal` +
       `;mask-image:none` +
-      `;-webkit-mask-image:none` +
       dynamicNormalStyle +
       textureImageRenderingStyle(geometry.imageRendering),
   );

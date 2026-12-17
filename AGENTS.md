@@ -28,8 +28,8 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
 **Before editing — or proposing deletions/simplifications to — render strategies, lighting, meshing, cast/receiver shadows, or animation paths, read [.github/architecture/rendering-and-shadows.md](.github/architecture/rendering-and-shadows.md) and the implementation.**
 
 - **One visible `Polygon` → one leaf DOM element.** Tag = render strategy, cheapest → most expensive:
-  - `<b>` — Quads (axis-aligned rects; guarded projective quads on non-Safari; `.vox` direct fast path inside `.polycss-voxel-face` wrappers). Zero atlas memory.
-  - `<u>` — Solid triangles (`corner-shape: bevel` primary — our best triangle; falls back to CSS border trick on non-WebKit) and exact `corner-shape` beveled solids. Zero atlas memory.
+  - `<b>` — Quads (axis-aligned rects; guarded projective quads across all engines; `.vox` direct fast path inside `.polycss-voxel-face` wrappers). Zero atlas memory.
+  - `<u>` — Solid triangles (`corner-shape: bevel` primary — our best triangle, `128px` on WebKit/Safari and `32px` on Chromium; falls back to CSS border trick on non-WebKit, `96px` on Firefox) and exact `corner-shape` beveled solids. Zero atlas memory.
   - `<i>` — Border-shape clipped solids (Chromium + `pointer:fine` + `hover:hover`). Zero atlas memory.
   - `<s>` — Atlas texture slices, direct `textureImageSource` image leaves, and universal fallback (cannot be disabled).
 - **No JS in the render loop.** Never run `requestAnimationFrame` to paint or update per-polygon DOM nodes when a scene/mesh/camera/light CSS variable can carry the change. The only exceptions are imported glTF/GLB skeletal skinning and the closed `domformat` prepared-runtime scheduler.

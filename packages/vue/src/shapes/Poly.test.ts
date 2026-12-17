@@ -145,16 +145,16 @@ describe("Poly (Vue) — non-horizontal geometry", () => {
     expect(poly.style.height).toBe("");
   });
 
-  it("falls back to atlas for projective solid quads on Safari", () => {
+  it("renders projective solid quads as b on Safari", () => {
     const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
-      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
     );
     vi.stubGlobal("CSS", { supports: () => false });
 
     try {
       const container = renderPoly({ vertices: NON_RECT_QUAD });
       const poly = getPoly(container);
-      expect(poly.tagName.toLowerCase()).toBe("s");
+      expect(poly.tagName.toLowerCase()).toBe("b");
       expect(poly.style.getPropertyValue("border-shape")).toBe("");
     } finally {
       userAgent.mockRestore();

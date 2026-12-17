@@ -71,15 +71,6 @@ export function isProjectiveQuadPlan(entry: TextureAtlasPlan): entry is TextureA
   return !entry.texture && !!entry.projectiveMatrix && !isFullRectSolid(entry);
 }
 
-export function safariCssProjectiveUnsupported(userAgent: string): boolean {
-  const isChromiumFamily = /\b(?:Chrome|HeadlessChrome|Chromium|Edg|OPR)\//.test(userAgent);
-  const isSafariFamily = /\bVersion\/[\d.]+.*\bSafari\//.test(userAgent);
-  const isApplePlatform = /\b(?:Macintosh|iPad|iPhone|iPod)\b/.test(userAgent);
-  const isAppleWebKitFamily = isApplePlatform
-    && /\bAppleWebKit\/[\d.]+/.test(userAgent);
-  return (isSafariFamily || isAppleWebKitFamily) && !isChromiumFamily;
-}
-
 export function incrementCount(map: Map<string, number>, key: string): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }

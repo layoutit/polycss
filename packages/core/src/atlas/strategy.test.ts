@@ -16,7 +16,6 @@ import {
   isProjectiveQuadPlan,
   isSolidTrianglePlan,
   filterAtlasPlans,
-  safariCssProjectiveUnsupported,
   incrementCount,
   dominantCountKey,
   getSolidPaintDefaultsForPlansCore,
@@ -324,42 +323,6 @@ describe("filterAtlasPlans — output array length matches input", () => {
     ];
     const result = filterAtlasPlans(plans, "baked", noDisable, desktopEnv);
     expect(result.length).toBe(3);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// safariCssProjectiveUnsupported
-// ---------------------------------------------------------------------------
-
-describe("safariCssProjectiveUnsupported — UA sniff", () => {
-  it("returns false for Chrome UA", () => {
-    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-    expect(safariCssProjectiveUnsupported(ua)).toBe(false);
-  });
-
-  it("returns true for Safari (non-Chromium) UA", () => {
-    const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15";
-    expect(safariCssProjectiveUnsupported(ua)).toBe(true);
-  });
-
-  it("returns true for iOS Chrome because it still identifies as AppleWebKit", () => {
-    const ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1";
-    expect(safariCssProjectiveUnsupported(ua)).toBe(true);
-  });
-
-  it("returns true for an embedded WKWebView user agent", () => {
-    const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
-    expect(safariCssProjectiveUnsupported(ua)).toBe(true);
-  });
-
-  it("returns false for Edge (Chromium-based) UA", () => {
-    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0";
-    expect(safariCssProjectiveUnsupported(ua)).toBe(false);
-  });
-
-  it("returns false for Firefox UA", () => {
-    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0";
-    expect(safariCssProjectiveUnsupported(ua)).toBe(false);
   });
 });
 

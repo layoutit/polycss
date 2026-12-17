@@ -11,6 +11,7 @@ import {
   SOLID_TRIANGLE_BLEED,
   SOLID_TRIANGLE_CANONICAL_SIZE,
   SOLID_TRIANGLE_LARGE_BORDER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE,
   resolveSeamBleedPx,
   seamBleedPrimitiveRatio,
 } from "./constants";
@@ -409,7 +410,9 @@ export function computeSolidTrianglePlanFromCssPoints(
   const primitive = computeOptions.primitive ?? computeOptions.resolvedPrimitive ?? "border";
   const canonicalSize = primitive === "border-large"
     ? SOLID_TRIANGLE_LARGE_BORDER_CANONICAL_SIZE
-    : SOLID_TRIANGLE_CANONICAL_SIZE;
+    : primitive === "corner-bevel-large"
+      ? SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE
+      : SOLID_TRIANGLE_CANONICAL_SIZE;
   const invCanonicalSize = 1 / canonicalSize;
   const baseWidthPx = leftPx + rightPx;
   const xScale = baseWidthPx * invCanonicalSize;
