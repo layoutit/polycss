@@ -137,11 +137,20 @@ describe("plan predicate functions", () => {
 });
 
 describe("projectiveQuadSupported", () => {
-  it("returns true for Safari and iOS AppleWebKit user agents", () => {
-    const safariUa = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
+  it("returns true for Safari 26.4+ and WebKit browsers with corner-shape", () => {
+    const safari26Ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15";
+    const safari27Ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
     const iosUa = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1";
-    expect(projectiveQuadSupported(makeDoc({ userAgent: safariUa }))).toBe(true);
-    expect(projectiveQuadSupported(makeDoc({ userAgent: iosUa }))).toBe(true);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: safari26Ua }))).toBe(true);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: safari27Ua, cornerShape: true }))).toBe(true);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: iosUa, cornerShape: true }))).toBe(true);
+  });
+
+  it("returns false for legacy Safari 17/18 and iOS WebKit without corner-shape", () => {
+    const safari18Ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+    const ios18Ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1";
+    expect(projectiveQuadSupported(makeDoc({ userAgent: safari18Ua, cornerShape: false }))).toBe(false);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: ios18Ua, cornerShape: false }))).toBe(false);
   });
 
   it("returns true for desktop Chromium", () => {

@@ -30,8 +30,12 @@ import {
   isFullRectBasis,
   computeTextureAtlasPlan,
   buildBasisHints,
+  BORDER_SHAPE_CANONICAL_SIZE,
+  SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE,
 } from "@layoutit/polycss-core";
 import { resolveProjectiveQuadGuards } from "./plan";
+import { isMobileDocument } from "./packing";
 
 // Pure predicates re-exported from core.
 export {
@@ -104,6 +108,16 @@ function webkitNeedsLargeCornerTriangle(doc: Document): boolean {
   return !!userAgent && isWebKitFamily(userAgent);
 }
 
+export function resolveCornerShapeCanonicalSize(doc: Document): number {
+  if (!webkitNeedsLargeCornerTriangle(doc)) return BORDER_SHAPE_CANONICAL_SIZE;
+  // WebKit rasterizes corner-shape: bevel at the element's CSS layout size
+  // before GPU-scaling; 64px mobile / 128px desktop avoids blurry 16px bevels
+  // while bounding mobile backing-store memory.
+  return isMobileDocument(doc)
+    ? SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE
+    : SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE;
+}
+
 export function resolveSolidTrianglePrimitive(
   doc: Document,
   strategies?: PolyRenderStrategiesOption,
@@ -111,16 +125,29 @@ export function resolveSolidTrianglePrimitive(
   if (strategies?.disable?.includes("u")) return null;
   if (cornerTriangleSupported(doc)) {
     // WebKit rasterizes corner-shape: bevel at the element's CSS layout size
-    // before GPU-scaling via matrix3d; a 128px primitive keeps upscaled bevel
-    // edges crisp without shifting Chromium's 32px subpixel output.
-    return webkitNeedsLargeCornerTriangle(doc) ? "corner-bevel-large" : "corner-bevel";
+    // before GPU-scaling via matrix3d; 128px desktop / 64px mobile keeps bevel
+    // edges crisp without shifting Chromium's 32px subpixel output or blowing
+    // up mobile backing-store memory.
+    if (webkitNeedsLargeCornerTriangle(doc)) {
+      return isMobileDocument(doc) ? "corner-bevel-medium" : "corner-bevel-large";
+    }
+    return "corner-bevel";
   }
   if (!solidTriangleSupported(doc)) return null;
   return firefoxNeedsLargeBorderTriangle(doc) ? "border-large" : "border";
 }
 
-export function projectiveQuadSupported(_doc: Document): boolean {
-  return true;
+export function projectiveQuadSupported(doc: Document): boolean {
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
+  const userAgent = win?.navigator?.userAgent ?? "";
+  if (!userAgent || !isWebKitFamily(userAgent)) return true;
+  // Projective quads were verified clean on WebKit 2287 (Safari 26.4) and
+  // WebKit 2405 (Safari 27.2, with corner-shape). Gate on corner-shape support
+  // (covers Safari 27.2+ and iOS CriOS/WKWebView) or Safari Version >= 26 so
+  // unmeasured Safari 17–18 / iOS 17–18 builds keep the safe atlas fallback.
+  if (cornerTriangleSupported(doc)) return true;
+  const versionMatch = /\bVersion\/(\d+)/.exec(userAgent);
+  return versionMatch !== null && Number(versionMatch[1]) >= 26;
 }
 
 export function getSolidPaintDefaultsForPlans(

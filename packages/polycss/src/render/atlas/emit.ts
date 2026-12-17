@@ -369,12 +369,13 @@ export function createCornerShapeSolidElement(
   doc: Document,
   solidPaintDefaults?: SolidPaintDefaults,
   skipDynamicNormalVars = false,
+  canonicalSize?: number,
 ): HTMLElement {
   const el = doc.createElement("u");
   el.className = CORNER_SHAPE_SOLID_CLASS;
   el.setAttribute(
     "style",
-    formatCornerShapeElementStyle(entry, geometry) +
+    formatCornerShapeElementStyle(entry, geometry, canonicalSize) +
       formatInitialSolidPaintStyle(entry, textureLighting, solidPaintDefaults, skipDynamicNormalVars),
   );
   applyPolygonDataAttrs(el, entry.polygon, entry.index);
@@ -439,10 +440,11 @@ export function updateCornerShapeElementWithStablePlan(
   geometry: CornerShapeGeometry,
   textureLighting: PolyTextureLightingMode,
   solidPaintDefaults?: SolidPaintDefaults,
+  canonicalSize?: number,
 ): void {
   el.style.visibility = "";
   el.className = CORNER_SHAPE_SOLID_CLASS;
-  el.setAttribute("style", formatCornerShapeElementStyle(entry, geometry));
+  el.setAttribute("style", formatCornerShapeElementStyle(entry, geometry, canonicalSize));
   applySolidPaint(el, entry, textureLighting, solidPaintDefaults);
   setInlineStyleProperty(el, "background", "currentColor");
   applyPolygonDataAttrs(el, entry.polygon, entry.index);

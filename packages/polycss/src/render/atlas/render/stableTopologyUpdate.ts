@@ -25,6 +25,7 @@ import {
   isFullRectSolid,
   isProjectiveQuadPlan,
   isSolidTrianglePlan,
+  resolveCornerShapeCanonicalSize,
 } from "../strategy";
 import {
   updateAtlasElementWithStablePlan,
@@ -269,6 +270,7 @@ export function updatePolygonsWithStableTopology(
         geometry,
         textureLighting,
         internalOptions.solidPaintDefaults,
+        doc ? resolveCornerShapeCanonicalSize(doc) : undefined,
       );
     }
   }

@@ -37,8 +37,13 @@ import { resolveSolidTrianglePrimitive } from "./strategy";
 
 // See renderPolygons.ts: `options.seamBleed` is the raw public option and
 // core resolves it (`resolveSeamBleedPx` / `seamBleedPrimitiveRatio`).
-const SOLID_TRIANGLE_BORDER_WIDTH = "0 48px 96px 48px";
-const SOLID_TRIANGLE_CORNER_LARGE_SIZE = "128px";
+const SOLID_TRIANGLE_SIZE_BY_PRIMITIVE: Record<SolidTrianglePrimitive, string> = {
+  border: "",
+  "border-large": "96px",
+  "corner-bevel": "",
+  "corner-bevel-medium": "64px",
+  "corner-bevel-large": "128px",
+};
 
 type RenderTextureAtlasOptionsWithSeams = RenderTextureAtlasOptions & {
   seamBleed?: import("@layoutit/polycss-core").PolySeamBleed;
@@ -106,25 +111,14 @@ export function applySolidTrianglePrimitive(
 ): void {
   const triangleEl = el as SolidTriangleElement;
   if (triangleEl.__polycssSolidTrianglePrimitive === primitive) return;
-  if (primitive === "corner-bevel" || primitive === "corner-bevel-large") {
-    const size = primitive === "corner-bevel-large" ? SOLID_TRIANGLE_CORNER_LARGE_SIZE : "";
-    el.style.width = size;
-    el.style.height = size;
-    el.style.backgroundColor = "";
-    el.style.borderWidth = "";
-    el.style.borderTopLeftRadius = "";
-    el.style.borderTopRightRadius = "";
-    el.style.removeProperty("corner-top-left-shape");
-    el.style.removeProperty("corner-top-right-shape");
+  // Drive both border-trick and corner-bevel sizes from --polycss-tri-size so
+  // inline width/height never collide with fallback border rules in snapshots
+  // or wrapped <Poly> elements.
+  const size = SOLID_TRIANGLE_SIZE_BY_PRIMITIVE[primitive];
+  if (size) {
+    el.style.setProperty("--polycss-tri-size", size);
   } else {
-    el.style.width = "";
-    el.style.height = "";
-    el.style.backgroundColor = "";
-    el.style.borderTopLeftRadius = "";
-    el.style.borderTopRightRadius = "";
-    el.style.removeProperty("corner-top-left-shape");
-    el.style.removeProperty("corner-top-right-shape");
-    el.style.borderWidth = primitive === "border-large" ? SOLID_TRIANGLE_BORDER_WIDTH : "";
+    el.style.removeProperty("--polycss-tri-size");
   }
   triangleEl.__polycssSolidTrianglePrimitive = primitive;
 }
@@ -149,7 +143,7 @@ export function applySolidTriangleElement(
 ): void {
   const triangleEl = el as SolidTriangleElement;
   el.setAttribute("style", entry.styleText);
-  // setAttribute("style", ...) wipes inline primitive sizing (width/height/borderWidth),
+  // setAttribute("style", ...) wipes inline --polycss-tri-size,
   // so invalidate the cached primitive before re-applying.
   triangleEl.__polycssSolidTrianglePrimitive = undefined;
   applySolidTrianglePrimitive(el, entry.primitive);

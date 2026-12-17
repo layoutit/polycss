@@ -172,16 +172,17 @@ const CORE_BASE_STYLES = `
   box-sizing: content-box;
   border: 0 solid transparent;
   border-color: transparent transparent currentColor transparent;
-  border-width: 0 16px 32px 16px;
+  border-width: 0 calc(var(--polycss-tri-size, 32px) * 0.5) var(--polycss-tri-size, 32px) calc(var(--polycss-tri-size, 32px) * 0.5);
 }
 
 @supports (corner-top-left-shape: bevel) and (corner-top-right-shape: bevel) {
   .polycss-scene > u,
   .polycss-mesh > u,
-  .polycss-bucket > u {
+  .polycss-bucket > u,
+  .polycss-poly-wrapper > u {
     border-width: 0;
-    width: 32px;
-    height: 32px;
+    width: var(--polycss-tri-size, 32px);
+    height: var(--polycss-tri-size, 32px);
     background-color: currentColor;
     border-top-left-radius: 50% 100%;
     border-top-right-radius: 50% 100%;
@@ -191,7 +192,8 @@ const CORE_BASE_STYLES = `
 
   .polycss-scene > u.polycss-corner-shape-solid,
   .polycss-mesh > u.polycss-corner-shape-solid,
-  .polycss-bucket > u.polycss-corner-shape-solid {
+  .polycss-bucket > u.polycss-corner-shape-solid,
+  .polycss-poly-wrapper > u.polycss-corner-shape-solid {
     width: 16px;
     height: 16px;
     box-sizing: border-box;

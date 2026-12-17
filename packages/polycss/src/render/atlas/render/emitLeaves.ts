@@ -6,7 +6,7 @@ import type {
   TextureAtlasPlan,
 } from "@layoutit/polycss-core";
 import type { RenderedPoly } from "../types";
-import { isFullRectSolid, isProjectiveQuadPlan } from "../strategy";
+import { isFullRectSolid, isProjectiveQuadPlan, resolveCornerShapeCanonicalSize } from "../strategy";
 import { buildAtlasPages } from "../rasterise";
 import {
   applyAtlasBackground,
@@ -71,7 +71,15 @@ export function emitPolygonLeaf(
     const element = createProjectiveSolidElement(plan, textureLighting, doc, solidPaintDefaults, skipDynamicNormalVars);
     rendered.push({ polygonIndex: index, element, kind: "solid", plan, dispose: () => {} });
   } else if (!plan.texture && cornerShapePlan) {
-    const element = createCornerShapeSolidElement(plan, cornerShapePlan, textureLighting, doc, solidPaintDefaults, skipDynamicNormalVars);
+    const element = createCornerShapeSolidElement(
+      plan,
+      cornerShapePlan,
+      textureLighting,
+      doc,
+      solidPaintDefaults,
+      skipDynamicNormalVars,
+      resolveCornerShapeCanonicalSize(doc),
+    );
     rendered.push({ polygonIndex: index, element, kind: "corner", plan, dispose: () => {} });
   } else if (!plan.texture && useBorderShape) {
     const element = createBorderShapeSolidElement(plan, textureLighting, doc, solidPaintDefaults, skipDynamicNormalVars);

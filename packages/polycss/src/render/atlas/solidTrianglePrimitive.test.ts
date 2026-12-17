@@ -21,9 +21,11 @@ function makeDoc(options: {
   cornerShape?: boolean;
   solidTriangleSupported?: boolean;
   borderShape?: boolean;
+  pointer?: "fine" | "coarse";
   userAgent?: string;
 } = {}): Document {
   const solidTriangleOk = options.solidTriangleSupported !== false;
+  const pointer = options.pointer ?? "fine";
   const userAgent = options.userAgent ?? (
     solidTriangleOk
       ? "Mozilla/5.0 Chrome/120"
@@ -42,7 +44,9 @@ function makeDoc(options: {
         },
       },
       matchMedia: (query: string) => ({
-        matches: query.includes("pointer: fine") || query.includes("hover: hover"),
+        matches: pointer === "fine"
+          ? (query.includes("pointer: fine") || query.includes("hover: hover"))
+          : (query.includes("pointer: coarse") || query.includes("hover: none")),
       }),
     },
     createElement(tagName: string) {
@@ -91,7 +95,7 @@ describe("solid triangle primitive — corner-bevel vs border", () => {
     result!.dispose();
   });
 
-  it("Firefox UA → uses the large border triangle primitive inline", () => {
+  it("Firefox UA → sets --polycss-tri-size: 96px without inline border-width", () => {
     const doc = makeDoc({
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:146.0) Gecko/20100101 Firefox/146.0",
     });
@@ -99,13 +103,15 @@ describe("solid triangle primitive — corner-bevel vs border", () => {
     expect(result).not.toBeNull();
     const element = result!.rendered[0].element;
     expect(element.className).toBe("");
-    expect(element.style.borderWidth).toBe("0px 48px 96px");
+    expect(element.style.getPropertyValue("--polycss-tri-size")).toBe("96px");
+    expect(element.style.borderWidth).toBe("");
     result!.dispose();
   });
 
-  it("Safari UA with corner-shape → uses the 128px corner-bevel-large primitive inline", () => {
+  it("Desktop Safari UA with corner-shape → sets --polycss-tri-size: 128px without inline width/height", () => {
     const doc = makeDoc({
       cornerShape: true,
+      pointer: "fine",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
     });
     const result = renderPolygonsWithStableTriangles([TRIANGLE], { doc });
@@ -113,10 +119,52 @@ describe("solid triangle primitive — corner-bevel vs border", () => {
     const element = result!.rendered[0].element;
     expect(element.tagName.toLowerCase()).toBe("u");
     expect(element.className).toBe("");
-    expect(element.style.width).toBe("128px");
-    expect(element.style.height).toBe("128px");
+    expect(element.style.getPropertyValue("--polycss-tri-size")).toBe("128px");
+    expect(element.style.width).toBe("");
+    expect(element.style.height).toBe("");
     expect(element.style.borderWidth).toBe("");
     result!.dispose();
+  });
+
+  it("Mobile Safari UA with corner-shape → caps --polycss-tri-size at 64px", () => {
+    const doc = makeDoc({
+      cornerShape: true,
+      pointer: "coarse",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+    });
+    const result = renderPolygonsWithStableTriangles([TRIANGLE], { doc });
+    expect(result).not.toBeNull();
+    const element = result!.rendered[0].element;
+    expect(element.style.getPropertyValue("--polycss-tri-size")).toBe("64px");
+    expect(element.style.width).toBe("");
+    expect(element.style.height).toBe("");
+    result!.dispose();
+  });
+
+  it("Safari UA with corner-shape → sizes u.polycss-corner-shape-solid to 128px desktop / 64px mobile", () => {
+    const beveledRect: Polygon = {
+      vertices: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0.5, 2, 0], [0, 1.5, 0]],
+      color: "#aaaaaa",
+    };
+    const desktopDoc = makeDoc({
+      cornerShape: true,
+      pointer: "fine",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    });
+    const mobileDoc = makeDoc({
+      cornerShape: true,
+      pointer: "coarse",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1",
+    });
+    const desktopRes = renderPolygonsWithTextureAtlas([beveledRect], { doc: desktopDoc });
+    const mobileRes = renderPolygonsWithTextureAtlas([beveledRect], { doc: mobileDoc });
+    expect(desktopRes.rendered[0].element.className).toBe("polycss-corner-shape-solid");
+    expect(desktopRes.rendered[0].element.style.width).toBe("128px");
+    expect(desktopRes.rendered[0].element.style.height).toBe("128px");
+    expect(mobileRes.rendered[0].element.style.width).toBe("64px");
+    expect(mobileRes.rendered[0].element.style.height).toBe("64px");
+    desktopRes.dispose();
+    mobileRes.dispose();
   });
 
   it("Safari UA without corner-shape → renderPolygonsWithStableTriangles returns null", () => {

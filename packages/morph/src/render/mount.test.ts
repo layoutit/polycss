@@ -205,10 +205,19 @@ describe("mountPolyMorphModel", () => {
   });
 
   it.each([
-    ["Safari", SAFARI_UA],
-    ["iOS Chrome", IOS_CHROME_UA],
-    ["WKWebView", WKWEBVIEW_UA],
-  ])("mounts and updates projective solid quads on %s", (_name, userAgent) => {
+    ["Safari 26.4", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15", false],
+    ["Safari 27.2 with corner-shape", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15", true],
+    ["iOS Chrome with corner-shape", IOS_CHROME_UA, true],
+    ["WKWebView with corner-shape", WKWEBVIEW_UA, true],
+  ])("mounts and updates projective solid quads on %s", (_name, userAgent, cornerShape) => {
+    const view = document.defaultView as Window & {
+      CSS?: { supports(property: string, value: string): boolean };
+    };
+    const priorCss = view.CSS;
+    Object.defineProperty(view, "CSS", {
+      configurable: true,
+      value: { supports: (prop: string, val: string) => cornerShape && prop.startsWith("corner-") && val === "bevel" },
+    });
     const restoreUserAgent = overrideUserAgent(userAgent);
     try {
       const fixture = createSolidQuadFixture();
@@ -227,6 +236,33 @@ describe("mountPolyMorphModel", () => {
       expect(parsedMatrix(element)[3]).toBeCloseTo(0.002, 10);
     } finally {
       restoreUserAgent();
+      Object.defineProperty(view, "CSS", { configurable: true, value: priorCss });
+    }
+  });
+
+  it.each([
+    ["Safari 18 without corner-shape", SAFARI_UA],
+    ["iOS 18 Chrome without corner-shape", IOS_CHROME_UA],
+    ["WKWebView without corner-shape", WKWEBVIEW_UA],
+  ])("rejects projective solid quads on legacy %s before writes", (_name, userAgent) => {
+    const view = document.defaultView as Window & {
+      CSS?: { supports(property: string, value: string): boolean };
+    };
+    const priorCss = view.CSS;
+    Object.defineProperty(view, "CSS", {
+      configurable: true,
+      value: { supports: () => false },
+    });
+    const restoreUserAgent = overrideUserAgent(userAgent);
+    try {
+      const fixture = createSolidQuadFixture();
+      fixture.render.leaves[0]!.matrix = projectiveMatrix();
+
+      expect(() => mountPolyMorphModel(host, fixture)).toThrowError(PolyMorphRenderError);
+      expect(host.childElementCount).toBe(0);
+    } finally {
+      restoreUserAgent();
+      Object.defineProperty(view, "CSS", { configurable: true, value: priorCss });
     }
   });
 

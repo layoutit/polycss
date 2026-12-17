@@ -261,11 +261,12 @@ export function cssBorderShapeForPlan(entry: TextureAtlasPlan): string {
 function formatBorderShapeMatrix(
   entry: TextureAtlasPlan,
   bounds: BorderShapeBounds,
+  canonicalSize = BORDER_SHAPE_CANONICAL_SIZE,
 ): string {
   return formatScaledMatrixFromPlan(
     entry,
-    bounds.width / BORDER_SHAPE_CANONICAL_SIZE,
-    bounds.height / BORDER_SHAPE_CANONICAL_SIZE,
+    bounds.width / canonicalSize,
+    bounds.height / canonicalSize,
     bounds.minX,
     bounds.minY,
   );
@@ -287,11 +288,12 @@ export function formatBorderShapeElementStyle(entry: TextureAtlasPlan): string {
 export function formatCornerShapeElementStyle(
   entry: TextureAtlasPlan,
   geometry: CornerShapeGeometry,
+  canonicalSize = BORDER_SHAPE_CANONICAL_SIZE,
 ): string {
   const styles = [
-    `transform:matrix3d(${formatBorderShapeMatrix(entry, geometry.bounds)})`,
-    `width:${BORDER_SHAPE_CANONICAL_SIZE}px`,
-    `height:${BORDER_SHAPE_CANONICAL_SIZE}px`,
+    `transform:matrix3d(${formatBorderShapeMatrix(entry, geometry.bounds, canonicalSize)})`,
+    `width:${canonicalSize}px`,
+    `height:${canonicalSize}px`,
     "border:0",
     "box-sizing:border-box",
     "background:currentColor",

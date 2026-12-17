@@ -24,17 +24,21 @@ React or Vue wrappers.
   prepared packages, mounts one retained PolyCSS graph, and exposes
   caller-driven runtimes for morphs, controls, springs, animation, skinning,
   and prepared playback.
-- Sparse deformation supports retained solid triangles, affine solid quads, and
-  planar projective solid quads. Quad updates recompute one CSS `matrix3d(...)`
-  per dirty leaf; deformation rejects non-coplanar, non-convex, or
-  compositor-unstable geometry before DOM writes.
+- Sparse deformation supports retained solid triangles and affine solid quads.
+  Browsers where PolyCSS enables projective quad compositing (Chromium, Firefox,
+  Safari 26+, and WebKit with `corner-shape`) also accept planar projective
+  solid quads. Quad updates recompute one CSS `matrix3d(...)` per dirty leaf;
+  deformation rejects non-coplanar, non-convex, or compositor-unstable geometry,
+  and the retained mount rejects projective quad matrices on legacy pre-26
+  Safari without `corner-shape` before DOM writes.
 - `createPolyMorphPreparedDomTarget` adopts a caller-owned retained graph as
   source-ordered model, shape, and leaf targets. It tracks requested values for
   sparse write deduplication, preserves element identity, invalidates writers
   when destroyed, and leaves DOM teardown to the caller.
 - A mount uses PolyCSS's public solid-triangle support check, so Firefox keeps
-  its border-triangle path while WebKit/Safari selects each leaf's prepared
-  polygon-sized atlas slice. Image paint comes only from loader-verified bytes:
+  its border-triangle path, Safari/WebKit with `corner-shape` mounts `<u>`, and
+  pre-`corner-shape` WebKit/Safari selects each leaf's prepared polygon-sized
+  atlas slice. Image paint comes only from loader-verified bytes:
   mount creates object URLs once and revokes them at teardown, with no resource
   refetch or arbitrary prepared CSS injection. It creates topology and leaves
   once. Runtime samples may update only declared model, shape, or leaf state.

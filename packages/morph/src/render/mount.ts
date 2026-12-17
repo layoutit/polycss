@@ -321,6 +321,11 @@ export function mountPolyMorphModel(
   }
   const model = validatePolyMorphModel(modelInput);
   const doc = host.ownerDocument;
+  const userAgent = doc.defaultView?.navigator?.userAgent ?? "";
+  const safariVersionMatch = /\bVersion\/(\d+)/.exec(userAgent);
+  const supportsProjectiveQuads =
+    isSolidTriangleSupported(doc)
+    || (safariVersionMatch !== null && Number(safariVersionMatch[1]) >= 26);
   const useSolidTriangleFallback = model.render.leaves.some(
     (leaf) => leaf.strategy === "solid-triangle",
   ) && !isSolidTriangleSupported(doc);
@@ -371,7 +376,14 @@ export function mountPolyMorphModel(
     for (const leaf of model.render.leaves) {
       const useFallback = useSolidTriangleFallback
         && leaf.strategy === "solid-triangle";
-      resolvedLeafTransform(leaf, leaf.matrix, useFallback);
+      const resolved = resolvedLeafTransform(leaf, leaf.matrix, useFallback);
+      if (!supportsProjectiveQuads && resolved.projective) {
+        fail(
+          "unsupported-projective-quad",
+          `${leaf.id}.matrix`,
+          "this browser does not support projective leaf matrices",
+        );
+      }
       if (leaf.atlas) {
         resolveVerifiedImageUrl(leaf.atlas.resourcePath, leaf.id);
       }
@@ -521,6 +533,13 @@ export function mountPolyMorphModel(
       let transform: string | undefined;
       if (leaf.matrix) {
         const resolved = resolvedLeafTransform(handle.plan, leaf.matrix, useFallback);
+        if (!supportsProjectiveQuads && resolved.projective) {
+          fail(
+            "unsupported-projective-quad",
+            `${leaf.leafId}.matrix`,
+            "this browser does not support projective leaf matrices",
+          );
+        }
         transform = matrixText(resolved.matrix, resolved.projective);
       }
       let atlasPosition: string | undefined;

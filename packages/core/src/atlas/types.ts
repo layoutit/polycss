@@ -137,7 +137,12 @@ export type PolySeamBleedEdges =
   | readonly (PolySeamBleedEdgeValue | undefined)[];
 
 export type PolyRenderStrategy = "b" | "i" | "u";
-export type SolidTrianglePrimitive = "border" | "border-large" | "corner-bevel" | "corner-bevel-large";
+export type SolidTrianglePrimitive =
+  | "border"
+  | "border-large"
+  | "corner-bevel"
+  | "corner-bevel-medium"
+  | "corner-bevel-large";
 
 export interface PolyRenderStrategiesOption {
   /** Strategies to skip; polygons that would normally use them fall through
