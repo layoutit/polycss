@@ -242,11 +242,40 @@ function stripInlineStyleProps(styleAttr: string, props: ReadonlySet<string>): s
   return kept.join(";");
 }
 
+function applyUserStyleFallback(el: HTMLElement, userStyle: unknown): void {
+  if (!userStyle) return;
+  if (typeof userStyle === "string") {
+    for (const part of userStyle.split(";")) {
+      const colon = part.indexOf(":");
+      if (colon <= 0) continue;
+      const prop = part.slice(0, colon).trim();
+      const val = part.slice(colon + 1).trim();
+      if (prop && val) el.style.setProperty(prop, val);
+    }
+    return;
+  }
+  if (Array.isArray(userStyle)) {
+    for (const entry of userStyle) applyUserStyleFallback(el, entry);
+    return;
+  }
+  if (typeof userStyle === "object") {
+    for (const [key, value] of Object.entries(userStyle as Record<string, unknown>)) {
+      if (value === undefined || value === null) continue;
+      if (key.startsWith("--") || key.includes("-")) {
+        el.style.setProperty(key, String(value));
+      } else {
+        (el.style as unknown as Record<string, unknown>)[key] = value;
+      }
+    }
+  }
+}
+
 /**
- * Patch raw CSS shape declarations (`border-shape`, `corner-*-shape`, and
+ * Sync raw CSS shape declarations (`border-shape`, `corner-*-shape`, and
  * 2-value `%` `border-*-radius`) that frameworks or happy-dom can drop during
- * style object reconciliation, without overwriting user/framework styles, and
- * clean them up if the reused element later transitions to another strategy.
+ * style object reconciliation, preserving user/framework styles (including
+ * CSS custom properties and Vue string/array/kebab styles) and cleaning up
+ * out-of-band shape properties if the reused element switches strategy.
  */
 export function syncLeafBorderShapeStyle(
   el: HTMLElement | null,
@@ -269,6 +298,51 @@ export function syncLeafBorderShapeStyle(
         toRemove.add(prop);
       }
     }
+  }
+
+  if (!rawBorderShape) {
+    if (toRemove.size > 0) {
+      const currentAttr = el.getAttribute("style") ?? "";
+      const stripped = stripInlineStyleProps(currentAttr, toRemove);
+      if (stripped !== currentAttr) {
+        if (stripped) el.setAttribute("style", stripped);
+        else el.removeAttribute("style");
+      }
+    }
+    SYNCED_SHAPE_PROPS.delete(el);
+    return;
+  }
+
+  if (rawBorderShape !== "corner-shape") {
+    // `border-shape` leaves keep the exact canonical rawLeafCssText order
+    // (transform;border-shape;color) while preserving framework-resolved user
+    // styles (e.g. React unitless px values, custom properties, Vue strings).
+    const existingAttr = el.getAttribute("style") ?? "";
+    const preservedUserDecls: Array<[string, string]> = [];
+    if (userStyle && existingAttr) {
+      for (const part of existingAttr.split(";")) {
+        const colon = part.indexOf(":");
+        if (colon <= 0) continue;
+        const prop = part.slice(0, colon).trim().toLowerCase();
+        const val = part.slice(colon + 1).trim();
+        if (prop && val && userOverridesStyleProp(userStyle, prop)) {
+          preservedUserDecls.push([prop, val]);
+        }
+      }
+    }
+    el.setAttribute("style", rawLeafCssText);
+    if (pointerEvents === "none") el.style.pointerEvents = "none";
+    if (preservedUserDecls.length > 0) {
+      for (const [prop, val] of preservedUserDecls) {
+        el.style.setProperty(prop, val);
+      }
+    } else {
+      applyUserStyleFallback(el, userStyle);
+    }
+    const applied = new Set<string>(nextDecls.keys());
+    applied.add("border-shape");
+    SYNCED_SHAPE_PROPS.set(el, applied);
+    return;
   }
 
   const applied = new Set<string>();
@@ -302,23 +376,8 @@ export function syncLeafBorderShapeStyle(
     }
   }
 
-  if (rawBorderShape) {
-    if (pointerEvents === "none" && el.style.pointerEvents !== "none") {
-      el.style.pointerEvents = "none";
-    }
-    if (userStyle && typeof userStyle === "object" && !Array.isArray(userStyle)) {
-      for (const [key, value] of Object.entries(userStyle as Record<string, unknown>)) {
-        if (value === undefined || value === null) continue;
-        if (key.startsWith("--") || key.includes("-")) {
-          const strVal = String(value);
-          if (el.style.getPropertyValue(key).trim() !== strVal) {
-            el.style.setProperty(key, strVal);
-          }
-        } else if (!(el.style as unknown as Record<string, unknown>)[key]) {
-          (el.style as unknown as Record<string, unknown>)[key] = value;
-        }
-      }
-    }
+  if (pointerEvents === "none" && el.style.pointerEvents !== "none") {
+    el.style.pointerEvents = "none";
   }
 
   if (applied.size > 0) {
