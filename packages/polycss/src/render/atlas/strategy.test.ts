@@ -13,12 +13,14 @@
  * We drive strategy through supportDoc helpers that mock CSS.supports /
  * matchMedia, matching the pattern already established in polyDOM.test.ts.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { Polygon } from "@layoutit/polycss-core";
 import {
   filterAtlasPlans,
+  getSolidPaintDefaults,
   isFullRectSolid,
   isProjectiveQuadPlan,
+  isProjectiveQuadSupported,
   isSolidTrianglePlan,
   projectiveQuadSupported,
 } from "./strategy";
@@ -345,5 +347,36 @@ describe("filterAtlasPlans — extended env parity (react/vue mirror)", () => {
     const withBackend = filterAtlasPlans([plan], "baked", noDisable, doc, "image", undefined, "affine");
     expect(withoutBackend[0]).toBe(plan);
     expect(withBackend[0]).toBeNull();
+  });
+
+  it("hoists solidPaintDefaults for corner-shape solids on Safari 27.2+ without border-shape", () => {
+    const safari27Doc = makeDoc({
+      cornerShape: true,
+      borderShape: false,
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    });
+    const defaults = getSolidPaintDefaults([BEVELED_RECT, BEVELED_RECT], {
+      doc: safari27Doc,
+      textureLighting: "dynamic",
+    });
+    expect(defaults.dynamicColor).toEqual({ r: 170, g: 170, b: 170 });
+  });
+
+  it("uses globalThis.CSS fallback for cornerShapeSupported and isProjectiveQuadSupported when doc is null", () => {
+    const plan = computeTextureAtlasPlanPublic(BEVELED_RECT, 0);
+    vi.stubGlobal("document", undefined);
+    vi.stubGlobal("CSS", {
+      supports: (prop: string, val: string) => prop.startsWith("corner-") && val === "bevel",
+    });
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    });
+    try {
+      expect(isProjectiveQuadSupported(null)).toBe(true);
+      const filtered = filterAtlasPlans([plan], "baked", noDisable, null);
+      expect(filtered[0]).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

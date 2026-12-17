@@ -58,21 +58,61 @@ function matrixText(value: PolyMorphMat4, exact = false): string {
     : formatMatrix3dValues(value)})`;
 }
 
+const DEFAULT_SOLID_TRIANGLE_SIZE = 32;
+const MEDIUM_WEBKIT_TRIANGLE_SIZE = 64;
+const FIREFOX_BORDER_TRIANGLE_SIZE = 96;
+const LARGE_WEBKIT_TRIANGLE_SIZE = 128;
+
+function isWebKitFamilyUa(userAgent: string): boolean {
+  const isChromiumFamily = /\b(?:Chrome|HeadlessChrome|Chromium|Edg|OPR)\//.test(userAgent);
+  const isSafariFamily = /\bVersion\/[\d.]+.*\bSafari\//.test(userAgent);
+  const isApplePlatform = /\b(?:Macintosh|iPad|iPhone|iPod)\b/.test(userAgent);
+  const isAppleWebKitFamily = isApplePlatform && /\bAppleWebKit\/[\d.]+/.test(userAgent);
+  return (isSafariFamily || isAppleWebKitFamily) && !isChromiumFamily;
+}
+
+function resolveSolidTriangleMountSize(doc: Document): number {
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
+  const userAgent = win?.navigator?.userAgent ?? "";
+  const css = win?.CSS ?? (typeof CSS !== "undefined" ? CSS : undefined);
+  const supportsCornerTriangle = !!css?.supports?.("corner-top-left-shape", "bevel")
+    && !!css.supports("corner-top-right-shape", "bevel");
+  if (supportsCornerTriangle) {
+    if (userAgent && isWebKitFamilyUa(userAgent)) {
+      const dpr = win?.devicePixelRatio ?? 1;
+      if (dpr >= 3) return DEFAULT_SOLID_TRIANGLE_SIZE;
+      const media = win?.matchMedia;
+      const isMobile = !!media && (media("(pointer: coarse)").matches || media("(hover: none)").matches);
+      if (isMobile || dpr > 1.25) return MEDIUM_WEBKIT_TRIANGLE_SIZE;
+      return LARGE_WEBKIT_TRIANGLE_SIZE;
+    }
+    return DEFAULT_SOLID_TRIANGLE_SIZE;
+  }
+  if (/\bFirefox\//.test(userAgent)) return FIREFOX_BORDER_TRIANGLE_SIZE;
+  return DEFAULT_SOLID_TRIANGLE_SIZE;
+}
+
 function resolvedLeafDimensions(
   leaf: PolyMorphRenderLeaf,
   useFallback: boolean,
+  triangleMountSize: number,
 ): readonly [number, number] {
-  return useFallback && leaf.fallback
-    ? [leaf.fallback.width, leaf.fallback.height]
-    : [leaf.width, leaf.height];
+  if (useFallback && leaf.fallback) {
+    return [leaf.fallback.width, leaf.fallback.height];
+  }
+  if (!useFallback && leaf.strategy === "solid-triangle" && triangleMountSize !== leaf.width) {
+    return [triangleMountSize, triangleMountSize];
+  }
+  return [leaf.width, leaf.height];
 }
 
 function hasProjectiveLeafTerms(
   value: PolyMorphMat4,
   leaf: PolyMorphRenderLeaf,
   useFallback: boolean,
+  triangleMountSize: number,
 ): boolean {
-  const [width, height] = resolvedLeafDimensions(leaf, useFallback);
+  const [width, height] = resolvedLeafDimensions(leaf, useFallback, triangleMountSize);
   return Math.abs(value[3] * width) > PROJECTIVE_MATRIX_EPSILON
     || Math.abs(value[7] * height) > PROJECTIVE_MATRIX_EPSILON;
 }
@@ -95,24 +135,35 @@ function resolvedLeafMatrix(
   leaf: PolyMorphRenderLeaf,
   value: PolyMorphMat4,
   useFallback: boolean,
+  triangleMountSize: number,
 ): PolyMorphMat4 {
-  return useFallback && leaf.fallback
-    ? multiply(value, leaf.fallback.matrixFromLeaf)
-    : value;
+  if (useFallback && leaf.fallback) {
+    return multiply(value, leaf.fallback.matrixFromLeaf);
+  }
+  if (!useFallback && leaf.strategy === "solid-triangle" && triangleMountSize !== leaf.width) {
+    const scaleX = leaf.width / triangleMountSize;
+    const scaleY = leaf.height / triangleMountSize;
+    const scaled = value.slice() as unknown as number[];
+    for (let i = 0; i < 4; i += 1) scaled[i] = Object.is(scaled[i]! * scaleX, -0) ? 0 : scaled[i]! * scaleX;
+    for (let i = 4; i < 8; i += 1) scaled[i] = Object.is(scaled[i]! * scaleY, -0) ? 0 : scaled[i]! * scaleY;
+    return scaled as unknown as PolyMorphMat4;
+  }
+  return value;
 }
 
 function resolvedLeafTransform(
   leaf: PolyMorphRenderLeaf,
   value: PolyMorphMat4,
   useFallback: boolean,
+  triangleMountSize: number,
 ): { readonly matrix: PolyMorphMat4; readonly projective: boolean } {
-  const resolved = resolvedLeafMatrix(leaf, value, useFallback);
+  const resolved = resolvedLeafMatrix(leaf, value, useFallback, triangleMountSize);
   if (resolved.some((component) => !Number.isFinite(component))) {
     fail("invalid-matrix", `${leaf.id}.matrix`, "resolved leaf matrix must remain finite");
   }
   return {
     matrix: resolved,
-    projective: hasProjectiveLeafTerms(resolved, leaf, useFallback),
+    projective: hasProjectiveLeafTerms(resolved, leaf, useFallback, triangleMountSize),
   };
 }
 
@@ -120,8 +171,9 @@ function leafMatrixText(
   leaf: PolyMorphRenderLeaf,
   value: PolyMorphMat4,
   useFallback: boolean,
+  triangleMountSize: number,
 ): string {
-  const resolved = resolvedLeafTransform(leaf, value, useFallback);
+  const resolved = resolvedLeafTransform(leaf, value, useFallback, triangleMountSize);
   return matrixText(resolved.matrix, resolved.projective);
 }
 
@@ -269,6 +321,7 @@ function createLeaf(
   materialColor: readonly [number, number, number, number],
   resolveVerifiedImageUrl: (path: string, errorPath: string) => string,
   useSolidTriangleFallback: boolean,
+  triangleMountSize: number,
 ): HTMLElement {
   const fallback = useSolidTriangleFallback ? leaf.fallback : null;
   const element = doc.createElement(
@@ -280,7 +333,10 @@ function createLeaf(
   element.dataset.polyMorphResolvedStrategy = fallback
     ? "atlas-slice"
     : leaf.strategy;
-  element.style.transform = leafMatrixText(leaf, leaf.matrix, fallback !== null);
+  element.style.transform = leafMatrixText(leaf, leaf.matrix, fallback !== null, triangleMountSize);
+  if (!fallback && leaf.strategy === "solid-triangle" && triangleMountSize !== DEFAULT_SOLID_TRIANGLE_SIZE) {
+    element.style.setProperty("--polycss-tri-size", `${triangleMountSize}px`);
+  }
   element.style.color = colorText(materialColor);
   element.style.backfaceVisibility = "visible";
   element.style.backgroundRepeat = "no-repeat";
@@ -332,6 +388,9 @@ export function mountPolyMorphModel(
   const useSolidTriangleFallback = model.render.leaves.some(
     (leaf) => leaf.strategy === "solid-triangle",
   ) && !isSolidTriangleSupported(doc);
+  const triangleMountSize = useSolidTriangleFallback
+    ? DEFAULT_SOLID_TRIANGLE_SIZE
+    : resolveSolidTriangleMountSize(doc);
   const resourceUrls = new Map<string, string>();
   const objectUrlApi = typeof doc.defaultView?.URL?.createObjectURL === "function"
     ? doc.defaultView.URL
@@ -379,7 +438,7 @@ export function mountPolyMorphModel(
     for (const leaf of model.render.leaves) {
       const useFallback = useSolidTriangleFallback
         && leaf.strategy === "solid-triangle";
-      const resolved = resolvedLeafTransform(leaf, leaf.matrix, useFallback);
+      const resolved = resolvedLeafTransform(leaf, leaf.matrix, useFallback, triangleMountSize);
       if (!supportsProjectiveQuads && resolved.projective) {
         fail(
           "unsupported-projective-quad",
@@ -468,6 +527,7 @@ export function mountPolyMorphModel(
       material.color,
       resolveVerifiedImageUrl,
       useSolidTriangleFallback && leaf.strategy === "solid-triangle",
+      triangleMountSize,
     );
     shapeElement.appendChild(element);
     leafHandles.set(leaf.id, { id: leaf.id, plan: leaf, element });
@@ -476,6 +536,7 @@ export function mountPolyMorphModel(
         leaf,
         leaf.matrix,
         useSolidTriangleFallback && leaf.strategy === "solid-triangle",
+        triangleMountSize,
       ),
       visible: true,
       opacity: 1,
@@ -535,7 +596,7 @@ export function mountPolyMorphModel(
         && handle.plan.strategy === "solid-triangle";
       let transform: string | undefined;
       if (leaf.matrix) {
-        const resolved = resolvedLeafTransform(handle.plan, leaf.matrix, useFallback);
+        const resolved = resolvedLeafTransform(handle.plan, leaf.matrix, useFallback, triangleMountSize);
         if (!supportsProjectiveQuads && resolved.projective) {
           fail(
             "unsupported-projective-quad",

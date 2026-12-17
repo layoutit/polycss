@@ -192,21 +192,138 @@ export function buildPolyWrapperTransform(opts: {
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
+const SYNCED_SHAPE_PROP_RE = /^(?:border-shape|(?:corner|border)-(?:top|bottom)-(?:left|right)-(?:shape|radius))$/;
+const SYNCED_SHAPE_PROPS = new WeakMap<HTMLElement, Set<string>>();
+
+function parseSyncedShapeDeclarations(rawCssText: string): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!rawCssText) return out;
+  for (const part of rawCssText.split(";")) {
+    const colon = part.indexOf(":");
+    if (colon <= 0) continue;
+    const prop = part.slice(0, colon).trim().toLowerCase();
+    if (!SYNCED_SHAPE_PROP_RE.test(prop)) continue;
+    const val = part.slice(colon + 1).trim();
+    if (val) out.set(prop, val);
+  }
+  return out;
+}
+
+function userOverridesStyleProp(userStyle: unknown, prop: string): boolean {
+  if (!userStyle) return false;
+  if (typeof userStyle === "string") {
+    for (const part of userStyle.split(";")) {
+      const colon = part.indexOf(":");
+      if (colon > 0 && part.slice(0, colon).trim().toLowerCase() === prop) return true;
+    }
+    return false;
+  }
+  if (Array.isArray(userStyle)) {
+    return userStyle.some((entry) => userOverridesStyleProp(entry, prop));
+  }
+  if (typeof userStyle === "object") {
+    const record = userStyle as Record<string, unknown>;
+    return record[prop] !== undefined || record[cssPropToCamel(prop)] !== undefined;
+  }
+  return false;
+}
+
+function stripInlineStyleProps(styleAttr: string, props: ReadonlySet<string>): string {
+  const kept: string[] = [];
+  for (const part of styleAttr.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const colon = trimmed.indexOf(":");
+    if (colon > 0 && props.has(trimmed.slice(0, colon).trim().toLowerCase())) {
+      continue;
+    }
+    kept.push(trimmed);
+  }
+  return kept.join(";");
+}
+
 /**
- * Re-apply raw engine cssText when a leaf uses CSS `border-shape`, which
- * frameworks and happy-dom can strip during style object syncing.
+ * Patch raw CSS shape declarations (`border-shape`, `corner-*-shape`, and
+ * 2-value `%` `border-*-radius`) that frameworks or happy-dom can drop during
+ * style object reconciliation, without overwriting user/framework styles, and
+ * clean them up if the reused element later transitions to another strategy.
  */
 export function syncLeafBorderShapeStyle(
   el: HTMLElement | null,
   rawBorderShape: string,
   rawLeafCssText: string,
   pointerEvents?: "auto" | "none",
-  userStyle?: Record<string, unknown>,
+  userStyle?: unknown,
 ): void {
-  if (!el || !rawBorderShape) return;
-  el.setAttribute("style", rawLeafCssText);
-  if (pointerEvents === "none") el.style.pointerEvents = "none";
-  if (userStyle && typeof userStyle === "object") {
-    Object.assign(el.style, userStyle);
+  if (!el) return;
+  const prevSynced = SYNCED_SHAPE_PROPS.get(el);
+  const nextDecls = rawBorderShape
+    ? parseSyncedShapeDeclarations(rawLeafCssText)
+    : new Map<string, string>();
+
+  const toRemove = new Set<string>();
+  if (prevSynced) {
+    for (const prop of prevSynced) {
+      if (!nextDecls.has(prop) && !userOverridesStyleProp(userStyle, prop)) {
+        el.style.removeProperty(prop);
+        toRemove.add(prop);
+      }
+    }
+  }
+
+  const applied = new Set<string>();
+  const rawFallback: Array<[string, string]> = [];
+  for (const [prop, val] of nextDecls) {
+    if (userOverridesStyleProp(userStyle, prop)) continue;
+    applied.add(prop);
+    if (el.style.getPropertyValue(prop).trim() !== val) {
+      el.style.setProperty(prop, val);
+    }
+    if (el.style.getPropertyValue(prop).trim() !== val) {
+      rawFallback.push([prop, val]);
+    }
+  }
+
+  if (toRemove.size > 0 || rawFallback.length > 0) {
+    const stripSet = new Set<string>(toRemove);
+    for (const [prop] of rawFallback) stripSet.add(prop);
+    const currentAttr = el.getAttribute("style") ?? "";
+    const stripped = stripInlineStyleProps(currentAttr, stripSet);
+    const additions = rawFallback.map(([prop, val]) => `${prop}:${val}`).join(";");
+    const nextAttr = stripped && additions
+      ? `${stripped};${additions}`
+      : stripped || additions;
+    if (nextAttr !== currentAttr) {
+      if (nextAttr) {
+        el.setAttribute("style", nextAttr);
+      } else {
+        el.removeAttribute("style");
+      }
+    }
+  }
+
+  if (rawBorderShape) {
+    if (pointerEvents === "none" && el.style.pointerEvents !== "none") {
+      el.style.pointerEvents = "none";
+    }
+    if (userStyle && typeof userStyle === "object" && !Array.isArray(userStyle)) {
+      for (const [key, value] of Object.entries(userStyle as Record<string, unknown>)) {
+        if (value === undefined || value === null) continue;
+        if (key.startsWith("--") || key.includes("-")) {
+          const strVal = String(value);
+          if (el.style.getPropertyValue(key).trim() !== strVal) {
+            el.style.setProperty(key, strVal);
+          }
+        } else if (!(el.style as unknown as Record<string, unknown>)[key]) {
+          (el.style as unknown as Record<string, unknown>)[key] = value;
+        }
+      }
+    }
+  }
+
+  if (applied.size > 0) {
+    SYNCED_SHAPE_PROPS.set(el, applied);
+  } else {
+    SYNCED_SHAPE_PROPS.delete(el);
   }
 }

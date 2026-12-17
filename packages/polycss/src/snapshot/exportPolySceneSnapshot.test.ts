@@ -261,4 +261,32 @@ describe("exportPolySceneSnapshot", () => {
       exportPolySceneSnapshot(document.createElement("div")),
     ).rejects.toMatchObject({ code: "SCENE_NOT_FOUND" });
   });
+
+  it("preserves --polycss-tri-size and emits expanded border-*-width + @supports corner-shape rules", async () => {
+    const host = document.createElement("div");
+    const camera = document.createElement("div");
+    const scene = document.createElement("div");
+    const mesh = document.createElement("div");
+    const tri = document.createElement("u");
+    const bevel = document.createElement("u");
+
+    camera.className = "polycss-camera";
+    scene.className = "polycss-scene";
+    mesh.className = "polycss-mesh";
+    tri.setAttribute("style", "transform:matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1);--polycss-tri-size:128px;color:#cc3333;");
+    bevel.className = "polycss-corner-shape-solid";
+    bevel.setAttribute("style", "transform:matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1);width:128px;height:128px;border:0;background:currentColor;corner-top-left-shape:bevel;");
+
+    mesh.append(tri, bevel);
+    scene.append(mesh);
+    camera.append(scene);
+    host.append(camera);
+    document.body.append(host);
+
+    const html = await exportPolySceneSnapshot(host);
+    expect(html).toContain("--polycss-tri-size: 128px");
+    expect(html).toContain("border-right-width: calc(var(--polycss-tri-size, 32px) * 0.5)");
+    expect(html).toContain("@supports (corner-top-left-shape: bevel)");
+    expect(html).toContain(".polycss-scene u.polycss-corner-shape-solid");
+  });
 });

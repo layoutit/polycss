@@ -559,4 +559,49 @@ describe("Poly — DOM passthrough", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("preserves user CSS custom properties on corner-shape bevels and cleans up corner-*-shape when transitioning to a triangle", () => {
+    const BEVELED_RECT: [number, number, number][] = [
+      [0, 0, 0], [2, 0, 0], [2, 2, 0], [0.5, 2, 0], [0, 1.5, 0],
+    ];
+    vi.stubGlobal("CSS", {
+      supports: vi.fn((prop: string, val: string) => prop.startsWith("corner-") && val === "bevel"),
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    try {
+      act(() =>
+        root.render(
+          React.createElement(Poly, {
+            context: DEFAULT_CONTEXT,
+            color: "#3366aa",
+            vertices: BEVELED_RECT,
+            style: { "--user-var": "42", opacity: 0.7 } as React.CSSProperties,
+          }),
+        ),
+      );
+      const bevelEl = getPoly(container);
+      expect(bevelEl.tagName.toLowerCase()).toBe("u");
+      expect(bevelEl.classList.contains("polycss-corner-shape-solid")).toBe(true);
+      expect(bevelEl.style.getPropertyValue("--user-var")).toBe("42");
+      expect(bevelEl.style.opacity).toBe("0.7");
+      expect(bevelEl.getAttribute("style")).toContain("corner-top-left-shape");
+
+      act(() =>
+        root.render(
+          React.createElement(Poly, {
+            context: DEFAULT_CONTEXT,
+            color: "#cc3333",
+            vertices: FLAT_TRIANGLE_VERTS,
+          }),
+        ),
+      );
+      const triEl = getPoly(container);
+      expect(triEl.tagName.toLowerCase()).toBe("u");
+      expect(triEl.getAttribute("style") ?? "").not.toContain("corner-");
+    } finally {
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
 });

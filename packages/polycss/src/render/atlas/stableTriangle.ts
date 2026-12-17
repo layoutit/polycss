@@ -137,15 +137,36 @@ export function hideSolidTriangleElement(el: HTMLElement): void {
   triangleEl.__polycssSolidTriangleHidden = true;
 }
 
+export function syncSolidTriangleElementCache(
+  target: HTMLElement,
+  source: HTMLElement,
+): void {
+  const dst = target as SolidTriangleElement;
+  const src = source as SolidTriangleElement;
+  dst.__polycssSolidTrianglePrimitive = src.__polycssSolidTrianglePrimitive;
+  dst.__polycssSolidTriangleBasis = src.__polycssSolidTriangleBasis;
+  dst.__polycssSolidTriangleHidden = src.__polycssSolidTriangleHidden;
+  dst.__polycssSolidTriangleColor = src.__polycssSolidTriangleColor;
+  dst.__polycssSolidTriangleColorRgb = src.__polycssSolidTriangleColorRgb;
+  dst.__polycssSolidTriangleColorAlpha = src.__polycssSolidTriangleColorAlpha;
+  dst.__polycssSolidTriangleColorFrame = src.__polycssSolidTriangleColorFrame;
+}
+
 export function applySolidTriangleElement(
   el: HTMLElement,
   entry: SolidTrianglePlan,
 ): void {
   const triangleEl = el as SolidTriangleElement;
-  el.setAttribute("style", entry.styleText);
-  // entry.styleText already embeds --polycss-tri-size when non-default,
-  // avoiding a second CSSOM write on mount/full updates.
-  triangleEl.__polycssSolidTrianglePrimitive = entry.primitive;
+  if (entry.styleText) {
+    el.setAttribute("style", entry.styleText);
+    // entry.styleText already embeds --polycss-tri-size when non-default,
+    // avoiding a second CSSOM write on mount/full updates.
+    triangleEl.__polycssSolidTrianglePrimitive = entry.primitive;
+  } else {
+    el.setAttribute("style", "");
+    triangleEl.__polycssSolidTrianglePrimitive = undefined;
+    applySolidTrianglePrimitive(el, entry.primitive);
+  }
   triangleEl.__polycssSolidTriangleBasis = entry.basis;
   triangleEl.__polycssSolidTriangleHidden = false;
   if (entry.colorComputed) {
@@ -380,7 +401,10 @@ export function updateStableTriangleElementsStreaming(
     const plan = computeSolidTrianglePlan(polygon, i, stableTriangleSeamOptions(i, seamBleedEdges, options), {
       basis: element.__polycssSolidTriangleBasis,
       matrixDecimals,
-      primitive: solidTrianglePrimitive,
+      // Keep an already-mounted leaf pinned to its mounted primitive so live
+      // DPR changes (zoom / moving across monitors) cannot flip matrix scales
+      // mid-animation.
+      primitive: element.__polycssSolidTrianglePrimitive ?? solidTrianglePrimitive,
       includeColor: stableTriangleUpdateMode !== "plan-only" &&
         stableTriangleUpdateMode !== "transform-only" &&
         shouldComputeStableTriangleColor(

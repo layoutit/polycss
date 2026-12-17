@@ -391,4 +391,54 @@ describe("Poly (Vue) — DOM passthrough via attrs", () => {
     expect(poly.getAttribute("data-foo")).toBe("bar");
     expect(poly.getAttribute("data-num")).toBe("42");
   });
+
+  it("preserves user string/object styles and custom properties on corner-shape bevels and cleans up corner-*-shape when transitioning to a triangle", async () => {
+    const BEVELED_RECT: [number, number, number][] = [
+      [0, 0, 0], [2, 0, 0], [2, 2, 0], [0.5, 2, 0], [0, 1.5, 0],
+    ];
+    vi.stubGlobal("CSS", {
+      supports: vi.fn((prop: string, val: string) => prop.startsWith("corner-") && val === "bevel"),
+    });
+    try {
+      const container1 = renderPoly({
+        vertices: BEVELED_RECT,
+        color: "#3366aa",
+        style: "opacity: 0.5; z-index: 9;",
+      });
+      const bevelStr = getPoly(container1);
+      expect(bevelStr.tagName.toLowerCase()).toBe("u");
+      expect(bevelStr.style.opacity).toBe("0.5");
+      expect(bevelStr.style.zIndex).toBe("9");
+      expect(bevelStr.getAttribute("style")).toContain("corner-top-left-shape");
+
+      const { createApp, h, nextTick, ref } = await import("vue");
+      const verts = ref<[number, number, number][]>(BEVELED_RECT);
+      const container2 = document.createElement("div");
+      const app = createApp({
+        setup() {
+          return () =>
+            h(Poly, {
+              context: DEFAULT_CONTEXT,
+              color: "#3366aa",
+              vertices: verts.value,
+              style: { "--user-var": "42", "z-index": "7", opacity: "0.6" },
+            });
+        },
+      });
+      app.mount(container2);
+      const bevelObj = getPoly(container2);
+      expect(bevelObj.style.getPropertyValue("--user-var")).toBe("42");
+      expect(bevelObj.style.zIndex).toBe("7");
+      expect(bevelObj.getAttribute("style")).toContain("corner-top-left-shape");
+
+      verts.value = FLAT_TRIANGLE;
+      await nextTick();
+      const triEl = getPoly(container2);
+      expect(triEl.tagName.toLowerCase()).toBe("u");
+      expect(triEl.getAttribute("style") ?? "").not.toContain("corner-");
+      app.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

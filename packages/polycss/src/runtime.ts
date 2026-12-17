@@ -92,6 +92,7 @@ export {
   isBorderShapeSupported,
   isFullRectSolid,
   isProjectiveQuadPlan,
+  isProjectiveQuadSupported,
   isSolidTrianglePlan,
   isSolidTriangleSupported,
   packTextureAtlasPlansWithScale,

@@ -137,8 +137,10 @@ Mount once, then sample and apply:
 - runtime updates do not reconstruct topology or redraw prepared image resources.
 
 Morph chooses the triangle paint path once when it mounts. It uses
-`corner-shape` where available, a larger CSS border triangle in Firefox, and
-each leaf's prepared polygon-sized alpha-atlas slice in WebKit/Safari. Mount
+`corner-shape` where available (32px on Chromium and 3× WebKit, 64px on
+Retina/mobile WebKit, 128px on 1× desktop WebKit via `--polycss-tri-size`), a
+96px CSS border triangle in Firefox, and each leaf's prepared polygon-sized
+alpha-atlas slice in pre-`corner-shape` WebKit/Safari. Mount
 uses the loader's verified image bytes and revokes their object URLs at
 teardown; the browser never refetches, generates, or redraws those pages.
 

@@ -31,6 +31,7 @@ import {
   computeTextureAtlasPlan,
   buildBasisHints,
   BORDER_SHAPE_CANONICAL_SIZE,
+  SOLID_TRIANGLE_CANONICAL_SIZE,
   SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE,
   SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE,
 } from "@layoutit/polycss-core";
@@ -116,21 +117,22 @@ function webkitNeedsLargeCornerTriangle(doc: Document): boolean {
   return !!userAgent && isWebKitFamily(userAgent);
 }
 
-function webkitUsesMediumCornerSize(doc: Document): boolean {
-  if (isMobileDocument(doc)) return true;
+function webkitCornerCanonicalSize(doc: Document): number {
   const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
   const dpr = win?.devicePixelRatio ?? 1;
-  // CoreAnimation rasterizes corner-shape at cssSize * devicePixelRatio; on
-  // 2x+ Retina displays 64px CSS already produces 128px+ physical pixels at
-  // 1/4 the backing-store VRAM of 128px CSS.
-  return dpr >= 2;
+  // CoreAnimation rasterizes corner-shape at cssSize * devicePixelRatio.
+  // Keep physical backing stores in the ~96-128px sweet spot across Apple
+  // display tiers: 32px CSS on 3x iPhones (~96px physical, 1/4 VRAM of 64px),
+  // 64px CSS on >1.25x Retina/scaled/mobile displays (~96-128px physical),
+  // and 128px CSS on 1x desktop WebKit (128px physical).
+  if (dpr >= 3) return SOLID_TRIANGLE_CANONICAL_SIZE;
+  if (isMobileDocument(doc) || dpr > 1.25) return SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE;
+  return SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE;
 }
 
 export function resolveCornerShapeCanonicalSize(doc: Document): number {
   if (!webkitNeedsLargeCornerTriangle(doc)) return BORDER_SHAPE_CANONICAL_SIZE;
-  return webkitUsesMediumCornerSize(doc)
-    ? SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE
-    : SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE;
+  return webkitCornerCanonicalSize(doc);
 }
 
 export function resolveSolidTrianglePrimitive(
@@ -139,12 +141,11 @@ export function resolveSolidTrianglePrimitive(
 ): SolidTrianglePrimitive | null {
   if (strategies?.disable?.includes("u")) return null;
   if (cornerTriangleSupported(doc)) {
-    // WebKit rasterizes corner-shape: bevel at cssSize * devicePixelRatio
-    // before GPU-scaling via matrix3d; 64px on Retina/mobile and 128px on 1x
-    // desktop keeps bevel edges crisp (~128px physical) without shifting
-    // Chromium's 32px subpixel output or blowing up Retina/iOS VRAM.
     if (webkitNeedsLargeCornerTriangle(doc)) {
-      return webkitUsesMediumCornerSize(doc) ? "corner-bevel-medium" : "corner-bevel-large";
+      const size = webkitCornerCanonicalSize(doc);
+      if (size === SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE) return "corner-bevel-large";
+      if (size === SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE) return "corner-bevel-medium";
+      return "corner-bevel";
     }
     return "corner-bevel";
   }
@@ -165,7 +166,7 @@ export function projectiveQuadSupported(doc: Document): boolean {
   return safariVersionAtLeast26_4(userAgent);
 }
 
-function isProjectiveQuadSupported(doc?: Document | null): boolean {
+export function isProjectiveQuadSupported(doc?: Document | null): boolean {
   const d = doc ?? (typeof document !== "undefined" ? document : null);
   if (!d) {
     const css = typeof CSS !== "undefined" ? CSS : undefined;
@@ -178,6 +179,18 @@ function isProjectiveQuadSupported(doc?: Document | null): boolean {
     return safariVersionAtLeast26_4(userAgent);
   }
   return projectiveQuadSupported(d);
+}
+
+function isCornerShapeSupported(doc?: Document | null): boolean {
+  const d = doc ?? (typeof document !== "undefined" ? document : null);
+  if (!d) {
+    const css = typeof CSS !== "undefined" ? CSS : undefined;
+    return !!css?.supports?.("corner-top-left-shape", "bevel") &&
+      !!css.supports("corner-top-right-shape", "bevel") &&
+      !!css.supports("corner-bottom-right-shape", "bevel") &&
+      !!css.supports("corner-bottom-left-shape", "bevel");
+  }
+  return cornerShapeSupported(d);
 }
 
 export function getSolidPaintDefaultsForPlans(
@@ -244,9 +257,10 @@ export function isBorderShapeSupported(doc?: Document | null): boolean {
 }
 
 /**
- * Returns true when the browser renders CSS border-trick triangles correctly.
- * WebKit/Safari renders them incorrectly when transformed — this check gates
- * the `<u>` strategy path.
+ * Returns true when the browser renders `<u>` solid triangles reliably —
+ * via CSS `corner-shape: bevel` where supported (including Safari 27.2+),
+ * or via CSS border-width triangles on non-WebKit browsers. Pre-`corner-shape`
+ * WebKit/Safari returns false and falls back to atlas slices.
  */
 export function isSolidTriangleSupported(doc?: Document | null): boolean {
   const d = doc ?? (typeof document !== "undefined" ? document : null);
@@ -277,12 +291,11 @@ export function filterAtlasPlans(
   textureImageRendering?: PolyTextureImageRendering,
   textureProjection?: PolyTextureProjection,
 ): Array<TextureAtlasPlan | null> {
-  const resolvedDoc = doc ?? (typeof document !== "undefined" ? document : null);
   return filterAtlasPlansCore(plans, textureLighting, disabled, {
     solidTriangleSupported: isSolidTriangleSupported(doc),
     projectiveQuadSupported: isProjectiveQuadSupported(doc),
     borderShapeSupported: isBorderShapeSupported(doc),
-    cornerShapeSupported: resolvedDoc ? cornerShapeSupported(resolvedDoc) : false,
+    cornerShapeSupported: isCornerShapeSupported(doc),
     textureBackend,
     textureImageRendering,
     textureProjection,

@@ -85,10 +85,12 @@ export function localElementSize(element: HTMLElement): { width: number; height:
     const left = cssPxValue(resolvedStyleValue(element, "border-left-width")) ?? 0;
     const right = cssPxValue(resolvedStyleValue(element, "border-right-width")) ?? 0;
     const bottom = cssPxValue(resolvedStyleValue(element, "border-bottom-width")) ?? 0;
-    return {
-      width: Math.max(1, left + right),
-      height: Math.max(1, bottom),
-    };
+    if (bottom > 0 && left + right > 0) {
+      return {
+        width: Math.max(1, left + right),
+        height: Math.max(1, bottom),
+      };
+    }
   }
 
   return {

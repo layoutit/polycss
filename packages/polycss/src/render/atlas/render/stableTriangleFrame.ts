@@ -87,7 +87,7 @@ export function updateStableTriangleFrame(
       {
         basis: element.__polycssSolidTriangleBasis,
         matrixDecimals,
-        primitive: solidTrianglePrimitive,
+        primitive: element.__polycssSolidTrianglePrimitive ?? solidTrianglePrimitive,
         color: frame.colors?.[i],
         includeColor: stableTriangleUpdateMode !== "plan-only" &&
           stableTriangleUpdateMode !== "transform-only" &&

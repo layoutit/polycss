@@ -29,7 +29,7 @@ Public API is **mirrored** across React and Vue. Explicit `*/three` subpaths (`@
 
 - **One visible `Polygon` → one leaf DOM element.** Tag = render strategy, cheapest → most expensive:
   - `<b>` — Quads (axis-aligned rects; guarded projective quads on Chromium, Firefox, and Safari 26.4+/WebKit with `corner-shape`; `.vox` direct fast path inside `.polycss-voxel-face` wrappers). Zero atlas memory.
-  - `<u>` — Solid triangles (`corner-shape: bevel` primary — sized via `--polycss-tri-size`: `32px` on Chromium, `64px` on Retina/mobile and `128px` on 1× desktop WebKit/Safari; CSS border-trick fallback on non-WebKit, `96px` on Firefox) and exact `corner-shape` beveled solids (`16px` on Chromium, `64px` on Retina/mobile and `128px` on 1× desktop WebKit/Safari). Zero atlas memory.
+  - `<u>` — Solid triangles (`corner-shape: bevel` primary — sized via `--polycss-tri-size`: `32px` on Chromium and 3× WebKit, `64px` on >1.25× Retina/mobile and `128px` on 1× desktop WebKit/Safari; CSS border-trick fallback on non-WebKit, `96px` on Firefox) and exact `corner-shape` beveled solids (`16px` on Chromium, `32px` on 3× WebKit, `64px` on >1.25× Retina/mobile and `128px` on 1× desktop WebKit/Safari). Zero atlas memory.
   - `<i>` — Border-shape clipped solids (Chromium + `pointer:fine` + `hover:hover`). Zero atlas memory.
   - `<s>` — Atlas texture slices, direct `textureImageSource` image leaves, and universal fallback (cannot be disabled).
 - **No JS in the render loop.** Never run `requestAnimationFrame` to paint or update per-polygon DOM nodes when a scene/mesh/camera/light CSS variable can carry the change. The only exceptions are imported glTF/GLB skeletal skinning and the closed `domformat` prepared-runtime scheduler.

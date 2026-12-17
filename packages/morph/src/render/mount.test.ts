@@ -581,4 +581,68 @@ describe("mountPolyMorphModel", () => {
     expect(mounted.updateCamera()).toBe(true);
     expect(mounted.updateCamera()).toBe(false);
   });
+
+  it("scales solid-triangle --polycss-tri-size and matrices for Safari 27.2+ (128px/64px/32px by DPR) and Firefox (96px)", () => {
+    const view = document.defaultView as Window & {
+      CSS?: { supports(property: string, value: string): boolean };
+      devicePixelRatio?: number;
+    };
+    const priorCss = view.CSS;
+    const priorDpr = view.devicePixelRatio;
+    const safari27Ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
+    const firefoxUa = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+
+    const runCase = (userAgent: string, cornerShape: boolean, dpr: number) => {
+      const caseHost = document.createElement("div");
+      document.body.appendChild(caseHost);
+      Object.defineProperty(view, "CSS", {
+        configurable: true,
+        value: { supports: (prop: string, val: string) => cornerShape && prop.startsWith("corner-") && val === "bevel" },
+      });
+      Object.defineProperty(view, "devicePixelRatio", { configurable: true, value: dpr });
+      const restoreUa = overrideUserAgent(userAgent);
+      try {
+        const mounted = mountPolyMorphModel(caseHost, createPolyMorphModelFixture());
+        const el = mounted.leafHandles.get("gem-panel-leaf")!.element;
+        const result = {
+          tag: el.localName,
+          triSize: el.style.getPropertyValue("--polycss-tri-size"),
+          matrix: parsedMatrix(el),
+        };
+        mounted.destroy();
+        return result;
+      } finally {
+        restoreUa();
+        caseHost.remove();
+      }
+    };
+
+    try {
+      const s1x = runCase(safari27Ua, true, 1);
+      expect(s1x.tag).toBe("u");
+      expect(s1x.triSize).toBe("128px");
+      expect(s1x.matrix[0]).toBeCloseTo(0.25, 5);
+      expect(s1x.matrix[5]).toBeCloseTo(0.25, 5);
+
+      const s2x = runCase(safari27Ua, true, 2);
+      expect(s2x.tag).toBe("u");
+      expect(s2x.triSize).toBe("64px");
+      expect(s2x.matrix[0]).toBeCloseTo(0.5, 5);
+      expect(s2x.matrix[5]).toBeCloseTo(0.5, 5);
+
+      const s3x = runCase(safari27Ua, true, 3);
+      expect(s3x.tag).toBe("u");
+      expect(s3x.triSize).toBe("");
+      expect(s3x.matrix[0]).toBeCloseTo(1, 5);
+
+      const ff = runCase(firefoxUa, false, 1);
+      expect(ff.tag).toBe("u");
+      expect(ff.triSize).toBe("96px");
+      expect(ff.matrix[0]).toBeCloseTo(32 / 96, 3);
+      expect(ff.matrix[5]).toBeCloseTo(32 / 96, 3);
+    } finally {
+      Object.defineProperty(view, "CSS", { configurable: true, value: priorCss });
+      Object.defineProperty(view, "devicePixelRatio", { configurable: true, value: priorDpr });
+    }
+  });
 });
