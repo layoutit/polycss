@@ -321,11 +321,14 @@ export function mountPolyMorphModel(
   }
   const model = validatePolyMorphModel(modelInput);
   const doc = host.ownerDocument;
-  const userAgent = doc.defaultView?.navigator?.userAgent ?? "";
-  const safariVersionMatch = /\bVersion\/(\d+)/.exec(userAgent);
-  const supportsProjectiveQuads =
-    isSolidTriangleSupported(doc)
-    || (safariVersionMatch !== null && Number(safariVersionMatch[1]) >= 26);
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
+  const userAgent = win?.navigator?.userAgent ?? "";
+  const safariVersionMatch = /\bVersion\/(\d+)(?:\.(\d+))?.*\bSafari\//.exec(userAgent);
+  const safari26_4OrNewer = safariVersionMatch !== null && (
+    Number(safariVersionMatch[1]) > 26
+    || (Number(safariVersionMatch[1]) === 26 && Number(safariVersionMatch[2] ?? 0) >= 4)
+  );
+  const supportsProjectiveQuads = isSolidTriangleSupported(doc) || safari26_4OrNewer;
   const useSolidTriangleFallback = model.render.leaves.some(
     (leaf) => leaf.strategy === "solid-triangle",
   ) && !isSolidTriangleSupported(doc);

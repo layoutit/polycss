@@ -174,19 +174,25 @@ describe("PolyScene — polygon rendering", () => {
     expect(style).not.toContain("border-shape");
   });
 
-  it("renders projective solid quads as b on Safari", () => {
+  it("renders projective solid quads as b on Safari 26.4+ and falls back to atlas on legacy Safari 17", () => {
     const nav = document.defaultView?.navigator ?? window.navigator;
-    const userAgent = vi.spyOn(nav, "userAgent", "get").mockReturnValue(
-      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
-    );
+    const userAgent = vi.spyOn(nav, "userAgent", "get");
     vi.stubGlobal("CSS", { supports: () => false });
 
     try {
-      const container = renderScene({
-        polygons: [NON_RECT_QUAD],
-      });
-      expect(container.querySelector("b")).toBeTruthy();
-      expect(container.querySelector("s")).toBeNull();
+      userAgent.mockReturnValue(
+        "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+      );
+      const modern = renderScene({ polygons: [NON_RECT_QUAD] });
+      expect(modern.querySelector("b")).toBeTruthy();
+      expect(modern.querySelector("s")).toBeNull();
+
+      userAgent.mockReturnValue(
+        "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      );
+      const legacy = renderScene({ polygons: [NON_RECT_QUAD] });
+      expect(legacy.querySelector("b")).toBeNull();
+      expect(legacy.querySelector("s")).toBeTruthy();
     } finally {
       userAgent.mockRestore();
       vi.unstubAllGlobals();

@@ -143,10 +143,9 @@ export function applySolidTriangleElement(
 ): void {
   const triangleEl = el as SolidTriangleElement;
   el.setAttribute("style", entry.styleText);
-  // setAttribute("style", ...) wipes inline --polycss-tri-size,
-  // so invalidate the cached primitive before re-applying.
-  triangleEl.__polycssSolidTrianglePrimitive = undefined;
-  applySolidTrianglePrimitive(el, entry.primitive);
+  // entry.styleText already embeds --polycss-tri-size when non-default,
+  // avoiding a second CSSOM write on mount/full updates.
+  triangleEl.__polycssSolidTrianglePrimitive = entry.primitive;
   triangleEl.__polycssSolidTriangleBasis = entry.basis;
   triangleEl.__polycssSolidTriangleHidden = false;
   if (entry.colorComputed) {

@@ -188,9 +188,12 @@ export const Poly = defineComponent({
     function syncBorderShape(): void {
       const leafEl = renderedResult.value?.rendered[0]?.element;
       if (!leafEl) return;
+      const rawShapeTrigger =
+        leafEl.style.getPropertyValue("border-shape")
+        || (leafEl.classList.contains("polycss-corner-shape-solid") ? "corner-shape" : "");
       syncLeafBorderShapeStyle(
         leafDomRef.value,
-        leafEl.style.getPropertyValue("border-shape"),
+        rawShapeTrigger,
         leafEl.getAttribute("style") || "",
         props.pointerEvents,
         attrs.style as Record<string, unknown> | undefined,

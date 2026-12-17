@@ -102,18 +102,33 @@ function firefoxNeedsLargeBorderTriangle(doc: Document): boolean {
   return /\bFirefox\//.test(userAgent);
 }
 
+function safariVersionAtLeast26_4(userAgent: string): boolean {
+  const match = /\bVersion\/(\d+)(?:\.(\d+))?.*\bSafari\//.exec(userAgent);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2] ?? 0);
+  return major > 26 || (major === 26 && minor >= 4);
+}
+
 function webkitNeedsLargeCornerTriangle(doc: Document): boolean {
   const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
   const userAgent = win?.navigator?.userAgent ?? "";
   return !!userAgent && isWebKitFamily(userAgent);
 }
 
+function webkitUsesMediumCornerSize(doc: Document): boolean {
+  if (isMobileDocument(doc)) return true;
+  const win = doc.defaultView ?? (typeof window !== "undefined" ? window : undefined);
+  const dpr = win?.devicePixelRatio ?? 1;
+  // CoreAnimation rasterizes corner-shape at cssSize * devicePixelRatio; on
+  // 2x+ Retina displays 64px CSS already produces 128px+ physical pixels at
+  // 1/4 the backing-store VRAM of 128px CSS.
+  return dpr >= 2;
+}
+
 export function resolveCornerShapeCanonicalSize(doc: Document): number {
   if (!webkitNeedsLargeCornerTriangle(doc)) return BORDER_SHAPE_CANONICAL_SIZE;
-  // WebKit rasterizes corner-shape: bevel at the element's CSS layout size
-  // before GPU-scaling; 64px mobile / 128px desktop avoids blurry 16px bevels
-  // while bounding mobile backing-store memory.
-  return isMobileDocument(doc)
+  return webkitUsesMediumCornerSize(doc)
     ? SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE
     : SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE;
 }
@@ -124,12 +139,12 @@ export function resolveSolidTrianglePrimitive(
 ): SolidTrianglePrimitive | null {
   if (strategies?.disable?.includes("u")) return null;
   if (cornerTriangleSupported(doc)) {
-    // WebKit rasterizes corner-shape: bevel at the element's CSS layout size
-    // before GPU-scaling via matrix3d; 128px desktop / 64px mobile keeps bevel
-    // edges crisp without shifting Chromium's 32px subpixel output or blowing
-    // up mobile backing-store memory.
+    // WebKit rasterizes corner-shape: bevel at cssSize * devicePixelRatio
+    // before GPU-scaling via matrix3d; 64px on Retina/mobile and 128px on 1x
+    // desktop keeps bevel edges crisp (~128px physical) without shifting
+    // Chromium's 32px subpixel output or blowing up Retina/iOS VRAM.
     if (webkitNeedsLargeCornerTriangle(doc)) {
-      return isMobileDocument(doc) ? "corner-bevel-medium" : "corner-bevel-large";
+      return webkitUsesMediumCornerSize(doc) ? "corner-bevel-medium" : "corner-bevel-large";
     }
     return "corner-bevel";
   }
@@ -143,11 +158,26 @@ export function projectiveQuadSupported(doc: Document): boolean {
   if (!userAgent || !isWebKitFamily(userAgent)) return true;
   // Projective quads were verified clean on WebKit 2287 (Safari 26.4) and
   // WebKit 2405 (Safari 27.2, with corner-shape). Gate on corner-shape support
-  // (covers Safari 27.2+ and iOS CriOS/WKWebView) or Safari Version >= 26 so
-  // unmeasured Safari 17–18 / iOS 17–18 builds keep the safe atlas fallback.
+  // (covers Safari 27.2+ and iOS CriOS/WKWebView) or Safari Version >= 26.4
+  // anchored to Safari/ so unmeasured Safari 17–18 / iOS 17–18 builds keep
+  // the safe atlas fallback.
   if (cornerTriangleSupported(doc)) return true;
-  const versionMatch = /\bVersion\/(\d+)/.exec(userAgent);
-  return versionMatch !== null && Number(versionMatch[1]) >= 26;
+  return safariVersionAtLeast26_4(userAgent);
+}
+
+function isProjectiveQuadSupported(doc?: Document | null): boolean {
+  const d = doc ?? (typeof document !== "undefined" ? document : null);
+  if (!d) {
+    const css = typeof CSS !== "undefined" ? CSS : undefined;
+    if (
+      !!css?.supports?.("corner-top-left-shape", "bevel") &&
+      !!css.supports("corner-top-right-shape", "bevel")
+    ) return true;
+    const userAgent = (typeof navigator !== "undefined" ? navigator : globalThis.navigator)?.userAgent ?? "";
+    if (!userAgent || !isWebKitFamily(userAgent)) return true;
+    return safariVersionAtLeast26_4(userAgent);
+  }
+  return projectiveQuadSupported(d);
 }
 
 export function getSolidPaintDefaultsForPlans(
@@ -250,7 +280,7 @@ export function filterAtlasPlans(
   const resolvedDoc = doc ?? (typeof document !== "undefined" ? document : null);
   return filterAtlasPlansCore(plans, textureLighting, disabled, {
     solidTriangleSupported: isSolidTriangleSupported(doc),
-    projectiveQuadSupported: resolvedDoc ? projectiveQuadSupported(resolvedDoc) : true,
+    projectiveQuadSupported: isProjectiveQuadSupported(doc),
     borderShapeSupported: isBorderShapeSupported(doc),
     cornerShapeSupported: resolvedDoc ? cornerShapeSupported(resolvedDoc) : false,
     textureBackend,

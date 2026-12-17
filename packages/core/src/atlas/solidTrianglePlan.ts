@@ -444,9 +444,12 @@ export function computeSolidTrianglePlanFromCssPoints(
   const optimizeStyleText =
     internalOptions.optimizeStableTriangleStyle === true &&
     textureLighting === "baked";
+  const sizeVar = canonicalSize !== SOLID_TRIANGLE_CANONICAL_SIZE
+    ? `--polycss-tri-size:${canonicalSize}px;`
+    : "";
   const styleText = optimizeStyleText
     ? ""
-    : `transform:${transformText};` + bakedColor + dynamicVars;
+    : `transform:${transformText};` + sizeVar + bakedColor + dynamicVars;
 
   const basis = basisHint && basisHint.a === a && basisHint.b === b && basisHint.c === c
     ? basisHint

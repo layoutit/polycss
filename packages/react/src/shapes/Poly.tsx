@@ -245,9 +245,11 @@ function PolyInner({
   const wrapperTransform = buildPolyWrapperTransform({ position, scale, rotation });
 
   const leafDomRef = useRef<HTMLElement | null>(null);
+  const renderedLeafEl = renderedResult?.rendered[0]?.element;
   const rawBorderShape =
-    renderedResult?.rendered[0]?.element.style.getPropertyValue("border-shape") || "";
-  const rawLeafCssText = renderedResult?.rendered[0]?.element.getAttribute("style") || "";
+    renderedLeafEl?.style.getPropertyValue("border-shape")
+    || (renderedLeafEl?.classList.contains("polycss-corner-shape-solid") ? "corner-shape" : "");
+  const rawLeafCssText = renderedLeafEl?.getAttribute("style") || "";
   useIsomorphicLayoutEffect(() => {
     syncLeafBorderShapeStyle(
       leafDomRef.current,

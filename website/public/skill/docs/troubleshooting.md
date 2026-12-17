@@ -61,11 +61,11 @@ is simply wrong or absent. Work the symptom table before adding instrumentation.
 Some strategies are engine-gated, so the leaf mix legitimately differs across
 browsers:
 
-- Safari with `corner-shape` renders solid triangles as `<u>` (`128px` desktop
-  / `64px` mobile via `--polycss-tri-size` for crisp upscaling) and projective
-  quads as `<b>` (Safari 26+ and `corner-shape` WebKit); older pre-26
-  WebKit/Safari without `corner-shape` falls through to `<s>` for projective
-  quads and border triangles.
+- Safari with `corner-shape` renders solid triangles as `<u>` (`64px` on
+  Retina/mobile and `128px` on 1× desktop via `--polycss-tri-size` for crisp
+  upscaling) and projective quads as `<b>` (Safari 26.4+ and `corner-shape`
+  WebKit); older pre-26.4 WebKit/Safari without `corner-shape` falls through to
+  `<s>` for projective quads and border triangles.
 - `<i>` (`border-shape`) requires Chromium with a fine pointer and hover.
 - Firefox uses a `96px` border-triangle primitive (`--polycss-tri-size`) to
   avoid compositor banding until `corner-shape` ships by default.

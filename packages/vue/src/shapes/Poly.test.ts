@@ -145,17 +145,24 @@ describe("Poly (Vue) — non-horizontal geometry", () => {
     expect(poly.style.height).toBe("");
   });
 
-  it("renders projective solid quads as b on Safari", () => {
-    const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
-      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
-    );
+  it("renders projective solid quads as b on Safari 26.4+ and falls back to atlas on legacy Safari 17", () => {
+    const userAgent = vi.spyOn(window.navigator, "userAgent", "get");
     vi.stubGlobal("CSS", { supports: () => false });
 
     try {
-      const container = renderPoly({ vertices: NON_RECT_QUAD });
-      const poly = getPoly(container);
-      expect(poly.tagName.toLowerCase()).toBe("b");
-      expect(poly.style.getPropertyValue("border-shape")).toBe("");
+      userAgent.mockReturnValue(
+        "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+      );
+      const modern = getPoly(renderPoly({ vertices: NON_RECT_QUAD }));
+      expect(modern.tagName.toLowerCase()).toBe("b");
+      expect(modern.style.getPropertyValue("border-shape")).toBe("");
+
+      userAgent.mockReturnValue(
+        "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      );
+      const legacy = getPoly(renderPoly({ vertices: NON_RECT_QUAD }));
+      expect(legacy.tagName.toLowerCase()).toBe("s");
+      expect(legacy.style.getPropertyValue("border-shape")).toBe("");
     } finally {
       userAgent.mockRestore();
       vi.unstubAllGlobals();

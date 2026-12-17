@@ -451,8 +451,8 @@ describe("createPolyScene", () => {
       expect(styleEl?.textContent).toContain("height: 64px;");
       expect(styleEl?.textContent).toContain("width: var(--polycss-atlas-width, var(--polycss-atlas-size, 64px));");
       expect(styleEl?.textContent).toContain("height: var(--polycss-atlas-height, var(--polycss-atlas-size, 64px));");
-      expect(styleEl?.textContent).toContain("border-width: 0 calc(var(--polycss-tri-size, 32px) * 0.5) var(--polycss-tri-size, 32px) calc(var(--polycss-tri-size, 32px) * 0.5);");
-      expect(styleEl?.textContent).toContain(".polycss-poly-wrapper > u");
+      expect(styleEl?.textContent).toContain("border-bottom-width: var(--polycss-tri-size, 32px);");
+      expect(styleEl?.textContent).toContain("width: var(--polycss-tri-size, 32px);");
       expect(styleEl?.textContent).toContain("width: 0;");
       expect(styleEl?.textContent).toContain("height: 0;");
     });

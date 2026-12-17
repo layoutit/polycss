@@ -22,6 +22,7 @@ function makeDoc(options: {
   solidTriangleSupported?: boolean;
   borderShape?: boolean;
   pointer?: "fine" | "coarse";
+  devicePixelRatio?: number;
   userAgent?: string;
 } = {}): Document {
   const solidTriangleOk = options.solidTriangleSupported !== false;
@@ -33,6 +34,7 @@ function makeDoc(options: {
   );
   return {
     defaultView: {
+      devicePixelRatio: options.devicePixelRatio ?? 1,
       navigator: {
         userAgent,
       },
@@ -123,6 +125,19 @@ describe("solid triangle primitive — corner-bevel vs border", () => {
     expect(element.style.width).toBe("");
     expect(element.style.height).toBe("");
     expect(element.style.borderWidth).toBe("");
+    result!.dispose();
+  });
+
+  it("Retina desktop Safari UA (DPR=2) with corner-shape → caps --polycss-tri-size at 64px", () => {
+    const doc = makeDoc({
+      cornerShape: true,
+      pointer: "fine",
+      devicePixelRatio: 2,
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    });
+    const result = renderPolygonsWithStableTriangles([TRIANGLE], { doc });
+    expect(result).not.toBeNull();
+    expect(result!.rendered[0].element.style.getPropertyValue("--polycss-tri-size")).toBe("64px");
     result!.dispose();
   });
 

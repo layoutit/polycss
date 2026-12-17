@@ -146,11 +146,15 @@ describe("projectiveQuadSupported", () => {
     expect(projectiveQuadSupported(makeDoc({ userAgent: iosUa, cornerShape: true }))).toBe(true);
   });
 
-  it("returns false for legacy Safari 17/18 and iOS WebKit without corner-shape", () => {
+  it("returns false for legacy Safari 17/18, Safari 26.0, and WKWebView without Safari/ token", () => {
     const safari18Ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+    const safari260Ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
     const ios18Ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/128.0.6613.98 Mobile/15E148 Safari/604.1";
+    const wkWebViewAppVerUa = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) MyApp Version/26.4";
     expect(projectiveQuadSupported(makeDoc({ userAgent: safari18Ua, cornerShape: false }))).toBe(false);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: safari260Ua, cornerShape: false }))).toBe(false);
     expect(projectiveQuadSupported(makeDoc({ userAgent: ios18Ua, cornerShape: false }))).toBe(false);
+    expect(projectiveQuadSupported(makeDoc({ userAgent: wkWebViewAppVerUa, cornerShape: false }))).toBe(false);
   });
 
   it("returns true for desktop Chromium", () => {

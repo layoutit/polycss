@@ -174,7 +174,10 @@ export function rebakeRenderEntryInPlace(
       if (!existing) continue;
       existing.plan = item.plan;
       const nextStyle = item.element.getAttribute("style");
-      if (nextStyle !== null) existing.element.setAttribute("style", nextStyle);
+      if (nextStyle !== null) {
+        existing.element.setAttribute("style", nextStyle);
+        (existing.element as { __polycssSolidTrianglePrimitive?: unknown }).__polycssSolidTrianglePrimitive = undefined;
+      }
     }
     entry.solidLightingPreviewPrepared = false;
     entry.solidLightingPreviewActive = false;
