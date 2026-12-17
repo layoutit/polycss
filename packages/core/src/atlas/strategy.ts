@@ -178,7 +178,7 @@ export function getSolidPaintDefaultsForPlansCore(
   env: GetSolidPaintDefaultsEnv,
   parseHexFn: (color: string) => RGB,
   rgbKeyFn: (rgb: RGB) => string,
-  cornerShapeGeometryForPlanFn: (plan: TextureAtlasPlan) => unknown = cornerShapeGeometryForPlan,
+  cornerShapeGeometryForPlanFn?: (plan: TextureAtlasPlan) => unknown,
 ): { paintColor?: string; dynamicColorKey?: string; dynamicColor?: RGB } {
   const paintCounts = new Map<string, number>();
   const dynamicCounts = new Map<string, number>();
