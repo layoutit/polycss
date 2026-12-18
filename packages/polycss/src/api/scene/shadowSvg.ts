@@ -11,23 +11,6 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
- * Anchor snapshot recorded when `emitGroundShadowFallback` emits a compound
- * path for a single caster with no receivers. Position-only `setTransform`
- * updates on that caster can compose the CSS delta via `svg.style.translate`
- * instead of reprojecting and rewriting the SVG `d` string.
- */
-export interface GroundShadowTranslateAnchor {
-  /** Sole active shadow caster for which the current ground SVG was emitted. */
-  caster: unknown;
-  /** World-space position `[x, y, z]` of `caster` at emit time. */
-  position: [number, number, number];
-  /** Polygon array reference at emit time. */
-  polygons: readonly unknown[];
-  /** `currentGroundCssZ` baked into `groundSvg.style.transform` at emit time. */
-  groundCssZ: number;
-}
-
-/**
  * Mutable bag of ground-shadow SVG state. Created once per `createPolyScene`
  * call and passed into any helper that needs to read or mutate it. Equivalent
  * to the original `let` bindings, just hoisted into a referenceable object.
@@ -45,14 +28,6 @@ export class ShadowSvgState {
    *  in baked mode is read by `emitShadowLeaves` for the per-leaf inline
    *  projection matrix. `null` = no casting mesh yet, suppress emission. */
   currentGroundCssZ: number | null = null;
-  /** Anchor for the single-caster ground-shadow CSS `translate` fast path. */
-  groundTranslateAnchor: GroundShadowTranslateAnchor | null = null;
-  /** Set when caster geometry mutates without a subsequent `recomputeShadowGround`
-   *  so `emitGroundShadowFallback` does not anchor on a stale `currentGroundCssZ`. */
-  groundCssZStale = false;
-  /** Tracks whether an inline CSS `translate` property is currently set on
-   *  `groundSvg` so static mounts never mutate `style.translate`. */
-  groundHasTranslate = false;
   /** Single wrapper div that owns all shadow SVGs (ground + receiver-face).
    *  Lazily created on first emit. Mounted as the scene's first child so it
    *  composites under meshes; itself 0×0 so it takes no layout but its
@@ -62,36 +37,6 @@ export class ShadowSvgState {
    *  DevTools, single attach/detach for "hide all shadows", no scattered
    *  SVGs at scene root). */
   shadowRoot: HTMLDivElement | null = null;
-}
-
-/** Clear the single-caster ground-shadow translate anchor and remove any
- *  inline CSS `translate` property previously applied to `groundSvg`. */
-export function clearGroundShadowTranslate(state: ShadowSvgState): void {
-  state.groundTranslateAnchor = null;
-  if (state.groundSvg && state.groundHasTranslate) {
-    state.groundSvg.style.removeProperty("translate");
-    state.groundHasTranslate = false;
-  }
-}
-
-/** Apply (or clear when zero) the independent CSS `translate` offset on
- *  `groundSvg` without touching `svg.style.transform`. */
-export function setGroundShadowTranslate(
-  state: ShadowSvgState,
-  dx: number,
-  dy: number,
-  dz: number,
-): void {
-  if (!state.groundSvg) return;
-  if (dx === 0 && dy === 0 && dz === 0) {
-    if (state.groundHasTranslate) {
-      state.groundSvg.style.removeProperty("translate");
-      state.groundHasTranslate = false;
-    }
-    return;
-  }
-  state.groundSvg.style.setProperty("translate", `${dx}px ${dy}px ${dz}px`);
-  state.groundHasTranslate = true;
 }
 
 /** Lazily create + return the shared shadow-root wrapper inside `sceneEl`.
@@ -129,8 +74,6 @@ export function disposeGroundShadow(state: ShadowSvgState): void {
   if (state.groundSvg?.parentNode) state.groundSvg.parentNode.removeChild(state.groundSvg);
   state.groundSvg = null;
   state.groundVisible = false;
-  state.groundTranslateAnchor = null;
-  state.groundHasTranslate = false;
 }
 
 /** Remove the shared `.polycss-shadows` wrapper from the DOM. Idempotent. */
@@ -142,7 +85,6 @@ export function disposeShadowRoot(state: ShadowSvgState): void {
 /** Hide the ground-shadow SVG by toggling `display: none` (keeps it in the
  *  DOM so the layer stays warm). Idempotent. */
 export function hideGroundShadow(state: ShadowSvgState): void {
-  clearGroundShadowTranslate(state);
   if (state.groundSvg && state.groundVisible) {
     state.groundSvg.style.display = "none";
     state.groundVisible = false;

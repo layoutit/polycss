@@ -32,10 +32,10 @@ import type { SceneContext } from "./sceneContext";
 import { clearCasterItemsCache, clearReceiverShadowCache } from "./shadowCache";
 import {
   emitSceneShadows,
+  emitShadowLeaves,
   invalidateShadowLightCache,
   maybeEmitAnimationShadow,
   recomputeShadowGround,
-  tryTranslateGroundShadow,
 } from "./shadowOrchestrator";
 import { DEFAULT_TILE, buildMeshTransform } from "./transforms";
 import type {
@@ -441,10 +441,6 @@ export function addSceneMeshEntry(
       stableDomOnUpdate = nextStableDomOnUpdate;
       entry.stableDom = stableDomOnUpdate;
       entry.voxelSource = undefined;
-      if (entry.castShadow || ctx.shadowSvgState.groundTranslateAnchor?.caster === entry) {
-        ctx.shadowSvgState.groundTranslateAnchor = null;
-        ctx.shadowSvgState.groundCssZStale = true;
-      }
 
       const values = frame.vertices;
       for (let polygonIndex = 0; polygonIndex < frame.polygonCount; polygonIndex++) {
@@ -531,36 +527,29 @@ export function addSceneMeshEntry(
       }
       if (rotationChanged) syncMountedRenderedForCameraChange(ctx, entry, true);
       if (entry.excludeFromAutoCenter !== prevExclude) recomputeAutoCenter();
-      const castShadowChanged = entry.castShadow !== prevCastShadow;
-      const receiveShadowChanged = entry.receiveShadow !== prevReceiveShadow;
-      const shadowDefChanged = !Object.is(entry.shadowDefinition, prevShadowDef);
-      const transformChanged = positionChanged || rotationChanged || scaleChanged;
-      const participatesInShadows = entry.castShadow || entry.receiveShadow;
-
-      if (castShadowChanged && entry.voxelSource) renderEntry(entry);
-      if (receiveShadowChanged && !entry.receiveShadow) disposeReceiverShadowMounts(entry);
-
-      const needsFullShadowEmit =
-        castShadowChanged ||
-        receiveShadowChanged ||
-        (shadowDefChanged && participatesInShadows) ||
-        ((rotationChanged || scaleChanged) && participatesInShadows);
-
-      if (needsFullShadowEmit) {
-        const groundEmitted =
-          (castShadowChanged || receiveShadowChanged || transformChanged) &&
-          recomputeShadowGround(ctx);
-        if (!groundEmitted) {
+      if (entry.castShadow !== prevCastShadow) {
+        if (entry.voxelSource) renderEntry(entry);
+        if (!recomputeShadowGround(ctx)) {
+          emitShadowLeaves(ctx, entry);
+        }
+      }
+      if (entry.receiveShadow !== prevReceiveShadow) {
+        if (!entry.receiveShadow) disposeReceiverShadowMounts(entry);
+        invalidateShadowLightCache(ctx);
+        emitSceneShadows(ctx);
+      }
+      if (
+        (positionChanged || rotationChanged || scaleChanged) &&
+        (entry.castShadow || entry.receiveShadow)
+      ) {
+        if (!recomputeShadowGround(ctx)) {
           invalidateShadowLightCache(ctx);
           emitSceneShadows(ctx);
         }
-      } else if (positionChanged && participatesInShadows) {
-        if (renderOverrideChanged || !tryTranslateGroundShadow(ctx, entry)) {
-          if (!recomputeShadowGround(ctx)) {
-            invalidateShadowLightCache(ctx);
-            emitSceneShadows(ctx);
-          }
-        }
+      }
+      if (!Object.is(entry.shadowDefinition, prevShadowDef) && (entry.castShadow || entry.receiveShadow)) {
+        invalidateShadowLightCache(ctx);
+        emitSceneShadows(ctx);
       }
     },
     dispose() {

@@ -23,13 +23,7 @@ import {
   worldDirectionToCss,
   worldPositionToCss,
 } from "./transforms";
-import {
-  clearGroundShadowTranslate,
-  ensureGroundShadow,
-  hideGroundShadow,
-  setGroundShadowTranslate,
-  syncShadowPaths,
-} from "./shadowSvg";
+import { ensureGroundShadow, hideGroundShadow, syncShadowPaths } from "./shadowSvg";
 import { emitReceiverShadows } from "./receiverShadow";
 import { clearAllSceneShadows } from "./shadowCache";
 import type { SceneContext } from "./sceneContext";
@@ -119,58 +113,6 @@ export function quantizeLightDirKey(d: Vec3 | undefined): string | null {
 
 export function invalidateShadowLightCache(ctx: SceneContext): void {
   ctx.lastEmittedShadowLightKey = null;
-  ctx.shadowSvgState.groundTranslateAnchor = null;
-}
-
-/**
- * Fast path for position-only transforms of a sole ground-fallback caster.
- * When no receiver exists and only `entry` casts shadows, translating `entry`
- * by `(dx, dy, dz)` shifts the fallback ground plane by the same `dz`, keeping
- * every vertex's projection height `cssVertex[2] - groundCssZ`, SVG bounds,
- * and local compound path `d` exact. Composing the delta via the independent
- * CSS `translate` property avoids rewriting `svg.style.transform` (which loses
- * sub-pixel precision to 6-digit CSSOM serialization on Chrome/Firefox) and
- * avoids re-emitting `d`.
- */
-export function tryTranslateGroundShadow(ctx: SceneContext, entry: MeshEntry): boolean {
-  if (!ctx.options.current.groundShadowFallback) return false;
-  const state = ctx.shadowSvgState;
-  const anchor = state.groundTranslateAnchor;
-  if (!anchor || anchor.caster !== entry || anchor.polygons !== entry.polygons) return false;
-  const svg = state.groundSvg;
-  if (!svg || !state.groundVisible || state.currentGroundCssZ === null) return false;
-  if (
-    !state.shadowRoot ||
-    svg.parentNode !== state.shadowRoot ||
-    state.shadowRoot.parentNode !== ctx.sceneEl
-  ) {
-    return false;
-  }
-  let casterCount = 0;
-  for (const m of ctx.meshes) {
-    if (m.disposed) continue;
-    if (m.receiveShadow) return false;
-    if (m.castShadow) {
-      if (m !== entry || ++casterCount > 1) return false;
-    }
-  }
-  if (casterCount !== 1) return false;
-
-  const nextPos = entry.handle.transform.position;
-  const [rawDx, rawDy, rawDz] = worldPositionToCss([
-    (nextPos?.[0] ?? 0) - anchor.position[0],
-    (nextPos?.[1] ?? 0) - anchor.position[1],
-    (nextPos?.[2] ?? 0) - anchor.position[2],
-  ]);
-  if (!Number.isFinite(rawDx) || !Number.isFinite(rawDy) || !Number.isFinite(rawDz)) {
-    return false;
-  }
-  const dx = Math.abs(rawDx) < 1e-9 ? 0 : rawDx;
-  const dy = Math.abs(rawDy) < 1e-9 ? 0 : rawDy;
-  const dz = Math.abs(rawDz) < 1e-9 ? 0 : rawDz;
-  setGroundShadowTranslate(state, dx, dy, dz);
-  state.currentGroundCssZ = anchor.groundCssZ + dz;
-  return true;
 }
 
 /**
@@ -506,7 +448,6 @@ function emitGroundShadowFallback(
     ctx.sceneEl,
     !!ctx.options.current.debugShadowAttrs,
   );
-  clearGroundShadowTranslate(ctx.shadowSvgState);
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -534,17 +475,6 @@ function emitGroundShadowFallback(
     path.setAttribute("fill", fillStr);
     path.setAttribute("stroke", fillStr);
     path.setAttribute("opacity", opacityStr);
-  }
-
-  if (casters.length === 1 && !ctx.shadowSvgState.groundCssZStale) {
-    const soleCaster = casters[0]!;
-    const pos = soleCaster.handle.transform.position;
-    ctx.shadowSvgState.groundTranslateAnchor = {
-      caster: soleCaster,
-      position: [pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0],
-      polygons: soleCaster.polygons,
-      groundCssZ,
-    };
   }
 }
 
@@ -582,7 +512,6 @@ export function recomputeShadowGround(ctx: SceneContext): boolean {
   if (!Number.isFinite(minWorldZ)) {
     const hadGround = shadowSvgState.currentGroundCssZ !== null;
     shadowSvgState.currentGroundCssZ = null;
-    shadowSvgState.groundCssZStale = false;
     // No casters left: drop any shadow elements still mounted.
     if (hadGround) {
       clearAllSceneShadows(ctx);
@@ -598,11 +527,8 @@ export function recomputeShadowGround(ctx: SceneContext): boolean {
   const groundCssZ = (minWorldZ + lift) * DEFAULT_TILE;
   const prevGround = shadowSvgState.currentGroundCssZ;
   shadowSvgState.currentGroundCssZ = groundCssZ;
-  shadowSvgState.groundCssZStale = false;
-  // Ground changed: rebuild the scene-level shadow set once. Epsilon guards
-  // against 1-ULP IEEE-754 drift between `anchor.groundCssZ + dz` and
-  // `(minWorldZ + lift) * DEFAULT_TILE`.
-  if (prevGround === null || Math.abs(prevGround - groundCssZ) > 1e-9) {
+  // Ground changed: rebuild the scene-level shadow set once.
+  if (prevGround !== groundCssZ) {
     invalidateShadowLightCache(ctx);
     emitSceneShadows(ctx);
     return true;
