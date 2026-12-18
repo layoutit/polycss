@@ -618,6 +618,31 @@ describe("controls, select, and transform-controls guards", () => {
     // Adopted sceneEl must have no orphan `.polycss-shadows` wrapper left behind.
     expect(sceneEl.querySelector(".polycss-shadows")).toBeNull();
   });
+
+  it("emits ground shadow paths once (not twice) when a caster Z transform changes groundCssZ", () => {
+    const host = makeHost();
+    const scene = makeScene(host, {
+      groundShadowFallback: true,
+      debugShadowAttrs: true,
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
+    });
+    const caster = scene.add(makeParseResult([makeQuad(0, 0, 2)]), { castShadow: true });
+    const svg = scene.sceneElement.querySelector(
+      'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+    ) as SVGSVGElement;
+    const path = svg.querySelector("path") as SVGPathElement;
+    let dWrites = 0;
+    const orig = path.setAttribute.bind(path);
+    path.setAttribute = (name: string, value: string) => {
+      if (name === "d") dWrites++;
+      return orig(name, value);
+    };
+
+    caster.setTransform({ position: [0, 0, 3] });
+    expect(dWrites).toBe(1);
+
+    scene.destroy();
+  });
 });
 
 describe("@layoutit/polycss/runtime subpath hygiene", () => {

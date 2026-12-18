@@ -529,8 +529,9 @@ export function addSceneMeshEntry(
       if (entry.excludeFromAutoCenter !== prevExclude) recomputeAutoCenter();
       if (entry.castShadow !== prevCastShadow) {
         if (entry.voxelSource) renderEntry(entry);
-        emitShadowLeaves(ctx, entry);
-        recomputeShadowGround(ctx);
+        if (!recomputeShadowGround(ctx)) {
+          emitShadowLeaves(ctx, entry);
+        }
       }
       if (entry.receiveShadow !== prevReceiveShadow) {
         if (!entry.receiveShadow) disposeReceiverShadowMounts(entry);
@@ -541,9 +542,10 @@ export function addSceneMeshEntry(
         (positionChanged || rotationChanged || scaleChanged) &&
         (entry.castShadow || entry.receiveShadow)
       ) {
-        recomputeShadowGround(ctx);
-        invalidateShadowLightCache(ctx);
-        emitSceneShadows(ctx);
+        if (!recomputeShadowGround(ctx)) {
+          invalidateShadowLightCache(ctx);
+          emitSceneShadows(ctx);
+        }
       }
       if (!Object.is(entry.shadowDefinition, prevShadowDef) && (entry.castShadow || entry.receiveShadow)) {
         invalidateShadowLightCache(ctx);

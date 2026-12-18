@@ -487,7 +487,7 @@ function emitGroundShadowFallback(
 //
 // The ground value is folded into each mesh's SVG shadow path on the
 // CPU, so a change requires re-emission of every caster's shadow.
-export function recomputeShadowGround(ctx: SceneContext): void {
+export function recomputeShadowGround(ctx: SceneContext): boolean {
   const currentOptions = ctx.options.current;
   const meshes = ctx.meshes;
   const shadowSvgState = ctx.shadowSvgState;
@@ -517,7 +517,7 @@ export function recomputeShadowGround(ctx: SceneContext): void {
       clearAllSceneShadows(ctx);
       invalidateShadowLightCache(ctx);
     }
-    return;
+    return false;
   }
   const lift = currentOptions.shadow?.lift ?? POLY_DEFAULT_SHADOW_LIFT;
   // World Z → CSS Z: the ground plane in CSS-Z coordinates. Lift is added
@@ -531,5 +531,7 @@ export function recomputeShadowGround(ctx: SceneContext): void {
   if (prevGround !== groundCssZ) {
     invalidateShadowLightCache(ctx);
     emitSceneShadows(ctx);
+    return true;
   }
+  return false;
 }
