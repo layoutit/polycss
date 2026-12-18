@@ -26,6 +26,7 @@ export {
   isProjectiveQuadPlan,
   getSolidPaintDefaultsFromPlans,
   isBorderShapeSupported,
+  isProjectiveQuadSupported,
   isSolidTriangleSupported,
   filterAtlasPlans,
 } from "./strategy";

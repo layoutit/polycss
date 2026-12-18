@@ -163,18 +163,25 @@ describe("Poly — non-horizontal geometry", () => {
     expect(poly.style.height).toBe("");
   });
 
-  it("falls back to atlas for projective solid quads on Safari", () => {
+  it("renders projective solid quads as b on Safari 26.4+ and falls back to atlas on legacy Safari 17", () => {
     const nav = document.defaultView?.navigator ?? window.navigator;
-    const userAgent = vi.spyOn(nav, "userAgent", "get").mockReturnValue(
-      "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
-    );
+    const userAgent = vi.spyOn(nav, "userAgent", "get");
     vi.stubGlobal("CSS", { supports: () => false });
 
     try {
-      const container = renderPoly({ vertices: NON_RECT_QUAD_VERTS });
-      const poly = getPoly(container);
-      expect(poly.tagName.toLowerCase()).toBe("s");
-      expect(poly.style.getPropertyValue("border-shape")).toBe("");
+      userAgent.mockReturnValue(
+        "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+      );
+      const modern = getPoly(renderPoly({ vertices: NON_RECT_QUAD_VERTS }));
+      expect(modern.tagName.toLowerCase()).toBe("b");
+      expect(modern.style.getPropertyValue("border-shape")).toBe("");
+
+      userAgent.mockReturnValue(
+        "Mozilla/5.0 AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      );
+      const legacy = getPoly(renderPoly({ vertices: NON_RECT_QUAD_VERTS }));
+      expect(legacy.tagName.toLowerCase()).toBe("s");
+      expect(legacy.style.getPropertyValue("border-shape")).toBe("");
     } finally {
       userAgent.mockRestore();
       vi.unstubAllGlobals();
@@ -549,6 +556,51 @@ describe("Poly — DOM passthrough", () => {
       act(() => root.unmount());
       expect(container.querySelector("i,b,s,u")).toBeNull();
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserves user CSS custom properties on corner-shape bevels and cleans up corner-*-shape when transitioning to a triangle", () => {
+    const BEVELED_RECT: [number, number, number][] = [
+      [0, 0, 0], [2, 0, 0], [2, 2, 0], [0.5, 2, 0], [0, 1.5, 0],
+    ];
+    vi.stubGlobal("CSS", {
+      supports: vi.fn((prop: string, val: string) => prop.startsWith("corner-") && val === "bevel"),
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    try {
+      act(() =>
+        root.render(
+          React.createElement(Poly, {
+            context: DEFAULT_CONTEXT,
+            color: "#3366aa",
+            vertices: BEVELED_RECT,
+            style: { "--user-var": "42", opacity: 0.7 } as React.CSSProperties,
+          }),
+        ),
+      );
+      const bevelEl = getPoly(container);
+      expect(bevelEl.tagName.toLowerCase()).toBe("u");
+      expect(bevelEl.classList.contains("polycss-corner-shape-solid")).toBe(true);
+      expect(bevelEl.style.getPropertyValue("--user-var")).toBe("42");
+      expect(bevelEl.style.opacity).toBe("0.7");
+      expect(bevelEl.getAttribute("style")).toContain("corner-top-left-shape");
+
+      act(() =>
+        root.render(
+          React.createElement(Poly, {
+            context: DEFAULT_CONTEXT,
+            color: "#cc3333",
+            vertices: FLAT_TRIANGLE_VERTS,
+          }),
+        ),
+      );
+      const triEl = getPoly(container);
+      expect(triEl.tagName.toLowerCase()).toBe("u");
+      expect(triEl.getAttribute("style") ?? "").not.toContain("corner-");
+    } finally {
+      act(() => root.unmount());
       vi.unstubAllGlobals();
     }
   });

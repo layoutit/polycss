@@ -14,6 +14,7 @@ import {
   renderPolygonsWithTextureAtlas,
   type SolidPaintDefaults,
 } from "../../render/textureAtlas";
+import { syncSolidTriangleElementCache } from "../../render/atlas/stableTriangle";
 import { applySolidPaintVars } from "./lightingVars";
 import { worldDirectionalLightToCss } from "./transforms";
 import { emitShadowLeaves } from "./shadowOrchestrator";
@@ -160,10 +161,23 @@ export function rebakeRenderEntryInPlace(
       finish();
       return;
     }
-    // Topology mismatch (shouldn't happen for a pure light rebake but
-    // guards against pathological cases) → drop the new atlas and let
-    // the full destructive renderEntry path rebuild from scratch.
-    if (newAtlas.rendered.length !== entry.rendered.length) {
+    // Topology or strategy/tag mismatch (e.g. capability or DPR flip between
+    // mount and rebake) -> drop the new atlas and rebuild from scratch.
+    let topologyMatches = newAtlas.rendered.length === entry.rendered.length;
+    if (topologyMatches) {
+      for (const item of newAtlas.rendered) {
+        const existing = entry.renderedByPolygonIndex[item.polygonIndex];
+        if (
+          !existing ||
+          existing.kind !== item.kind ||
+          existing.element.tagName !== item.element.tagName
+        ) {
+          topologyMatches = false;
+          break;
+        }
+      }
+    }
+    if (!topologyMatches) {
       newAtlas.dispose();
       renderEntry(entry, lightDirectionOverride);
       finish();
@@ -174,7 +188,10 @@ export function rebakeRenderEntryInPlace(
       if (!existing) continue;
       existing.plan = item.plan;
       const nextStyle = item.element.getAttribute("style");
-      if (nextStyle !== null) existing.element.setAttribute("style", nextStyle);
+      if (nextStyle !== null) {
+        existing.element.setAttribute("style", nextStyle);
+        syncSolidTriangleElementCache(existing.element, item.element);
+      }
     }
     entry.solidLightingPreviewPrepared = false;
     entry.solidLightingPreviewActive = false;

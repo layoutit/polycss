@@ -172,16 +172,16 @@ ${selectorList(features.solidLeafTags)} {
   box-sizing: content-box;
   border: 0 solid transparent;
   border-color: transparent transparent currentColor transparent;
-  border-width: 0 16px 32px 16px;
+  border-right-width: calc(var(--polycss-tri-size, 32px) * 0.5);
+  border-bottom-width: var(--polycss-tri-size, 32px);
+  border-left-width: calc(var(--polycss-tri-size, 32px) * 0.5);
 }
 
 @supports (corner-top-left-shape: bevel) and (corner-top-right-shape: bevel) {
-  .polycss-scene > u,
-  .polycss-mesh > u,
-  .polycss-bucket > u {
+  .polycss-scene u {
     border-width: 0;
-    width: 32px;
-    height: 32px;
+    width: var(--polycss-tri-size, 32px);
+    height: var(--polycss-tri-size, 32px);
     background-color: currentColor;
     border-top-left-radius: 50% 100%;
     border-top-right-radius: 50% 100%;
@@ -189,9 +189,7 @@ ${selectorList(features.solidLeafTags)} {
     corner-top-right-shape: bevel;
   }
 
-  .polycss-scene > u.polycss-corner-shape-solid,
-  .polycss-mesh > u.polycss-corner-shape-solid,
-  .polycss-bucket > u.polycss-corner-shape-solid {
+  .polycss-scene u.polycss-corner-shape-solid {
     width: 16px;
     height: 16px;
     box-sizing: border-box;
@@ -249,13 +247,7 @@ ${selectorList(tags, ".polycss-mesh.polycss-transform-gizmo ")} {
 ${selectorList(tags, ".polycss-mesh.polycss-transform-ring ")} {
   --ring-inner-r: calc(var(--ring-inner-ratio, 0.92) * 50%);
   --ring-outer-r: calc(var(--ring-outer-ratio, 1) * 50%);
-  -webkit-mask: radial-gradient(circle at 50% 50%,
-    transparent 0%,
-    transparent var(--ring-inner-r),
-    black var(--ring-inner-r),
-    black var(--ring-outer-r),
-    transparent var(--ring-outer-r));
-          mask: radial-gradient(circle at 50% 50%,
+  mask: radial-gradient(circle at 50% 50%,
     transparent 0%,
     transparent var(--ring-inner-r),
     black var(--ring-inner-r),

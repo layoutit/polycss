@@ -138,6 +138,7 @@ export {
   formatSolidQuadEntryMatrix,
   formatBorderShapeEntryMatrix,
   isBorderShapeSupported,
+  isProjectiveQuadSupported,
   isSolidTriangleSupported,
   filterAtlasPlans,
   packTextureAtlasPlansWithScale,

@@ -101,8 +101,10 @@ compositor-unstable geometry, and the retained mount rejects projective quad
 matrices on unsupported Safari-family browsers before DOM writes.
 
 Morph chooses the triangle paint path once when it mounts. It uses
-`corner-shape` where available, a larger CSS border triangle in Firefox, and
-each leaf's prepared polygon-sized atlas slice in WebKit/Safari. Mount creates
+`corner-shape` where available (32px on Chromium and 3× WebKit, 64px on
+Retina/mobile WebKit, 128px on 1× desktop WebKit via `--polycss-tri-size`), a
+96px CSS border triangle in Firefox, and each leaf's prepared polygon-sized
+atlas slice in pre-`corner-shape` WebKit/Safari. Mount creates
 object URLs from the loader's already-verified image bytes and revokes them at
 teardown; it does not refetch package resources. Atlas pages are generated with
 Node built-ins, so Morph has no Sharp or other native image dependency.

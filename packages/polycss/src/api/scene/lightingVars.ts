@@ -206,6 +206,9 @@ export function applyBakedSolidColor(
     renderOptions,
   );
   applySolidPaint(item.element, shaded, textureLighting);
+  if (item.kind === "corner") {
+    item.element.style.setProperty("background", "currentColor");
+  }
   if (textureLighting === "baked") clearBakedSolidPreviewPaintVars(item.element);
   return true;
 }

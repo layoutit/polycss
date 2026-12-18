@@ -187,11 +187,13 @@ export const Poly = defineComponent({
 
     function syncBorderShape(): void {
       const leafEl = renderedResult.value?.rendered[0]?.element;
-      if (!leafEl) return;
+      const rawShapeTrigger =
+        leafEl?.style.getPropertyValue("border-shape")
+        || (leafEl?.classList.contains("polycss-corner-shape-solid") ? "corner-shape" : "");
       syncLeafBorderShapeStyle(
         leafDomRef.value,
-        leafEl.style.getPropertyValue("border-shape"),
-        leafEl.getAttribute("style") || "",
+        rawShapeTrigger,
+        leafEl?.getAttribute("style") || "",
         props.pointerEvents,
         attrs.style as Record<string, unknown> | undefined,
       );
@@ -238,7 +240,7 @@ export const Poly = defineComponent({
         });
         front = h("i", {
           class: desc.className,
-          style: { ...(desc.style as CSSProperties), ...userStyle },
+          style: userStyle ? [desc.style as CSSProperties, userStyle] : (desc.style as CSSProperties),
           ...desc.dataAttrs,
           ...domAttrs,
         });
@@ -249,8 +251,7 @@ export const Poly = defineComponent({
         const combinedClass = [leafClass, userClass?.trim()].filter(Boolean).join(" ") || undefined;
         const leafStyle = readElementStyleRecord(leafEl);
         if (props.pointerEvents === "none") leafStyle["pointer-events"] = "none";
-        const mergedStyle =
-          userStyle && typeof userStyle === "object" ? { ...leafStyle, ...userStyle } : leafStyle;
+        const mergedStyle = userStyle ? [leafStyle, userStyle] : leafStyle;
         const leafDataAttrs = readElementDataAttrs(leafEl);
         front = h(tag, {
           ref: leafDomRef,
@@ -278,10 +279,9 @@ export const Poly = defineComponent({
             className: userClass,
             pointerEvents: props.pointerEvents,
           });
-          const mergedStyle =
-            userStyle && typeof userStyle === "object"
-              ? { ...(desc.style as CSSProperties), ...userStyle }
-              : (desc.style as CSSProperties);
+          const mergedStyle = userStyle
+            ? [desc.style as CSSProperties, userStyle]
+            : (desc.style as CSSProperties);
           front = h(desc.tag, {
             ref: leafDomRef,
             class: desc.className,

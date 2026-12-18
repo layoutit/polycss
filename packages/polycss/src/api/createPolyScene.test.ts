@@ -451,7 +451,8 @@ describe("createPolyScene", () => {
       expect(styleEl?.textContent).toContain("height: 64px;");
       expect(styleEl?.textContent).toContain("width: var(--polycss-atlas-width, var(--polycss-atlas-size, 64px));");
       expect(styleEl?.textContent).toContain("height: var(--polycss-atlas-height, var(--polycss-atlas-size, 64px));");
-      expect(styleEl?.textContent).toContain("border-width: 0 16px 32px 16px;");
+      expect(styleEl?.textContent).toContain("border-bottom-width: var(--polycss-tri-size, 32px);");
+      expect(styleEl?.textContent).toContain("width: var(--polycss-tri-size, 32px);");
       expect(styleEl?.textContent).toContain("width: 0;");
       expect(styleEl?.textContent).toContain("height: 0;");
     });
@@ -2834,5 +2835,37 @@ describe("mesh.setTransform — shadow clearing and no-op stability", () => {
     expect(
       pathAfter!.getAttribute("d") !== dAtOffset || svgAfter!.style.transform !== transformAtOffset,
     ).toBe(true);
+  });
+
+  it("rebakeAtlas syncs cached triangle color expandos so subsequent stableDom updates do not skip color writes", () => {
+    const tri: Polygon = {
+      vertices: [[0, 0, 0], [4, 0, 0], [2, 4, 0]],
+      color: "#ff4040",
+    };
+    const scene = makeScene(host, {
+      directionalLight: { direction: [0, 0, 1], intensity: 1, color: "#ffffff" },
+      ambientLight: { intensity: 0.2, color: "#ffffff" },
+    });
+    try {
+      const mesh = scene.add(makeParseResult([tri]), { merge: false });
+      const u = host.querySelector(".polycss-scene u") as HTMLElement;
+      expect(u).not.toBeNull();
+      const colorLightA = u.style.color;
+
+      scene.setOptions({
+        directionalLight: { direction: [0, 0, -1], intensity: 1, color: "#ffffff" },
+      });
+      mesh.rebakeAtlas();
+      const colorLightB = u.style.color;
+      expect(colorLightB).not.toBe(colorLightA);
+
+      scene.setOptions({
+        directionalLight: { direction: [0, 0, 1], intensity: 1, color: "#ffffff" },
+      });
+      mesh.setPolygons([tri], { merge: false, stableDom: true, recomputeAutoCenter: false });
+      expect(u.style.color).toBe(colorLightA);
+    } finally {
+      scene.destroy();
+    }
   });
 });

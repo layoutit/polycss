@@ -404,6 +404,9 @@ export {
   DEFAULT_MATRIX_DECIMALS,
   SOLID_QUAD_CANONICAL_SIZE,
   SOLID_TRIANGLE_CANONICAL_SIZE, // pinned by @layoutit/polycss-morph
+  SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE,
+  BORDER_SHAPE_CANONICAL_SIZE,
   BORDER_SHAPE_BLEED,
   PROJECTIVE_QUAD_DENOM_EPS,
   PROJECTIVE_QUAD_MAX_WEIGHT_RATIO,
@@ -484,7 +487,6 @@ export {
   isFullRectSolid,
   isSolidTrianglePlan,
   isProjectiveQuadPlan,
-  safariCssProjectiveUnsupported,
   incrementCount,
   dominantCountKey,
   filterAtlasPlans,

@@ -11,6 +11,8 @@ import {
   SOLID_TRIANGLE_BLEED,
   SOLID_TRIANGLE_CANONICAL_SIZE,
   SOLID_TRIANGLE_LARGE_BORDER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE,
   resolveSeamBleedPx,
   seamBleedPrimitiveRatio,
 } from "./constants";
@@ -409,7 +411,11 @@ export function computeSolidTrianglePlanFromCssPoints(
   const primitive = computeOptions.primitive ?? computeOptions.resolvedPrimitive ?? "border";
   const canonicalSize = primitive === "border-large"
     ? SOLID_TRIANGLE_LARGE_BORDER_CANONICAL_SIZE
-    : SOLID_TRIANGLE_CANONICAL_SIZE;
+    : primitive === "corner-bevel-medium"
+      ? SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE
+      : primitive === "corner-bevel-large"
+        ? SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE
+        : SOLID_TRIANGLE_CANONICAL_SIZE;
   const invCanonicalSize = 1 / canonicalSize;
   const baseWidthPx = leftPx + rightPx;
   const xScale = baseWidthPx * invCanonicalSize;
@@ -438,9 +444,12 @@ export function computeSolidTrianglePlanFromCssPoints(
   const optimizeStyleText =
     internalOptions.optimizeStableTriangleStyle === true &&
     textureLighting === "baked";
+  const sizeVar = canonicalSize !== SOLID_TRIANGLE_CANONICAL_SIZE
+    ? `--polycss-tri-size:${canonicalSize}px;`
+    : "";
   const styleText = optimizeStyleText
     ? ""
-    : `transform:${transformText};` + bakedColor + dynamicVars;
+    : `transform:${transformText};` + sizeVar + bakedColor + dynamicVars;
 
   const basis = basisHint && basisHint.a === a && basisHint.b === b && basisHint.c === c
     ? basisHint

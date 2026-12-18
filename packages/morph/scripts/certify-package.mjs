@@ -363,8 +363,7 @@ const fallbackDom = [...fallbackMounted.leafHandles.values()]
     && element.dataset.polyMorphResolvedStrategy === "atlas-slice"
     && element.style.width === \`\${fallback.width}px\`
     && element.style.height === \`\${fallback.height}px\`
-    && element.style.getPropertyValue("mask-image").includes("blob:")
-    && element.style.getPropertyValue("-webkit-mask-image").includes("blob:");
+    && element.style.getPropertyValue("mask-image").includes("blob:");
   });
 
 const adoptedHost = document.createElement("main");

@@ -14,6 +14,8 @@ import type { Polygon } from "../types";
 import {
   SOLID_TRIANGLE_CANONICAL_SIZE,
   SOLID_TRIANGLE_LARGE_BORDER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE,
+  SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE,
 } from "./constants";
 import {
   computeSolidTrianglePlan,
@@ -350,6 +352,60 @@ describe("computeSolidTrianglePlan — primitive sizing", () => {
     }
     for (const index of [8, 9, 10, 12, 13, 14]) {
       expect(largeValues[index]).toBeCloseTo(borderValues[index], 6);
+    }
+  });
+
+  it("keeps corner-bevel-large geometry stable by reducing x/y matrix scale", () => {
+    const base = computeSolidTrianglePlan(
+      FLAT_TRIANGLE,
+      0,
+      {},
+      { primitive: "corner-bevel", matrixDecimals: 6 },
+    )!;
+    const large = computeSolidTrianglePlan(
+      FLAT_TRIANGLE,
+      0,
+      {},
+      { primitive: "corner-bevel-large", matrixDecimals: 6 },
+    )!;
+    const ratio = SOLID_TRIANGLE_CANONICAL_SIZE / SOLID_TRIANGLE_LARGE_CORNER_CANONICAL_SIZE;
+    const baseValues = matrixValues(base.transformText);
+    const largeValues = matrixValues(large.transformText);
+
+    expect(large.primitive).toBe("corner-bevel-large");
+    expect(baseValues).toHaveLength(16);
+    expect(largeValues).toHaveLength(16);
+    for (const index of [0, 1, 2, 4, 5, 6]) {
+      expect(largeValues[index]).toBeCloseTo(baseValues[index] * ratio, 6);
+    }
+    for (const index of [8, 9, 10, 12, 13, 14]) {
+      expect(largeValues[index]).toBeCloseTo(baseValues[index], 6);
+    }
+  });
+
+  it("keeps corner-bevel-medium geometry stable by reducing x/y matrix scale", () => {
+    const base = computeSolidTrianglePlan(
+      FLAT_TRIANGLE,
+      0,
+      {},
+      { primitive: "corner-bevel", matrixDecimals: 6 },
+    )!;
+    const medium = computeSolidTrianglePlan(
+      FLAT_TRIANGLE,
+      0,
+      {},
+      { primitive: "corner-bevel-medium", matrixDecimals: 6 },
+    )!;
+    const ratio = SOLID_TRIANGLE_CANONICAL_SIZE / SOLID_TRIANGLE_MEDIUM_CORNER_CANONICAL_SIZE;
+    const baseValues = matrixValues(base.transformText);
+    const mediumValues = matrixValues(medium.transformText);
+
+    expect(medium.primitive).toBe("corner-bevel-medium");
+    for (const index of [0, 1, 2, 4, 5, 6]) {
+      expect(mediumValues[index]).toBeCloseTo(baseValues[index] * ratio, 6);
+    }
+    for (const index of [8, 9, 10, 12, 13, 14]) {
+      expect(mediumValues[index]).toBeCloseTo(baseValues[index], 6);
     }
   });
 });

@@ -18,6 +18,7 @@ interface StableTriangleTransformCache {
   filled: number;
   disabled: boolean;
   canRefreshColor: boolean;
+  triSize: string;
   lastAppliedFrameIndex: number;
 }
 
@@ -29,6 +30,7 @@ function createStableTriangleTransformCache(): StableTriangleTransformCache {
     filled: 0,
     disabled: false,
     canRefreshColor: false,
+    triSize: "",
     lastAppliedFrameIndex: -1,
   };
 }
@@ -39,6 +41,7 @@ function resetStableTriangleTransformCache(cache: StableTriangleTransformCache):
   cache.leafCount = 0;
   cache.filled = 0;
   cache.canRefreshColor = false;
+  cache.triSize = "";
   cache.lastAppliedFrameIndex = -1;
 }
 
@@ -60,15 +63,21 @@ function captureStableTriangleTransformFrame(
     return;
   }
   const canRefreshColor = leaves.every((leaf) => leaf.tagName === "U");
+  const triSize = leaves[0]?.style.getPropertyValue("--polycss-tri-size").trim() ?? "";
   if (
     cache.leafCount !== 0 &&
-    (leaves.length !== cache.leafCount || cache.canRefreshColor !== canRefreshColor)
+    (
+      leaves.length !== cache.leafCount ||
+      cache.canRefreshColor !== canRefreshColor ||
+      cache.triSize !== triSize
+    )
   ) {
     resetStableTriangleTransformCache(cache);
   }
   cache.leaves = leaves;
   cache.leafCount = leaves.length;
   cache.canRefreshColor = canRefreshColor;
+  cache.triSize = triSize;
   if (!cache.frames[frameIndex]) cache.filled += 1;
   cache.frames[frameIndex] = leaves.map((leaf) => ({
     transform: leaf.style.transform || "none",
@@ -93,7 +102,8 @@ function applyStableTriangleTransformFrame(
     return true;
   }
   const leaves = cache.leaves ?? directStableAnimationLeaves(handle);
-  if (leaves.length !== frame.length) {
+  const triSize = leaves[0]?.style.getPropertyValue("--polycss-tri-size").trim() ?? "";
+  if (leaves.length !== frame.length || cache.triSize !== triSize) {
     resetStableTriangleTransformCache(cache);
     return false;
   }

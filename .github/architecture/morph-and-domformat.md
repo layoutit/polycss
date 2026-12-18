@@ -25,18 +25,20 @@ React or Vue wrappers.
   caller-driven runtimes for morphs, controls, springs, animation, skinning,
   and prepared playback.
 - Sparse deformation supports retained solid triangles and affine solid quads.
-  Browsers where PolyCSS enables projective quad compositing also accept planar
-  projective solid quads. Quad updates recompute one CSS `matrix3d(...)` per
-  dirty leaf; deformation rejects non-coplanar, non-convex, or
-  compositor-unstable geometry, and the retained mount rejects projective quad
-  matrices on unsupported Safari-family browsers before DOM writes.
+  Browsers where PolyCSS enables projective quad compositing (Chromium, Firefox,
+  Safari 26.4+, and WebKit with `corner-shape`) also accept planar projective
+  solid quads. Quad updates recompute one CSS `matrix3d(...)` per dirty leaf;
+  deformation rejects non-coplanar, non-convex, or compositor-unstable geometry,
+  and the retained mount rejects projective quad matrices on legacy pre-26.4
+  Safari without `corner-shape` before DOM writes.
 - `createPolyMorphPreparedDomTarget` adopts a caller-owned retained graph as
   source-ordered model, shape, and leaf targets. It tracks requested values for
   sparse write deduplication, preserves element identity, invalidates writers
   when destroyed, and leaves DOM teardown to the caller.
-- A mount uses PolyCSS's public solid-triangle support check, so Firefox keeps
-  its border-triangle path while WebKit/Safari selects each leaf's prepared
-  polygon-sized atlas slice. Image paint comes only from loader-verified bytes:
+- A mount uses PolyCSS's public solid-triangle support check and scales
+  `--polycss-tri-size` + leaf matrices once at mount (96px in Firefox, 32/64/128px
+  by DPR on `corner-shape` WebKit/Safari), while pre-`corner-shape` WebKit/Safari
+  selects each leaf's prepared polygon-sized atlas slice. Image paint comes only from loader-verified bytes:
   mount creates object URLs once and revokes them at teardown, with no resource
   refetch or arbitrary prepared CSS injection. It creates topology and leaves
   once. Runtime samples may update only declared model, shape, or leaf state.

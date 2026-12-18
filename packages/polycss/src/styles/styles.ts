@@ -172,16 +172,16 @@ const CORE_BASE_STYLES = `
   box-sizing: content-box;
   border: 0 solid transparent;
   border-color: transparent transparent currentColor transparent;
-  border-width: 0 16px 32px 16px;
+  border-right-width: calc(var(--polycss-tri-size, 32px) * 0.5);
+  border-bottom-width: var(--polycss-tri-size, 32px);
+  border-left-width: calc(var(--polycss-tri-size, 32px) * 0.5);
 }
 
 @supports (corner-top-left-shape: bevel) and (corner-top-right-shape: bevel) {
-  .polycss-scene > u,
-  .polycss-mesh > u,
-  .polycss-bucket > u {
+  .polycss-scene u {
     border-width: 0;
-    width: 32px;
-    height: 32px;
+    width: var(--polycss-tri-size, 32px);
+    height: var(--polycss-tri-size, 32px);
     background-color: currentColor;
     border-top-left-radius: 50% 100%;
     border-top-right-radius: 50% 100%;
@@ -189,9 +189,7 @@ const CORE_BASE_STYLES = `
     corner-top-right-shape: bevel;
   }
 
-  .polycss-scene > u.polycss-corner-shape-solid,
-  .polycss-mesh > u.polycss-corner-shape-solid,
-  .polycss-bucket > u.polycss-corner-shape-solid {
+  .polycss-scene u.polycss-corner-shape-solid {
     width: 16px;
     height: 16px;
     box-sizing: border-box;
@@ -236,13 +234,7 @@ const CORE_BASE_STYLES = `
 .polycss-mesh.polycss-transform-ring u {
   --ring-inner-r: calc(var(--ring-inner-ratio, 0.92) * 50%);
   --ring-outer-r: calc(var(--ring-outer-ratio, 1) * 50%);
-  -webkit-mask: radial-gradient(circle at 50% 50%,
-    transparent 0%,
-    transparent var(--ring-inner-r),
-    black var(--ring-inner-r),
-    black var(--ring-outer-r),
-    transparent var(--ring-outer-r));
-          mask: radial-gradient(circle at 50% 50%,
+  mask: radial-gradient(circle at 50% 50%,
     transparent 0%,
     transparent var(--ring-inner-r),
     black var(--ring-inner-r),
@@ -404,10 +396,6 @@ const CORE_BASE_STYLES = `
   mask-position: var(--polycss-atlas-position);
   mask-repeat: no-repeat;
   mask-size: var(--polycss-atlas-image-size);
-  -webkit-mask-image: var(--polycss-atlas-url);
-  -webkit-mask-position: var(--polycss-atlas-position);
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: var(--polycss-atlas-image-size);
 }
 
 .polycss-scene[data-polycss-lighting="dynamic"] b,

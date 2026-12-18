@@ -25,6 +25,7 @@ import {
   isFullRectSolid,
   isProjectiveQuadPlan,
   isSolidTrianglePlan,
+  resolveCornerShapeCanonicalSize,
 } from "../strategy";
 import {
   updateAtlasElementWithStablePlan,
@@ -138,7 +139,7 @@ export function updatePolygonsWithStableTopology(
       const plan = computeSolidTrianglePlan(polygon, i, options, {
         basis: element.__polycssSolidTriangleBasis,
         matrixDecimals,
-        primitive: solidTrianglePrimitive,
+        primitive: element.__polycssSolidTrianglePrimitive ?? solidTrianglePrimitive,
         includeColor: stableTriangleUpdateMode !== "plan-only" &&
           stableTriangleUpdateMode !== "transform-only" &&
           shouldComputeStableTriangleColor(
@@ -269,6 +270,7 @@ export function updatePolygonsWithStableTopology(
         geometry,
         textureLighting,
         internalOptions.solidPaintDefaults,
+        doc ? resolveCornerShapeCanonicalSize(doc) : undefined,
       );
     }
   }
