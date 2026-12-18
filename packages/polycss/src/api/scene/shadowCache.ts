@@ -41,8 +41,9 @@ export function clearCasterItemsCache(
   ctx: SceneContext,
   entry?: MeshEntry,
 ): void {
-  if (!entry || ctx.shadowSvgState.groundTranslateAnchor?.caster === entry) {
+  if (!entry || entry.castShadow || ctx.shadowSvgState.groundTranslateAnchor?.caster === entry) {
     ctx.shadowSvgState.groundTranslateAnchor = null;
+    ctx.shadowSvgState.groundCssZStale = true;
   }
   if (entry) {
     ctx.casterItemsCache.delete(entry);

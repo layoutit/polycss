@@ -708,6 +708,67 @@ describe("controls, select, and transform-controls guards", () => {
 
     scene.destroy();
   });
+
+  it("recomputes ground Z after setPolygons Z change and tolerates 1-ULP Z drift without spurious rebuilds", () => {
+    const host = makeHost();
+    const scene = makeScene(host, {
+      groundShadowFallback: true,
+      debugShadowAttrs: true,
+      shadow: { lift: 0.05 },
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
+    });
+    const caster = scene.add(makeParseResult([makeQuad(0, 0, 0)]), {
+      castShadow: true,
+      rotation: [0, 0, 20],
+      scale: [1.5, 2, 1],
+    });
+    const getGroundSvg = () =>
+      scene.sceneElement.querySelector(
+        'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+      ) as SVGSVGElement;
+
+    const svg0 = getGroundSvg();
+    const path0 = svg0.querySelector("path") as SVGPathElement;
+    let dWrites0 = 0;
+    const orig0 = path0.setAttribute.bind(path0);
+    path0.setAttribute = (name: string, value: string) => {
+      if (name === "d") dWrites0++;
+      return orig0(name, value);
+    };
+
+    // Rotated + non-uniformly scaled sole caster uses CSS translate fast path,
+    // including the IEEE-754 1-ULP case (0.1 + 0.05) * 50 vs 2.5 + 5.
+    caster.setTransform({ position: [0, 0, 0.1] });
+    expect(dWrites0).toBe(0);
+    expect(svg0.style.getPropertyValue("translate")).toBe("0px 0px 5px");
+
+    // Receiver toggle hides ground shadow in place and clears inline translate; toggling off restores it.
+    const floor = scene.add(makeParseResult([makeQuad(-2, -2, -1, "#999999")]), {
+      receiveShadow: false,
+    });
+    caster.setTransform({ position: [1, 0, 0.1] });
+    expect(getGroundSvg().style.getPropertyValue("translate")).toBe("0px 50px 0px");
+    floor.setTransform({ receiveShadow: true });
+    expect(getGroundSvg().style.display).toBe("none");
+    expect(getGroundSvg().style.getPropertyValue("translate")).toBe("");
+    floor.setTransform({ receiveShadow: false });
+    expect(getGroundSvg().style.display).toBe("block");
+
+    // Changing caster polygon Z via setPolygons marks ground Z stale so the next
+    // position move snaps the ground plane to the new minZ instead of keeping the old Z.
+    caster.setPolygons([makeQuad(0, 0, 2), makeQuad(2, 0, 3)], { merge: false });
+    caster.setTransform({ position: [2, 0, 0] });
+    const svgAfterPoly = getGroundSvg();
+    expect(svgAfterPoly.style.getPropertyValue("translate")).toBe("");
+    // minWorldZ = 2, lift = 0.05 -> groundCssZ = (2 + 0.05) * 50 = 102.500px
+    expect(svgAfterPoly.style.transform).toContain("102.500px");
+
+    // Non-finite position safely bails out of the fast path instead of writing NaNpx.
+    caster.setTransform({ position: [Number.NaN, 0, 0] });
+    expect(getGroundSvg().style.getPropertyValue("translate")).toBe("");
+
+    scene.destroy();
+  });
 });
 
 describe("@layoutit/polycss/runtime subpath hygiene", () => {

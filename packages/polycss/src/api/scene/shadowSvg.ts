@@ -47,6 +47,9 @@ export class ShadowSvgState {
   currentGroundCssZ: number | null = null;
   /** Anchor for the single-caster ground-shadow CSS `translate` fast path. */
   groundTranslateAnchor: GroundShadowTranslateAnchor | null = null;
+  /** Set when caster geometry mutates without a subsequent `recomputeShadowGround`
+   *  so `emitGroundShadowFallback` does not anchor on a stale `currentGroundCssZ`. */
+  groundCssZStale = false;
   /** Tracks whether an inline CSS `translate` property is currently set on
    *  `groundSvg` so static mounts never mutate `style.translate`. */
   groundHasTranslate = false;

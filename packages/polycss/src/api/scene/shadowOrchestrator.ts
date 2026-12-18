@@ -536,7 +536,7 @@ function emitGroundShadowFallback(
     path.setAttribute("opacity", opacityStr);
   }
 
-  if (casters.length === 1) {
+  if (casters.length === 1 && !ctx.shadowSvgState.groundCssZStale) {
     const soleCaster = casters[0]!;
     const pos = soleCaster.handle.transform.position;
     ctx.shadowSvgState.groundTranslateAnchor = {
@@ -582,6 +582,7 @@ export function recomputeShadowGround(ctx: SceneContext): boolean {
   if (!Number.isFinite(minWorldZ)) {
     const hadGround = shadowSvgState.currentGroundCssZ !== null;
     shadowSvgState.currentGroundCssZ = null;
+    shadowSvgState.groundCssZStale = false;
     // No casters left: drop any shadow elements still mounted.
     if (hadGround) {
       clearAllSceneShadows(ctx);
@@ -597,8 +598,11 @@ export function recomputeShadowGround(ctx: SceneContext): boolean {
   const groundCssZ = (minWorldZ + lift) * DEFAULT_TILE;
   const prevGround = shadowSvgState.currentGroundCssZ;
   shadowSvgState.currentGroundCssZ = groundCssZ;
-  // Ground changed: rebuild the scene-level shadow set once.
-  if (prevGround !== groundCssZ) {
+  shadowSvgState.groundCssZStale = false;
+  // Ground changed: rebuild the scene-level shadow set once. Epsilon guards
+  // against 1-ULP IEEE-754 drift between `anchor.groundCssZ + dz` and
+  // `(minWorldZ + lift) * DEFAULT_TILE`.
+  if (prevGround === null || Math.abs(prevGround - groundCssZ) > 1e-9) {
     invalidateShadowLightCache(ctx);
     emitSceneShadows(ctx);
     return true;

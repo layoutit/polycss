@@ -422,9 +422,6 @@ export function addSceneMeshEntry(
           entry.stableDom = stableDomOnUpdate;
           entry.voxelSource = undefined;
           entry.stableTriangleColorFrame = colorFrame;
-          if (ctx.shadowSvgState.groundTranslateAnchor?.caster === entry) {
-            ctx.shadowSvgState.groundTranslateAnchor = null;
-          }
           currentTriangleFrame = frame;
           currentTriangleFrameVersion++;
           materializedTriangleFramePolygons = null;
@@ -444,8 +441,9 @@ export function addSceneMeshEntry(
       stableDomOnUpdate = nextStableDomOnUpdate;
       entry.stableDom = stableDomOnUpdate;
       entry.voxelSource = undefined;
-      if (ctx.shadowSvgState.groundTranslateAnchor?.caster === entry) {
+      if (entry.castShadow || ctx.shadowSvgState.groundTranslateAnchor?.caster === entry) {
         ctx.shadowSvgState.groundTranslateAnchor = null;
+        ctx.shadowSvgState.groundCssZStale = true;
       }
 
       const values = frame.vertices;
