@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ShadowSvgState,
+  clearGroundShadowTranslate,
   disposeGroundShadow,
   ensureGroundShadow,
   hideGroundShadow,
+  setGroundShadowTranslate,
   syncShadowPaths,
 } from "./shadowSvg";
 
@@ -15,6 +17,8 @@ describe("ShadowSvgState", () => {
     expect(s.groundSvg).toBeNull();
     expect(s.groundVisible).toBe(false);
     expect(s.currentGroundCssZ).toBeNull();
+    expect(s.groundTranslateAnchor).toBeNull();
+    expect(s.groundHasTranslate).toBe(false);
   });
 });
 
@@ -155,5 +159,65 @@ describe("syncShadowPaths", () => {
     expect(paths).toHaveLength(1);
     expect(svg.childNodes.length).toBe(1);
     expect((svg.firstChild as Element).tagName.toLowerCase()).toBe("path");
+  });
+});
+
+describe("ground shadow translate helpers", () => {
+  it("sets and clears CSS translate property without touching transform", () => {
+    const sceneEl = document.createElement("div");
+    const state = new ShadowSvgState();
+    const { svg } = ensureGroundShadow(state, document, sceneEl);
+    svg.style.transform = "translate3d(10px,20px,0.500px)";
+    state.groundTranslateAnchor = {
+      caster: {},
+      position: [0, 0, 0],
+      polygons: [],
+      groundCssZ: 0.5,
+    };
+
+    setGroundShadowTranslate(state, 50, 100, -25);
+    expect(state.groundHasTranslate).toBe(true);
+    expect(svg.style.getPropertyValue("translate")).toBe("50px 100px -25px");
+    expect(svg.style.transform).toBe("translate3d(10px,20px,0.500px)");
+
+    setGroundShadowTranslate(state, 0, 0, 0);
+    expect(state.groundHasTranslate).toBe(false);
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+
+    setGroundShadowTranslate(state, 10, 0, 0);
+    clearGroundShadowTranslate(state);
+    expect(state.groundTranslateAnchor).toBeNull();
+    expect(state.groundHasTranslate).toBe(false);
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+  });
+
+  it("hideGroundShadow and disposeGroundShadow clear translate state and anchor", () => {
+    const sceneEl = document.createElement("div");
+    const state = new ShadowSvgState();
+    const { svg } = ensureGroundShadow(state, document, sceneEl);
+    state.groundTranslateAnchor = {
+      caster: {},
+      position: [0, 0, 0],
+      polygons: [],
+      groundCssZ: 0.5,
+    };
+    setGroundShadowTranslate(state, 15, 25, 35);
+
+    hideGroundShadow(state);
+    expect(state.groundTranslateAnchor).toBeNull();
+    expect(state.groundHasTranslate).toBe(false);
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+
+    ensureGroundShadow(state, document, sceneEl);
+    state.groundTranslateAnchor = {
+      caster: {},
+      position: [0, 0, 0],
+      polygons: [],
+      groundCssZ: 0.5,
+    };
+    setGroundShadowTranslate(state, 5, 5, 5);
+    disposeGroundShadow(state);
+    expect(state.groundTranslateAnchor).toBeNull();
+    expect(state.groundHasTranslate).toBe(false);
   });
 });

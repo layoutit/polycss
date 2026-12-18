@@ -618,6 +618,96 @@ describe("controls, select, and transform-controls guards", () => {
     // Adopted sceneEl must have no orphan `.polycss-shadows` wrapper left behind.
     expect(sceneEl.querySelector(".polycss-shadows")).toBeNull();
   });
+
+  it("translates a sole groundShadowFallback caster via CSS translate without rewriting SVG d, and re-anchors on rotation/light/multi-caster", () => {
+    const host = makeHost();
+    const scene = makeScene(host, {
+      groundShadowFallback: true,
+      debugShadowAttrs: true,
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
+    });
+    const caster = scene.add(makeParseResult([makeQuad(0, 0, 2)]), { castShadow: true });
+    const svg = scene.sceneElement.querySelector(
+      'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+    ) as SVGSVGElement;
+    const path = svg.querySelector("path") as SVGPathElement;
+    expect(svg).not.toBeNull();
+    expect(path).not.toBeNull();
+
+    const initialTransform = svg.style.transform;
+    const initialD = path.getAttribute("d");
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+
+    let dWrites = 0;
+    const origSetAttr = path.setAttribute.bind(path);
+    path.setAttribute = (name: string, value: string) => {
+      if (name === "d") dWrites++;
+      return origSetAttr(name, value);
+    };
+
+    // Position-only XY and XYZ moves use CSS `translate` with zero `d` rewrites
+    // and without touching `svg.style.transform` (world [x, y, z] -> CSS [y*50, x*50, z*50]).
+    caster.setTransform({ position: [2, -1, 0] });
+    expect(dWrites).toBe(0);
+    expect(path.getAttribute("d")).toBe(initialD);
+    expect(svg.style.transform).toBe(initialTransform);
+    expect(svg.style.getPropertyValue("translate")).toBe("-50px 100px 0px");
+
+    caster.setTransform({ position: [2, -1, 3] });
+    expect(dWrites).toBe(0);
+    expect(path.getAttribute("d")).toBe(initialD);
+    expect(svg.style.transform).toBe(initialTransform);
+    expect(svg.style.getPropertyValue("translate")).toBe("-50px 100px 150px");
+
+    // Returning to the anchor position clears inline `translate` cleanly.
+    caster.setTransform({ position: [0, 0, 0] });
+    expect(dWrites).toBe(0);
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+
+    // Move away again, then rotate: must clear `translate`, emit full `d` once,
+    // and re-anchor at the translated position.
+    caster.setTransform({ position: [1, 2, 1] });
+    expect(svg.style.getPropertyValue("translate")).toBe("100px 50px 50px");
+    caster.setTransform({ rotation: [0, 0, 30] });
+    expect(dWrites).toBe(1);
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+    const rotatedTransform = svg.style.transform;
+    expect(rotatedTransform).not.toBe(initialTransform);
+
+    // Subsequent position-only move translates relative to the new anchor [1, 2, 1].
+    caster.setTransform({ position: [2, 2, 2] });
+    expect(dWrites).toBe(1);
+    expect(svg.style.transform).toBe(rotatedTransform);
+    expect(svg.style.getPropertyValue("translate")).toBe("0px 50px 50px");
+
+    // Light change clears `translate` and re-emits at the current translated position.
+    scene.setOptions({ directionalLight: { direction: [-0.5, -0.5, 0.7], color: "#ffffff", intensity: 1 } });
+    expect(dWrites).toBe(2);
+    expect(svg.style.getPropertyValue("translate")).toBe("");
+
+    // Adding a second caster disables the sole-caster fast path; moving Z emits `d`
+    // once (not twice) when `groundCssZ` changes.
+    const caster2 = scene.add(makeParseResult([makeQuad(3, 0, 2)]), { castShadow: true });
+    const svgAfterAdd = scene.sceneElement.querySelector(
+      'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+    ) as SVGSVGElement;
+    const pathsAfterAdd = Array.from(svgAfterAdd.querySelectorAll("path"));
+    expect(pathsAfterAdd).toHaveLength(2);
+    let multiDWrites = 0;
+    for (const p of pathsAfterAdd) {
+      const orig = p.setAttribute.bind(p);
+      p.setAttribute = (name: string, value: string) => {
+        if (name === "d") multiDWrites++;
+        return orig(name, value);
+      };
+    }
+    caster2.setTransform({ position: [0, 0, -2] });
+    // Two paths updated once each (one emit, not two).
+    expect(multiDWrites).toBe(2);
+    expect(svgAfterAdd.style.getPropertyValue("translate")).toBe("");
+
+    scene.destroy();
+  });
 });
 
 describe("@layoutit/polycss/runtime subpath hygiene", () => {
