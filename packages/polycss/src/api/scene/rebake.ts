@@ -212,7 +212,7 @@ export function rebakeRenderEntryInPlace(
       schedule(previousDisposeAtlas);
     }
     // <q> shadow leaves still need to follow the new light direction.
-    emitShadowLeaves(ctx, entry);
+    if (entry.castShadow || entry.receiveShadow) emitShadowLeaves(ctx, entry);
     if (entry.atomicAtlas) entry.onFrameReady?.();
     finish();
   };
@@ -307,7 +307,7 @@ export function renderEntryAtomic(
       baseRenderOptions.textureLighting === "dynamic" && !entry.stableDom;
     recomputeCameraCullGroups(entry);
     syncMountedRendered(ctx, entry);
-    emitShadowLeaves(ctx, entry);
+    if (entry.castShadow || entry.receiveShadow) emitShadowLeaves(ctx, entry);
     entry.onFrameReady?.();
 
     const revokePrevious = () => {

@@ -330,6 +330,7 @@ export function addSceneMeshEntry(
     get id() { return transform.id; },
     get transform() { return transform; },
     remove() {
+      if (!meshes.has(entry)) return;
       polygonUpdateVersion++;
       entry.atomicSwapVersion++;
       if (!entry.adoptedWrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
@@ -339,8 +340,9 @@ export function addSceneMeshEntry(
       clearReceiverShadowCache(ctx, entry);
       clearCasterItemsCache(ctx, entry);
       recomputeAutoCenter();
-      const groundEmitted = recomputeShadowGround(ctx);
-      if ((entry.castShadow || entry.receiveShadow) && !groundEmitted) {
+      const prevGround = ctx.shadowSvgState.currentGroundCssZ;
+      recomputeShadowGround(ctx);
+      if ((entry.castShadow || entry.receiveShadow) && ctx.shadowSvgState.currentGroundCssZ === prevGround) {
         invalidateShadowLightCache(ctx);
         emitSceneShadows(ctx);
       }
@@ -561,11 +563,15 @@ export function addSceneMeshEntry(
     dispose() {
       if (entry.disposed) return;
       entry.disposed = true;
+      const wasInScene = meshes.has(entry);
       polygonUpdateVersion++;
       entry.atomicSwapVersion++;
-      if (!entry.adoptedWrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
-      clearRendered(ctx, entry);
+      if (wasInScene) {
+        if (!entry.adoptedWrapper && wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+        clearRendered(ctx, entry);
+      }
       try { parseResult.dispose(); } catch { /* ignore */ }
+      if (!wasInScene) return;
       meshes.delete(entry);
       meshByElement.delete(wrapper);
       clearReceiverShadowCache(ctx, entry);
