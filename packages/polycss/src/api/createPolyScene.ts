@@ -211,6 +211,7 @@ export function createPolyScene(
     const prevAmbIntensity = currentOptions.ambientLight?.intensity;
     const prevAmbColor = currentOptions.ambientLight?.color;
     const prevShadow = currentOptions.shadow;
+    const prevGroundShadowFallback = !!currentOptions.groundShadowFallback;
     const prevPointLights = currentOptions.pointLights;
     const normalizedPartial = normalizeSceneOptions(partial);
     currentOptions = { ...currentOptions, ...normalizedPartial };
@@ -303,7 +304,11 @@ export function createPolyScene(
         prevShadow ? { ...prevShadow, followAnimation: false } : undefined,
         nextShadow ? { ...nextShadow, followAnimation: false } : undefined,
       );
-    const shadowReemitNeeded = directionalChanged || shadowAppearanceChanged || pointLightsChanged ||
+    const groundShadowFallbackChanged = hasOwn("groundShadowFallback") &&
+      !!currentOptions.groundShadowFallback !== prevGroundShadowFallback;
+    const liftChanged = shadowAppearanceChanged && currentOptions.shadow?.lift !== prevShadow?.lift;
+    const shadowReemitNeeded = directionalChanged || shadowAppearanceChanged ||
+      groundShadowFallbackChanged || pointLightsChanged ||
       (ambientChanged && currentOptions.bakedLightPolicy === "auto");
 
     if (autoRebakeTriggered) {
@@ -317,17 +322,22 @@ export function createPolyScene(
       if (!fullRenderTriggered) {
         for (const entry of meshes) renderEntry(entry);
       }
-      recomputeShadowGround(ctx);
-      invalidateShadowLightCache(ctx);
-      emitSceneShadows(ctx);
+      if (!recomputeShadowGround(ctx)) {
+        invalidateShadowLightCache(ctx);
+        emitSceneShadows(ctx);
+      }
     } else if (shadowReemitNeeded) {
-      if (shadowAppearanceChanged || directionalChanged) invalidateShadowLightCache(ctx);
-      emitSceneShadows(ctx, undefined, {
-        progressive: (directionalChanged || pointLightsChanged) && !shadowAppearanceChanged,
-      });
-    }
-    if (shadowAppearanceChanged && currentOptions.shadow?.lift !== prevShadow?.lift) {
-      recomputeShadowGround(ctx);
+      if (shadowAppearanceChanged || directionalChanged || groundShadowFallbackChanged) {
+        invalidateShadowLightCache(ctx);
+      }
+      if (!(liftChanged && recomputeShadowGround(ctx))) {
+        emitSceneShadows(ctx, undefined, {
+          progressive:
+            (directionalChanged || pointLightsChanged) &&
+            !shadowAppearanceChanged &&
+            !groundShadowFallbackChanged,
+        });
+      }
     }
   }
 

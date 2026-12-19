@@ -626,7 +626,13 @@ describe("controls, select, and transform-controls guards", () => {
       debugShadowAttrs: true,
       directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
     });
-    const caster = scene.add(makeParseResult([makeQuad(0, 0, 2)]), { castShadow: true });
+    const caster = scene.add(
+      makeParseResult([
+        makeQuad(0, 0, 2),
+        { vertices: [[0, 0, 2], [0, 1, 2], [1, 1, 2], [1, 0, 2]], color: "#cc4422" },
+      ]),
+      { castShadow: true, merge: false },
+    );
     const svg = scene.sceneElement.querySelector(
       'svg.polycss-shadow[data-poly-shadow-type="ground"]',
     ) as SVGSVGElement;
@@ -640,6 +646,119 @@ describe("controls, select, and transform-controls guards", () => {
 
     caster.setTransform({ position: [0, 0, 3] });
     expect(dWrites).toBe(1);
+    expect(svg.style.transform).toContain("252.500px");
+
+    // Non-shadow mesh add/rebake/atomic-update/remove/dispose and transform-controls
+    // attach/detach must not tear down or re-emit active scene shadows.
+    const helper = scene.add(makeParseResult([makeQuad(4, 0, 2, "#888888")]), { atomicAtlas: true });
+    helper.rebakeAtlas();
+    helper.setPolygons([makeQuad(4, 0, 2, "#999999")], { merge: false });
+    helper.remove();
+    helper.dispose();
+    const tc = createTransformControls(scene);
+    tc.attach(caster);
+    tc.detach();
+    tc.destroy();
+    expect(scene.sceneElement.querySelector(".polycss-shadows svg")).toBe(svg);
+    expect(dWrites).toBe(1);
+
+    // Removing one of two equal-Z casters via .remove() keeps the surviving caster's shadow,
+    // and following with .dispose() (React/Vue unmount pattern) does not tear down or rebuild it again.
+    const caster2 = scene.add(makeParseResult([makeQuad(3, 0, 5)]), { castShadow: true });
+    expect(scene.sceneElement.querySelectorAll(".polycss-shadows svg path")).toHaveLength(2);
+    caster2.remove();
+    const afterRemoveSvg = scene.sceneElement.querySelector(".polycss-shadows svg") as SVGSVGElement;
+    expect(afterRemoveSvg.querySelectorAll("path")).toHaveLength(1);
+    const afterRemovePath = afterRemoveSvg.querySelector("path") as SVGPathElement;
+    let disposeWrites = 0;
+    const origDispose = afterRemovePath.setAttribute.bind(afterRemovePath);
+    afterRemovePath.setAttribute = (name: string, value: string) => {
+      if (name === "d") disposeWrites++;
+      return origDispose(name, value);
+    };
+    caster2.dispose();
+    expect(scene.sceneElement.querySelector(".polycss-shadows svg")).toBe(afterRemoveSvg);
+    expect(disposeWrites).toBe(0);
+
+    // Toggling receiveShadow off recomputes groundCssZ back to the caster's Z (not stale receiver Z).
+    // Receiver floor faces +Z (toward light/camera); add a back-wound caster polygon on `caster`
+    // or use a two-sided caster quad so receiver projection sees a light-facing receiver + valid caster.
+    const bigFloor: Polygon = {
+      vertices: [[-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0]],
+      color: "#cccccc",
+    };
+    const floor = scene.add(makeParseResult([bigFloor]), { receiveShadow: true });
+    expect(scene.sceneElement.querySelector("svg.polycss-shadow-receiver")).not.toBeNull();
+    floor.setTransform({ receiveShadow: false });
+    expect(scene.sceneElement.querySelector("svg.polycss-shadow-receiver")).toBeNull();
+    const restoredSvg = scene.sceneElement.querySelector(
+      'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+    ) as SVGSVGElement;
+    expect(restoredSvg.style.display).toBe("block");
+    expect(restoredSvg.style.transform).toContain("252.500px");
+
+    // setOptions({ groundShadowFallback }) hides/shows immediately, and shadow.lift emits once.
+    scene.setOptions({ groundShadowFallback: false });
+    expect(restoredSvg.style.display).toBe("none");
+    scene.setOptions({ groundShadowFallback: true });
+    expect(restoredSvg.style.display).toBe("block");
+
+    const restoredPath = restoredSvg.querySelector("path") as SVGPathElement;
+    let liftWrites = 0;
+    const origLift = restoredPath.setAttribute.bind(restoredPath);
+    restoredPath.setAttribute = (name: string, value: string) => {
+      if (name === "d") liftWrites++;
+      return origLift(name, value);
+    };
+    scene.setOptions({ shadow: { lift: 0.2 } });
+    expect(liftWrites).toBe(1);
+    expect(restoredSvg.style.transform).toContain("260.000px");
+
+    // Numerically unchanged lift alongside a new color still falls through and applies the color.
+    scene.setOptions({ shadow: { lift: 0.2, color: "#112233" } });
+    expect(liftWrites).toBe(2);
+    expect(restoredPath.getAttribute("fill")).toBe("rgb(17,34,51)");
+
+    // Removing the last caster via .remove() clears .polycss-shadows cleanly.
+    caster.remove();
+    expect(scene.sceneElement.querySelector(".polycss-shadows")).toBeNull();
+
+    scene.destroy();
+  });
+
+  it("emits receiver shadows for direct voxelSource receivers at equal Z without dropping on strategy updates", () => {
+    const host = makeHost();
+    const scene = makeScene(host, {
+      debugShadowAttrs: true,
+      directionalLight: { direction: [0.4, -0.7, 0.59], color: "#ffffff", intensity: 1 },
+    });
+    const backCaster: Polygon = {
+      vertices: [[0, 0, 2], [0, 1, 2], [1, 1, 2], [1, 0, 2]],
+      color: "#cc4422",
+    };
+    scene.add(makeParseResult([backCaster]), { castShadow: true, merge: false });
+    const bigVoxFloor: Polygon = {
+      vertices: [[-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0]],
+      color: "#cccccc",
+    };
+    const voxFloorParse: ParseResult = {
+      ...makeParseResult([bigVoxFloor]),
+      voxelSource: {
+        kind: "magica-vox",
+        cells: [{ x: 0, y: 0, z: 0, color: "#cccccc" }],
+        rows: 1,
+        cols: 1,
+        depth: 1,
+        scale: 1,
+        sourceBytes: 64,
+      },
+    };
+    const voxFloor = scene.add(voxFloorParse, { receiveShadow: true, merge: false });
+    expect(voxFloor.element.querySelector(".polycss-voxel-face")).not.toBeNull();
+    expect(scene.sceneElement.querySelector("svg.polycss-shadow-receiver")).not.toBeNull();
+
+    scene.setOptions({ strategies: { disable: ["i"] } });
+    expect(scene.sceneElement.querySelector("svg.polycss-shadow-receiver")).not.toBeNull();
 
     scene.destroy();
   });
