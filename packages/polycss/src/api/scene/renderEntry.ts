@@ -50,6 +50,7 @@ export function renderSceneEntry(
       renderer.render(cameraCullRotation(ctx, entry));
       entry.cameraCullSignature = "voxel-direct";
       entry.textureReadyPromise = TEXTURES_READY;
+      if (entry.castShadow || entry.receiveShadow) emitShadowLeaves(ctx, entry);
       if (entry.atomicAtlas && entry.onFrameReady) entry.onFrameReady();
       return;
     }
@@ -88,7 +89,7 @@ export function renderSceneEntry(
   entry.skipBucketNormalCleanupOnce = entryLighting === "dynamic" && !entry.stableDom;
   recomputeCameraCullGroups(entry);
   syncMountedRendered(ctx, entry);
-  emitShadowLeaves(ctx, entry);
+  if (entry.castShadow || entry.receiveShadow) emitShadowLeaves(ctx, entry);
   if (entry.atomicAtlas && entry.onFrameReady) {
     const version = entry.atomicSwapVersion;
     const ready = (atlas as { pagesReady?: Promise<void> }).pagesReady;

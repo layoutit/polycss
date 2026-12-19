@@ -339,7 +339,11 @@ export function addSceneMeshEntry(
       clearReceiverShadowCache(ctx, entry);
       clearCasterItemsCache(ctx, entry);
       recomputeAutoCenter();
-      recomputeShadowGround(ctx);
+      const groundEmitted = recomputeShadowGround(ctx);
+      if ((entry.castShadow || entry.receiveShadow) && !groundEmitted) {
+        invalidateShadowLightCache(ctx);
+        emitSceneShadows(ctx);
+      }
     },
     setPolygons(polygons: Polygon[], options?: InternalSetPolygonsOptions) {
       polygonUpdateVersion++;
@@ -535,8 +539,10 @@ export function addSceneMeshEntry(
       }
       if (entry.receiveShadow !== prevReceiveShadow) {
         if (!entry.receiveShadow) disposeReceiverShadowMounts(entry);
-        invalidateShadowLightCache(ctx);
-        emitSceneShadows(ctx);
+        if (!recomputeShadowGround(ctx)) {
+          invalidateShadowLightCache(ctx);
+          emitSceneShadows(ctx);
+        }
       }
       if (
         (positionChanged || rotationChanged || scaleChanged) &&

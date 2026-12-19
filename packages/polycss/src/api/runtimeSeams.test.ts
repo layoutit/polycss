@@ -640,6 +640,51 @@ describe("controls, select, and transform-controls guards", () => {
 
     caster.setTransform({ position: [0, 0, 3] });
     expect(dWrites).toBe(1);
+    expect(svg.style.transform).toContain("252.500px");
+
+    // Non-shadow mesh add/remove/dispose and transform-controls attach/detach
+    // must not tear down or re-emit active scene shadows.
+    const helper = scene.add(makeParseResult([makeQuad(4, 0, 2, "#888888")]));
+    helper.remove();
+    helper.dispose();
+    const tc = createTransformControls(scene);
+    tc.attach(caster);
+    tc.detach();
+    tc.destroy();
+    expect(scene.sceneElement.querySelector(".polycss-shadows svg")).toBe(svg);
+    expect(dWrites).toBe(1);
+
+    // Removing one of two equal-Z casters via .remove() keeps the surviving caster's shadow.
+    const caster2 = scene.add(makeParseResult([makeQuad(3, 0, 5)]), { castShadow: true });
+    expect(scene.sceneElement.querySelectorAll(".polycss-shadows svg path")).toHaveLength(2);
+    caster2.remove();
+    expect(scene.sceneElement.querySelectorAll(".polycss-shadows svg path")).toHaveLength(1);
+
+    // Toggling receiveShadow off recomputes groundCssZ back to the caster's Z (not stale receiver Z).
+    const floor = scene.add(makeParseResult([makeQuad(-2, -2, 0, "#cccccc")]), { receiveShadow: true });
+    floor.setTransform({ receiveShadow: false });
+    const restoredSvg = scene.sceneElement.querySelector(
+      'svg.polycss-shadow[data-poly-shadow-type="ground"]',
+    ) as SVGSVGElement;
+    expect(restoredSvg.style.display).toBe("block");
+    expect(restoredSvg.style.transform).toContain("252.500px");
+
+    // setOptions({ groundShadowFallback }) hides/shows immediately, and shadow.lift emits once.
+    scene.setOptions({ groundShadowFallback: false });
+    expect(restoredSvg.style.display).toBe("none");
+    scene.setOptions({ groundShadowFallback: true });
+    expect(restoredSvg.style.display).toBe("block");
+
+    const restoredPath = restoredSvg.querySelector("path") as SVGPathElement;
+    let liftWrites = 0;
+    const origLift = restoredPath.setAttribute.bind(restoredPath);
+    restoredPath.setAttribute = (name: string, value: string) => {
+      if (name === "d") liftWrites++;
+      return origLift(name, value);
+    };
+    scene.setOptions({ shadow: { lift: 0.2 } });
+    expect(liftWrites).toBe(1);
+    expect(restoredSvg.style.transform).toContain("260.000px");
 
     scene.destroy();
   });

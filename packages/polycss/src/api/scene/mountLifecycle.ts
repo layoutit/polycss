@@ -76,10 +76,12 @@ export function clearShadowLeaves(ctx: SceneContext, entry: MeshEntry): void {
   }
   entry.shadowRendered.length = 0;
   // SVG shadow surfaces are scene-scoped (one per ground / receiver
-  // face, aggregating every caster). Any per-entry trigger that asks
-  // to clear leaves drops the whole scene-level set; emitSceneShadows
-  // will rebuild it next.
-  clearAllSceneShadows(ctx);
+  // face, aggregating every caster). Only tear down the scene-level set
+  // when a shadow-participating entry is cleared; non-shadow helpers/gizmos
+  // must not wipe active shadows for unrelated casters.
+  if (entry.castShadow || entry.receiveShadow) {
+    clearAllSceneShadows(ctx);
+  }
 }
 
 export function disposeRendered(rendered: RenderedPoly[], disposeAtlas?: () => void): void {
