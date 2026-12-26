@@ -36,12 +36,12 @@ export function parseMtl(text: string): MtlParseResult {
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (line.length === 0 || line.charCodeAt(0) === 35) continue; // skip "" and "#"
-    if (line.startsWith("newmtl ")) {
+    if (/^newmtl\s/.test(line)) {
       currentName = line.slice(7).trim();
       continue;
     }
     if (!currentName) continue;
-    if (line.startsWith("Kd ")) {
+    if (/^Kd\s/.test(line)) {
       const parts = line.split(/\s+/);
       const r = parseFloat(parts[1]);
       const g = parseFloat(parts[2]);
@@ -49,7 +49,7 @@ export function parseMtl(text: string): MtlParseResult {
       if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
         colors[currentName] = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
       }
-    } else if (line.startsWith("map_Kd ")) {
+    } else if (/^map_Kd\s/.test(line)) {
       // map_Kd may carry options before the path (e.g. `map_Kd -s 1 1 1 wood.png`).
       // Take the last whitespace-separated token as the path; that's how
       // virtually every real-world MTL writes it. Windows-exported MTLs use

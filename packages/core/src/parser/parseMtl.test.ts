@@ -16,6 +16,21 @@ describe("parseMtl", () => {
     });
   });
 
+  describe("whitespace-separated directives", () => {
+    const mtl = "newmtl Wood\nKd 1 0.5 0\nmap_Kd -s 1 1 1 textures/wood.png";
+
+    it.each([
+      ["tabs", mtl.replace(/ /g, "\t")],
+      ["leading whitespace", mtl.replace(/^/gm, "   \t")],
+      ["mixed whitespace", mtl.replace(/^(\w+) /gm, " \t$1 \t")],
+    ])("parses %s like space-delimited directives", (_, text) => {
+      expect(parseMtl(text)).toEqual({
+        colors: { Wood: "#ff8000" },
+        textures: { Wood: "textures/wood.png" },
+      });
+    });
+  });
+
   describe("newmtl + Kd", () => {
     it("parses a single red material", () => {
       const mtl = `newmtl Red\nKd 1 0 0\n`;
