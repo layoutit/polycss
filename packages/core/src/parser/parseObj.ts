@@ -156,36 +156,37 @@ export function parseObj(text: string, options?: ObjParseOptions): ParseResult {
 
   const lines = logicalObjLines(text);
   for (const raw of lines) {
-    if (raw.length === 0 || raw.charCodeAt(0) === 35) continue; // skip "" and "#"
-    if (raw.startsWith("v ")) {
-      const parts = raw.trim().split(/\s+/);
+    const line = raw.trimStart();
+    if (line.length === 0 || line.charCodeAt(0) === 35) continue; // skip "" and "#"
+    if (/^v\s/.test(line)) {
+      const parts = line.trim().split(/\s+/);
       verts.push([parseFloat(parts[1]), parseFloat(parts[2]), parseFloat(parts[3])]);
-    } else if (raw.startsWith("vt ")) {
-      const parts = raw.trim().split(/\s+/);
+    } else if (/^vt\s/.test(line)) {
+      const parts = line.trim().split(/\s+/);
       uvs.push([parseFloat(parts[1]), parseFloat(parts[2])]);
-    } else if (raw.startsWith("o ")) {
-      currentObject = raw.trim().slice(2).trim();
-    } else if (raw.startsWith("usemtl ")) {
-      const matName = raw.trim().split(/\s+/)[1];
+    } else if (/^o\s/.test(line)) {
+      currentObject = line.trim().slice(2).trim();
+    } else if (/^usemtl\s/.test(line)) {
+      const matName = line.trim().split(/\s+/)[1];
       currentColor = colorFor(matName);
       currentTexture = materialTextures[matName];
-    } else if (raw.startsWith("p ")) {
+    } else if (/^p\s/.test(line)) {
       if (objectAllowed()) {
         pushWarningOnce(
           "unsupported-point-elements",
           "Skipped OBJ point elements; PolyCSS only renders face polygons",
         );
       }
-    } else if (raw.startsWith("l ")) {
+    } else if (/^l\s/.test(line)) {
       if (objectAllowed()) {
         pushWarningOnce(
           "unsupported-line-elements",
           "Skipped OBJ line elements; PolyCSS only renders face polygons",
         );
       }
-    } else if (raw.startsWith("f ")) {
+    } else if (/^f\s/.test(line)) {
       if (!objectAllowed()) continue;
-      const parts = raw.trim().split(/\s+/).slice(1);
+      const parts = line.trim().split(/\s+/).slice(1);
       const idx: number[] = [];
       const uvIdx: (number | null)[] = [];
       for (const p of parts) {

@@ -176,6 +176,48 @@ describe("parseObj — empty input", () => {
   });
 });
 
+describe("parseObj — whitespace-separated records", () => {
+  const obj = [
+    "# comment",
+    "v 0 0 0",
+    "v 1 0 0",
+    "v 0 1 0",
+    "vt 0 0",
+    "vt 1 0",
+    "vt 0 1",
+    "vn 0 0 1",
+    "o Selected Object",
+    "usemtl Blue",
+    "f 1/1/1 2/2/1 3/3/1",
+    "p 1",
+    "l 1 2",
+    "o Other Object",
+    "f 1 3 2",
+  ].join("\n");
+  const options = {
+    includeObjects: ["Selected Object"],
+    materialColors: { Blue: "#123456" },
+    materialTextures: { Blue: "blue.png" },
+  };
+
+  it.each([
+    ["tabs", obj.replace(/^(\w+) /gm, "$1\t")],
+    ["leading whitespace", obj.replace(/^/gm, "   \t")],
+    ["mixed whitespace", obj.replace(/^(\w+) /gm, " \t$1 \t")],
+  ])("parses %s like space-delimited records", (_, text) => {
+    const expected = parseObj(obj, options);
+    expect(expected.polygons).toHaveLength(1);
+    expect(expected.polygons[0].texture).toBe("blue.png");
+    expect(expected.polygons[0].uvs).toHaveLength(3);
+    expect(expected.warnings).toHaveLength(2);
+
+    const actual = parseObj(text, options);
+    expect(actual.polygons).toEqual(expected.polygons);
+    expect(actual.warnings).toEqual(expected.warnings);
+    expect(actual.metadata?.materials).toEqual(expected.metadata?.materials);
+  });
+});
+
 describe("parseObj — fan triangulation", () => {
   it("a quad face becomes 2 triangles", () => {
     const obj = `v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4`;
